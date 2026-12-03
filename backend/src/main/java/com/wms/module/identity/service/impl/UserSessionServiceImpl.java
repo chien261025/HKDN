@@ -32,9 +32,18 @@ public class UserSessionServiceImpl implements UserSessionService {
     private final WarehouseRepository warehouseRepository;
     private final RedisJwtBlacklistService redisJwtBlacklistService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.repository.UserRepository userRepository;
+
     @Override
     @Transactional
     public UserSession registerSession(User user, String jwtToken, String deviceName, String deviceType, String ipAddress, String locationName) {
+        if (userRepository != null && user != null && user.getId() != null) {
+            userRepository.findByIdForUpdate(user.getId());
+        }
         List<UserSession> activeSessions = sessionRepository.findByUserIdAndIsActiveTrueOrderByLastActiveAtAsc(user.getId());
         if (activeSessions.size() >= MAX_CONCURRENT_SESSIONS) {
             int toRevokeCount = activeSessions.size() - MAX_CONCURRENT_SESSIONS + 1;
@@ -204,15 +213,31 @@ public class UserSessionServiceImpl implements UserSessionService {
     @Override
     @Transactional(readOnly = true)
     public List<Warehouse> getTrustedNetworks() {
-        return warehouseRepository.findAll();
+        List<Warehouse> all = warehouseRepository.findAll();
+        if (warehouseAccessService == null) {
+            return all;
+        }
+        Optional<java.util.Set<Long>> allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+        if (allowedOpt.isEmpty()) {
+            return all;
+        }
+        java.util.Set<Long> allowed = allowedOpt.get();
+        return all.stream().filter(w -> allowed.contains(w.getId())).toList();
     }
 
     @Override
     @Transactional
     public void updateWarehouseTrustedIps(Long warehouseId, String trustedIps) {
+        if (warehouseAccessService != null) {
+            if (!warehouseAccessService.isAdmin()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Quản trị viên (ADMIN) mới có quyền thay đổi dải IP tin cậy của kho!");
+            }
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        String validatedIps = com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps(trustedIps);
         Warehouse warehouse = warehouseRepository.findById(warehouseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy kho"));
-        warehouse.setTrustedIps(trustedIps);
+        warehouse.setTrustedIps(validatedIps);
         warehouseRepository.save(warehouse);
     }
 }

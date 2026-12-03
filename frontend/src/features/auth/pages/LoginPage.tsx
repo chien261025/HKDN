@@ -15,6 +15,7 @@ export const LoginPage: React.FC = () => {
   const isExpired = (location.state as any)?.expired || searchParams.get('expired') === 'true';
   const isLoggedOut = searchParams.get('logged_out') === 'true';
   const isIdle = searchParams.get('idle') === 'true';
+  const isPasswordChanged = searchParams.get('password_changed') === 'true';
 
   // Form Đăng nhập states
   const [username, setUsername] = useState('');
@@ -56,10 +57,12 @@ export const LoginPage: React.FC = () => {
       setErrorMessage('Phiên làm việc đã tự động khóa do không hoạt động để bảo vệ an toàn.');
     } else if (isExpired) {
       setErrorMessage('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại!');
+    } else if (isPasswordChanged) {
+      setSuccessMessage('Đổi mật khẩu thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.');
     } else if (isLoggedOut) {
       setSuccessMessage('Đã đăng xuất thành công khỏi hệ thống.');
     }
-  }, [isExpired, isLoggedOut, isIdle]);
+  }, [isExpired, isLoggedOut, isIdle, isPasswordChanged]);
 
   // Kiểm tra nếu phiên hiện tại đang ở trạng thái bắt buộc đổi mật khẩu
   useEffect(() => {
@@ -200,11 +203,13 @@ export const LoginPage: React.FC = () => {
       {/* Modal Quên Mật Khẩu */}
       <ForgotPasswordModal
         isOpen={isForgotModalOpen}
+        initialIdentifier={username}
         onClose={() => setIsForgotModalOpen(false)}
         onPrefillUsername={(u) => {
           setUsername(u);
           setPassword('');
-          setSuccessMessage(`Đã cập nhật mật khẩu mới cho tài khoản @${u}! Vui lòng đăng nhập lại.`);
+          const label = u.includes('@') ? u : `@${u}`;
+          setSuccessMessage(`Đã cập nhật mật khẩu mới cho tài khoản ${label}! Vui lòng đăng nhập lại.`);
         }}
       />
 
@@ -219,12 +224,13 @@ export const LoginPage: React.FC = () => {
           setPassword('');
         }}
         onSuccess={() => {
-          const role = mustChangePasswordState.role;
+          const changedUser = mustChangePasswordState.username;
+          localStorage.removeItem('smart_wms_token');
+          localStorage.removeItem('smart_wms_session');
           setMustChangePasswordState({ isOpen: false, username: '', currentPassword: '', role: '' });
-          setSuccessMessage('Đã thiết lập mật khẩu cá nhân thành công! Đang chuyển hướng...');
-          setTimeout(() => {
-            handleRedirectByRole(role);
-          }, 400);
+          setUsername(changedUser);
+          setPassword('');
+          setSuccessMessage('Đã thiết lập mật khẩu cá nhân thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.');
         }}
       />
 

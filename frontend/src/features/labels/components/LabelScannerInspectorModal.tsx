@@ -2,16 +2,13 @@ import React, { useState } from 'react';
 import {
   ScanLine,
   CheckCircle2,
-  XCircle,
   AlertTriangle,
   Camera,
   X,
-  MapPin,
-  Package,
-  Truck,
-  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import { CameraBarcodeScanner } from '../../../components/scanner/CameraBarcodeScanner';
+import { apiClient } from '../../../services/api';
 
 interface Props {
   isOpen: boolean;
@@ -21,7 +18,7 @@ interface Props {
 
 interface ScanResult {
   rawInput: string;
-  entityType: 'LOCATION' | 'BATCH' | 'PALLET' | 'UNKNOWN';
+  entityType: 'LOCATION' | 'BATCH' | 'PALLET' | 'PRODUCT' | 'UNKNOWN';
   isValid: boolean;
   statusText: string;
   statusCode: 'ACTIVE' | 'LOCKED' | 'CROSS_WAREHOUSE' | 'NOT_FOUND' | 'EXPIRED';
@@ -47,221 +44,164 @@ interface ScanResult {
 export const LabelScannerInspectorModal: React.FC<Props> = ({
   isOpen,
   onClose,
-  activeWarehouseCode = 'WH01',
+  activeWarehouseCode = '',
 }) => {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [showCamera, setShowCamera] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
 
   if (!isOpen) return null;
 
-  const handleProcessBarcode = (input: string) => {
+  const handleProcessBarcode = async (input: string) => {
     const trimmed = input.trim();
     if (!trimmed) return;
+    setSearching(true);
 
-    // 1. Kiểm tra JSON QR Payload
     try {
+      const [locRes, prodRes, invRes] = await Promise.all([
+        apiClient.get<{ data: any[] }>('/masterdata/locations').catch(() => ({ data: { data: [] } })),
+        apiClient.get<{ data: any[] }>('/masterdata/products').catch(() => ({ data: { data: [] } })),
+        apiClient.get<{ data: any[] }>('/inventory').catch(() => ({ data: { data: [] } })),
+      ]);
+
+      const locations = locRes.data?.data || [];
+      const products = prodRes.data?.data || [];
+      const inventories = invRes.data?.data || [];
+
+      let parsedJson: any = null;
       if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        const parsed = JSON.parse(trimmed);
-
-        // QR Vị trí ô kệ
-        if (parsed.type === 'LOCATION' || parsed.bin) {
-          const binCode = parsed.bin || '';
-          const isWH01 = binCode.startsWith('WH01');
-          const isLocked = binCode.includes('B08') || parsed.active === false;
-
-          if (isLocked) {
-            setResult({
-              rawInput: trimmed,
-              entityType: 'LOCATION',
-              isValid: false,
-              statusCode: 'LOCKED',
-              statusText: 'Vị trí đang khóa bảo trì',
-              details: {
-                warehouse: parsed.wh || 'WH01',
-                zone: parsed.zone || 'ZONE_A',
-                aisle: parsed.aisle || 'A02',
-                rack: parsed.rack || 'R02',
-                shelf: parsed.shelf || 'S01',
-                bin: parsed.pos || 'B08',
-                maxKg: parsed.maxKg || 500,
-                isActive: false,
-              },
-            });
-            return;
-          }
-
-          if (activeWarehouseCode === 'WH01' && !isWH01 && binCode.startsWith('WH0')) {
-            setResult({
-              rawInput: trimmed,
-              entityType: 'LOCATION',
-              isValid: false,
-              statusCode: 'CROSS_WAREHOUSE',
-              statusText: `Vị trí thuộc chi nhánh ${parsed.wh || 'khác'} (Kho hiện tại: ${activeWarehouseCode})`,
-              details: {
-                warehouse: parsed.wh || 'WH02',
-                zone: parsed.zone || 'ZONE_A',
-                aisle: parsed.aisle || 'A01',
-                rack: parsed.rack || 'R01',
-                shelf: parsed.shelf || 'S01',
-                bin: parsed.pos || 'B01',
-                maxKg: parsed.maxKg || 500,
-                isActive: true,
-              },
-            });
-            return;
-          }
-
-          setResult({
-            rawInput: trimmed,
-            entityType: 'LOCATION',
-            isValid: true,
-            statusCode: 'ACTIVE',
-            statusText: 'Vị trí hợp lệ trong kho',
-            details: {
-              warehouse: parsed.wh || 'WH01',
-              zone: parsed.zone || 'ZONE_A',
-              aisle: parsed.aisle || 'A01',
-              rack: parsed.rack || 'R01',
-              shelf: parsed.shelf || 'S01',
-              bin: parsed.pos || 'B01',
-              maxKg: parsed.maxKg || 500,
-              isActive: true,
-            },
-          });
-          return;
-        }
-
-        // QR Lô hàng
-        if (parsed.type === 'BATCH' || parsed.batch) {
-          const isExpired = parsed.status === 'EXPIRED' || (parsed.exp && parsed.exp.includes('2026-11-15'));
-          setResult({
-            rawInput: trimmed,
-            entityType: 'BATCH',
-            isValid: !isExpired,
-            statusCode: isExpired ? 'EXPIRED' : 'ACTIVE',
-            statusText: isExpired ? 'Lô hàng đã quá hạn sử dụng' : 'Lô hàng hợp lệ (còn hạn)',
-            details: {
-              sku: parsed.sku || 'TEST-WMS-001',
-              batch: parsed.batch || 'LOT-TEST-001',
-              exp: parsed.exp || '2026-12-25',
-              productName: parsed.sku === 'SKU-MILK-100' ? 'Sữa tươi tiệt trùng Vinamilk 100% 1L' : 'Thiết bị mẫu WMS',
-              isActive: !isExpired,
-            },
-          });
-          return;
-        }
-
-        // QR Pallet
-        if (parsed.pallet) {
-          setResult({
-            rawInput: trimmed,
-            entityType: 'PALLET',
-            isValid: true,
-            statusCode: 'ACTIVE',
-            statusText: 'Định danh kiện Pallet hợp lệ',
-            details: {
-              pallet: parsed.pallet,
-              sku: parsed.sku || 'TEST-WMS-001',
-              qty: parsed.qty || 120,
-              dest: parsed.dest || 'WH01-ZA-A01-R01-S01-B01',
-            },
-          });
-          return;
+        try {
+          parsedJson = JSON.parse(trimmed);
+        } catch {
+          parsedJson = null;
         }
       }
-    } catch {}
 
-    // 2. 1D Barcode
-    if (trimmed === 'WH01-ZA-A01-R01-S01-B01') {
+      const lookupCode = (parsedJson?.bin || parsedJson?.sku || parsedJson?.batch || trimmed).trim();
+      const upper = lookupCode.toUpperCase();
+
+      // 1. Khớp vị trí ô kệ (theo barcode 1D hoặc QR payload)
+      const matchedLoc = locations.find(
+        (l: any) => String(l.binBarcode || '').toUpperCase() === upper
+      );
+      if (matchedLoc || parsedJson?.type === 'LOCATION' || parsedJson?.bin) {
+        const binCode = matchedLoc?.binBarcode || parsedJson?.bin || lookupCode;
+        const whPrefix = binCode.split('-')[0] || parsedJson?.wh || '';
+        const isActiveLoc = matchedLoc ? matchedLoc.isActive !== false && matchedLoc.is_active !== 0 : parsedJson?.active !== false;
+        const crossWh = Boolean(activeWarehouseCode && activeWarehouseCode !== 'ALL' && whPrefix && whPrefix !== activeWarehouseCode);
+
+        setResult({
+          rawInput: trimmed,
+          entityType: 'LOCATION',
+          isValid: isActiveLoc && !crossWh,
+          statusCode: !isActiveLoc ? 'LOCKED' : crossWh ? 'CROSS_WAREHOUSE' : 'ACTIVE',
+          statusText: !isActiveLoc
+            ? 'Vị trí đang khóa bảo trì'
+            : crossWh
+            ? `Vị trí thuộc kho ${whPrefix} (Khác kho hiện tại: ${activeWarehouseCode})`
+            : matchedLoc
+            ? 'Vị trí hợp lệ trong kho'
+            : 'Mã QR vị trí (chưa đồng bộ với danh sách ô kệ)',
+          details: {
+            warehouse: whPrefix || '—',
+            zone: matchedLoc?.zoneCode || parsedJson?.zone || '—',
+            aisle: matchedLoc?.aisle || parsedJson?.aisle || '—',
+            rack: matchedLoc?.rack || parsedJson?.rack || '—',
+            shelf: matchedLoc?.shelf || parsedJson?.shelf || '—',
+            bin: matchedLoc?.bin || parsedJson?.pos || binCode,
+            maxKg: matchedLoc?.maxWeightKg || parsedJson?.maxKg || 0,
+            isActive: isActiveLoc,
+          },
+        });
+        return;
+      }
+
+      // 2. Khớp lô hàng tồn kho (theo QR batch hoặc batchNumber)
+      const matchedInvByBatch = inventories.find(
+        (inv: any) =>
+          String(inv.batchNumber || '').toUpperCase() ===
+          String(parsedJson?.batch || lookupCode).toUpperCase()
+      );
+      if (matchedInvByBatch || parsedJson?.type === 'BATCH' || parsedJson?.batch) {
+        const expDateStr = matchedInvByBatch?.expiryDate || parsedJson?.exp || '';
+        const isExpired =
+          Boolean(matchedInvByBatch?.isExpired) ||
+          (expDateStr ? new Date(expDateStr) < new Date() : false);
+        setResult({
+          rawInput: trimmed,
+          entityType: 'BATCH',
+          isValid: !isExpired,
+          statusCode: isExpired ? 'EXPIRED' : 'ACTIVE',
+          statusText: isExpired ? 'Lô hàng đã quá hạn sử dụng' : 'Lô hàng hợp lệ (còn hạn)',
+          details: {
+            sku: matchedInvByBatch?.sku || parsedJson?.sku || '—',
+            batch: matchedInvByBatch?.batchNumber || parsedJson?.batch || lookupCode,
+            exp: expDateStr || 'Không thời hạn',
+            productName: matchedInvByBatch?.productName || '—',
+            qty: matchedInvByBatch?.onHandQty,
+            isActive: !isExpired,
+          },
+        });
+        return;
+      }
+
+      // 3. Khớp Pallet QR payload
+      if (parsedJson?.pallet) {
+        setResult({
+          rawInput: trimmed,
+          entityType: 'PALLET',
+          isValid: true,
+          statusCode: 'ACTIVE',
+          statusText: 'Định danh kiện Pallet hợp lệ',
+          details: {
+            pallet: parsedJson.pallet,
+            sku: parsedJson.sku || '—',
+            qty: parsedJson.qty || 0,
+            dest: parsedJson.dest || '—',
+          },
+        });
+        return;
+      }
+
+      // 4. Khớp sản phẩm theo Barcode EAN-13 hoặc SKU
+      const matchedProd = products.find(
+        (p: any) =>
+          String(p.barcode || '').toUpperCase() === upper ||
+          String(p.sku || '').toUpperCase() === upper
+      );
+      if (matchedProd) {
+        const totalStock = inventories
+          .filter((inv: any) => Number(inv.productId) === Number(matchedProd.id))
+          .reduce((sum: number, inv: any) => sum + Number(inv.onHandQty || 0), 0);
+        setResult({
+          rawInput: trimmed,
+          entityType: 'PRODUCT',
+          isValid: matchedProd.isActive !== false,
+          statusCode: matchedProd.isActive === false ? 'LOCKED' : 'ACTIVE',
+          statusText: matchedProd.isActive === false ? 'Sản phẩm đang tạm ngưng' : 'Sản phẩm hợp lệ trong danh mục',
+          details: {
+            sku: matchedProd.sku,
+            productName: matchedProd.name,
+            qty: totalStock,
+            isActive: matchedProd.isActive !== false,
+          },
+        });
+        return;
+      }
+
+      // Không tìm thấy
       setResult({
         rawInput: trimmed,
-        entityType: 'LOCATION',
-        isValid: true,
-        statusCode: 'ACTIVE',
-        statusText: 'Vị trí hợp lệ trong kho',
-        details: {
-          warehouse: 'WH01',
-          zone: 'ZONE_A',
-          aisle: 'A01',
-          rack: 'R01',
-          shelf: 'S01',
-          bin: 'B01',
-          maxKg: 500,
-          isActive: true,
-        },
-      });
-      return;
-    }
-
-    if (trimmed === 'WH01-ZA-A02-R02-S01-B08') {
-      setResult({
-        rawInput: trimmed,
-        entityType: 'LOCATION',
+        entityType: 'UNKNOWN',
         isValid: false,
-        statusCode: 'LOCKED',
-        statusText: 'Vị trí đang khóa bảo trì',
-        details: {
-          warehouse: 'WH01',
-          zone: 'ZONE_A',
-          aisle: 'A02',
-          rack: 'R02',
-          shelf: 'S01',
-          bin: 'B08',
-          maxKg: 500,
-          isActive: false,
-        },
+        statusCode: 'NOT_FOUND',
+        statusText: 'Không tìm thấy mã vạch trong hệ thống',
+        details: {},
       });
-      return;
+    } finally {
+      setSearching(false);
     }
-
-    if (trimmed === 'WH02-ZA-A01-R01-S01-B01') {
-      setResult({
-        rawInput: trimmed,
-        entityType: 'LOCATION',
-        isValid: false,
-        statusCode: 'CROSS_WAREHOUSE',
-        statusText: `Vị trí thuộc Kho VSIP Bắc Ninh (WH02)`,
-        details: {
-          warehouse: 'WH02',
-          zone: 'ZONE_A',
-          aisle: 'A01',
-          rack: 'R01',
-          shelf: 'S01',
-          bin: 'B01',
-          maxKg: 500,
-          isActive: true,
-        },
-      });
-      return;
-    }
-
-    if (trimmed.startsWith('PLT-')) {
-      setResult({
-        rawInput: trimmed,
-        entityType: 'PALLET',
-        isValid: true,
-        statusCode: 'ACTIVE',
-        statusText: 'Định danh kiện Pallet hợp lệ',
-        details: {
-          pallet: trimmed,
-          sku: 'TEST-WMS-001',
-          qty: 120,
-          dest: 'WH01-ZA-A01-R01-S01-B01',
-        },
-      });
-      return;
-    }
-
-    // Không tìm thấy
-    setResult({
-      rawInput: trimmed,
-      entityType: 'UNKNOWN',
-      isValid: false,
-      statusCode: 'NOT_FOUND',
-      statusText: 'Không tìm thấy mã vạch trong hệ thống',
-      details: {},
-    });
   };
 
   return (
@@ -315,11 +255,12 @@ export const LabelScannerInspectorModal: React.FC<Props> = ({
               />
               <button
                 type="button"
-                onClick={() => handleProcessBarcode(barcodeInput)}
-                disabled={!barcodeInput.trim()}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                onClick={() => void handleProcessBarcode(barcodeInput)}
+                disabled={!barcodeInput.trim() || searching}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                Tra cứu
+                {searching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Tra cứu</span>
               </button>
             </div>
           </div>
@@ -389,6 +330,24 @@ export const LabelScannerInspectorModal: React.FC<Props> = ({
                   <div className="col-span-2">
                     <span className="text-slate-400 block text-[10px]">Hạn Dùng (FEFO):</span>
                     <strong className={result.isValid ? 'text-slate-900' : 'text-rose-700'}>{result.details.exp}</strong>
+                  </div>
+                </div>
+              )}
+
+              {/* Product Data */}
+              {result.entityType === 'PRODUCT' && (
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs font-mono grid grid-cols-2 gap-2 text-slate-700">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Mã SKU:</span>
+                    <strong className="text-slate-900">{result.details.sku}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Tổng Tồn Kho:</span>
+                    <strong>{(result.details.qty ?? 0).toLocaleString('vi-VN')}</strong>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block text-[10px]">Tên Sản Phẩm:</span>
+                    <strong className="text-slate-900 font-sans">{result.details.productName}</strong>
                   </div>
                 </div>
               )}

@@ -1,7 +1,6 @@
 import { apiClient } from '../../../services/api';
 import { CategoryItem, ProductItem, SupplierItem, ProductCategory, StorageZoneReq, StorageConditionType } from '../types';
 import { inventoryService } from '../../inventory/services/inventoryService';
-import { PRIMARY_WAREHOUSE } from '../../../config/warehouse';
 import { SmartProductAnalysis, analyzeProductAndGenerateSku } from '../utils/smartSkuGenerator';
 
 const mapCategoryToId = (cat?: ProductCategory, zone?: string): number => {
@@ -50,20 +49,22 @@ export const productService = {
         .map((s: any) => [Number(s.id), { code: s.code, name: s.name }]));
       const categoriesMap = new Map<number, { code: string; name: string }>((categoryResponse.data.data || [])
         .map((c: any) => [Number(c.id), { code: c.code, name: c.name }]));
-      const stockByProduct = new Map(closingBalances.filter(s => s.warehouseId === PRIMARY_WAREHOUSE.id)
-        .map(s => [s.productId, s.onHandQty]));
+      const stockByProduct = new Map<number, number>();
+      closingBalances.forEach((s) => {
+        stockByProduct.set(s.productId, (stockByProduct.get(s.productId) || 0) + Number(s.onHandQty || 0));
+      });
       if (res.data?.data && Array.isArray(res.data.data)) {
         return res.data.data.map((p: any) => {
           const l = Number(p.lengthCm || 20);
           const w = Number(p.widthCm || 15);
           const h = Number(p.heightCm || 10);
           const cbm = Math.round(((l * w * h) / 1000000) * 10000) / 10000;
-          const zone = p.storageCondition === 'COOL'
+          const zone = (p.storageCondition === 'COOL' || p.storageCondition === 'COLD')
             ? 'ZONE_B'
             : p.storageCondition === 'SECURE'
-            ? 'ZONE_D'
-            : p.storageCondition === 'COLD'
             ? 'ZONE_C'
+            : (p.storageCondition === 'QUARANTINE' || p.storageCondition === 'EXPIRED')
+            ? 'ZONE_QUA'
             : (p.storageZone || 'ZONE_A');
 
           const catId = Number(p.categoryId);
@@ -80,9 +81,9 @@ export const productService = {
             categoryId: Number.isFinite(catId) && catId > 0 ? catId : undefined,
             categoryCode: catMeta?.code,
             categoryName: catMeta?.name,
-            unit: p.unit || 'Cái',
+            unit: p.unit || '',
             brand: p.brand || '',
-            origin: p.origin || 'Việt Nam',
+            origin: p.origin || '',
             imageUrl: p.imageUrl || '',
             storageCondition: p.storageCondition || 'AMBIENT',
             weightKg: Number(p.weightKg || 1),
@@ -104,7 +105,7 @@ export const productService = {
             status: p.deletedAt ? 'DELETED' : p.isActive === false ? 'INACTIVE' : 'ACTIVE',
             isBatchManaged: p.isBatchManaged !== undefined ? Boolean(p.isBatchManaged) : true,
             isExpiryManaged: p.isExpiryManaged !== undefined ? Boolean(p.isExpiryManaged) : categoryType === 'FOOD_BEVERAGE',
-            shelfLifeDays: p.shelfLifeDays !== undefined ? Number(p.shelfLifeDays) : (p.sku === 'SKU-YOGURT-04' ? 45 : 365),
+            shelfLifeDays: p.shelfLifeDays !== undefined && p.shelfLifeDays !== null ? Number(p.shelfLifeDays) : undefined,
             outboundStrategy: p.outboundStrategy || (categoryType === 'FOOD_BEVERAGE' ? 'FEFO' : 'FIFO'),
             trackingMethod:
               p.trackingMethod ||
@@ -195,14 +196,14 @@ export const productService = {
     try {
       const payload = {
         sku: product.sku,
-        barcode: product.barcode || '893' + Date.now(),
+        barcode: product.barcode?.trim() || '',
         name: product.name,
         description: product.description,
         unit: product.unit || 'Cái',
         brand: product.brand,
         origin: product.origin,
         imageUrl: product.imageUrl,
-        storageCondition: product.storageCondition || (product.storageZone === 'ZONE_B' ? 'COOL' : product.storageZone === 'ZONE_D' ? 'SECURE' : product.storageZone === 'ZONE_C' ? 'COLD' : 'AMBIENT'),
+        storageCondition: product.storageCondition || (product.storageZone === 'ZONE_B' ? 'COOL' : product.storageZone === 'ZONE_C' ? 'SECURE' : 'AMBIENT'),
         weightKg: product.weightKg || 1,
         lengthCm: product.lengthCm || 20,
         widthCm: product.widthCm || 15,
@@ -231,7 +232,7 @@ export const productService = {
       return {
         id: String(saved?.id || Date.now()),
         sku: product.sku!,
-        barcode: saved?.barcode || product.barcode || '893' + Date.now(),
+        barcode: saved?.barcode || product.barcode || '',
         name: saved?.name || product.name!,
         description: saved?.description || product.description,
         category: product.category || 'GENERAL',
@@ -253,8 +254,8 @@ export const productService = {
         businessStatus: saved?.businessStatus || product.businessStatus || 'ACTIVE',
         currentStock: 0,
         storageZone: product.storageZone || 'ZONE_A',
-        supplierCode: product.supplierCode || 'SUP-GENERAL',
-        supplierName: product.supplierName || 'Đối Tác Phân Phối',
+        supplierCode: product.supplierCode || '',
+        supplierName: product.supplierName || '',
         status: 'ACTIVE',
         trackingMethod: product.trackingMethod || (product.category === 'ELECTRONICS' ? 'SERIAL_IMEI' : product.isBatchManaged ? 'FEFO_BATCH' : 'STANDARD'),
       };
@@ -296,10 +297,10 @@ export const productService = {
             id: String(s.id),
             code: s.code,
             name: s.name,
-            contactPerson: s.contactPerson || 'Bộ phận Tiếp nhận',
-            phone: s.contactPhone || '028.1234.5678',
-            email: s.email || `${s.code.toLowerCase()}@partner.vn`,
-            address: s.address || 'Khu Công Nghiệp Tân Bình, TP.HCM',
+            contactPerson: s.contactPerson || '',
+            phone: s.contactPhone || '',
+            email: s.email || '',
+            address: s.address || '',
             suppliedCategories: catList,
             categories: s.categories || [],
             activeProductsCount: Number(s.activeProductsCount ?? 0),
@@ -363,7 +364,7 @@ export const productService = {
         brand: product.brand,
         origin: product.origin,
         imageUrl: product.imageUrl,
-        storageCondition: product.storageCondition || (product.storageZone === 'ZONE_B' ? 'COOL' : product.storageZone === 'ZONE_D' ? 'SECURE' : product.storageZone === 'ZONE_C' ? 'COLD' : 'AMBIENT'),
+        storageCondition: product.storageCondition || (product.storageZone === 'ZONE_B' ? 'COOL' : product.storageZone === 'ZONE_C' ? 'SECURE' : 'AMBIENT'),
         weightKg: product.weightKg,
         lengthCm: product.lengthCm,
         widthCm: product.widthCm,
@@ -457,7 +458,7 @@ export const productService = {
 
   async suggestSkuByAi(name: string): Promise<SmartProductAnalysis & { aiPowered?: boolean }> {
     try {
-      const res = await apiClient.post('/masterdata/products/ai-suggest-sku', { name });
+      const res = await apiClient.post('/masterdata/products/ai-suggest-sku', { name }, { timeout: 60000 });
       const d = res.data?.data;
       if (d && d.sku) {
         return {

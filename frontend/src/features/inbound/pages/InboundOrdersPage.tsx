@@ -48,14 +48,18 @@ export const InboundOrdersPage: React.FC = () => {
   // Bộ lọc trạng thái đồng bộ giữa KPI Cards và danh sách đơn PO
   const [activeStatus, setActiveStatus] = useState<InboundFilterStatus>('ALL');
 
-  // Bộ lọc kho đồng bộ
+  // Bộ lọc kho đồng bộ (tra cứu theo danh sách kho thực tế, hỗ trợ kho id >= 100)
+  const [warehouses, setWarehouses] = useState<{ id: number; code: string; name: string }[]>([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(() => {
     return warehouseService.getActiveWarehouseId() || 'ALL';
   });
 
   const getTargetWhId = (whStr?: string | number): number | undefined => {
     if (!whStr || whStr === 'ALL') return undefined;
-    const match = String(whStr).match(/\d+/);
+    const s = String(whStr).trim();
+    const matched = warehouses.find((w) => w.code === s || String(w.id) === s);
+    if (matched) return Number(matched.id);
+    const match = s.match(/\d+/);
     return match ? parseInt(match[0], 10) : undefined;
   };
 
@@ -72,6 +76,11 @@ export const InboundOrdersPage: React.FC = () => {
   useEffect(() => {
     const activeWh = warehouseService.getActiveWarehouseId() || 'ALL';
     setSelectedWarehouse(activeWh);
+    warehouseService.getWarehouses().then((list) => {
+      if (list && list.length > 0) {
+        setWarehouses(list.map((w) => ({ id: Number(w.id), code: w.code, name: w.name })));
+      }
+    }).catch(() => {});
     loadOrders();
 
     const handleWhChange = (e: any) => {
@@ -152,17 +161,24 @@ export const InboundOrdersPage: React.FC = () => {
 
   const handleCloseOrder = async (order: InboundOrder) => {
     const isPartial = order.status === 'PARTIALLY_STOCKED';
+    const isPending = order.status === 'PENDING';
     const confirmed = window.confirm(
       isPartial
         ? `Xác nhận ĐÓNG NON PO ${order.poCode}? Toàn bộ số lượng còn thiếu sẽ bị hủy bỏ và không thể tiếp nhận thêm.`
-        : `Xác nhận đóng đơn ${order.poCode} và hủy/từ chối nhận phần hàng thừa chưa cất kệ do vượt sức chứa kho?`
+        : isPending
+          ? `Xác nhận HỦY ĐƠN NHẬP ${order.poCode}? Đơn đang chờ tiếp nhận sẽ chuyển sang trạng thái Đã hủy (CANCELLED).`
+          : `Xác nhận đóng đơn ${order.poCode}?`
     );
     if (!confirmed) return;
     setBusyOrderId(order.id);
     try {
       await inboundService.closeOrder(
         order.id,
-        isPartial ? 'Đóng đơn sớm: Nhà cung cấp không giao bù phần thiếu' : 'Vượt quá sức chứa kho / Đặt nhầm'
+        isPartial
+          ? 'Đóng đơn sớm: Nhà cung cấp không giao bù phần thiếu'
+          : isPending
+            ? 'Hủy đơn nhập PO trước khi tiếp nhận'
+            : 'Đóng đơn nhập kho'
       );
       await loadOrders();
     } catch (err: any) {

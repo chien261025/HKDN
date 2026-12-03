@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Getter
 @Setter
@@ -24,4 +25,7 @@ public class SuggestLocationRequest {
     @NotNull(message = "Trọng lượng kiện hàng không được để trống")
     @Schema(description = "Tổng trọng lượng hàng (kg). Nếu > 100kg thuật toán tự động ưu tiên tầng trệt S01", example = "120.5")
     private BigDecimal totalWeightKg;
+
+    @Schema(description = "Danh sách ID ô kệ cần loại trừ khi người dùng bấm đổi ô kệ gợi ý")
+    private List<Long> excludeLocationIds;
 }

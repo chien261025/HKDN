@@ -4,22 +4,17 @@ import {
   Building2,
   MapPin,
   Phone,
-  Boxes,
-  Layers,
-  Thermometer,
-  Truck,
   CheckCircle2,
   AlertCircle,
   User,
   ShieldCheck,
-  Maximize2,
   UserCheck,
   UserPlus,
   Mail,
   KeyRound,
   Sparkles
 } from 'lucide-react';
-import { WarehouseItem, WarehouseType, WarehouseRegion } from '../../types';
+import { WarehouseItem } from '../../types';
 import { UserAccount } from '../../../users/types';
 import { authService } from '../../../auth/services/authService';
 
@@ -66,17 +61,15 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [region, setRegion] = useState<WarehouseRegion>('SOUTH');
-  const [type, setType] = useState<WarehouseType>('DISTRIBUTION');
 
   // Manager appointment mode: Only 2 enterprise modes: SYSTEM_USER or PROVISION_NEW
   const [managerMode, setManagerMode] = useState<'SYSTEM_USER' | 'PROVISION_NEW'>('SYSTEM_USER');
 
   // Selected system user
-  const [selectedUserId, setSelectedUserId] = useState<string>('2');
-  const [managerId, setManagerId] = useState<string | number | undefined>(2);
-  const [managerUsername, setManagerUsername] = useState<string | undefined>('manager01');
-  const [managerName, setManagerName] = useState('Trần Trưởng Kho');
+  const [selectedUserId, setSelectedUserId] = useState<string>('');
+  const [managerId, setManagerId] = useState<string | number | undefined>(undefined);
+  const [managerUsername, setManagerUsername] = useState<string | undefined>(undefined);
+  const [managerName, setManagerName] = useState('');
 
   // New Manager provisioning fields
   const [newManagerFullName, setNewManagerFullName] = useState('');
@@ -87,71 +80,22 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
   const [isEmailCustomized, setIsEmailCustomized] = useState(false);
 
   const [address, setAddress] = useState('');
-  const [contactPhone, setContactPhone] = useState('028 3811 2233');
-  const [capacityPallets, setCapacityPallets] = useState(3000);
-  const [areaM2, setAreaM2] = useState(7500);
-  const [dockCount, setDockCount] = useState(6);
-  const [totalZones, setTotalZones] = useState(3);
-  const [temperatureRange, setTemperatureRange] = useState('18°C - 25°C (Kho Tiêu Chuẩn)');
-  const [trustedIps, setTrustedIps] = useState('192.168.1.0/24, 10.0.0.1');
+  const [contactPhone, setContactPhone] = useState('');
+  const [trustedIps, setTrustedIps] = useState('');
   const [isActive, setIsActive] = useState(true);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Eligible Managers from User Directory (Only operational ROLE_WAREHOUSE_MANAGER, excluding IT ROLE_ADMIN)
+  // Eligible Managers from User Directory
   const eligibleManagers = useMemo(() => {
-    const list = availableUsers.filter(
+    return availableUsers.filter(
       (u) =>
         u.status === 'ACTIVE' &&
         (u.role === 'ROLE_WAREHOUSE_MANAGER' ||
           u.role === 'ROLE_MANAGER' ||
           (u.role as string) === 'WAREHOUSE_MANAGER')
     );
-    if (list.length > 0) return list;
-
-    // Default enterprise managers fallback if users not loaded
-    return [
-      {
-        id: '2',
-        username: 'manager01',
-        fullName: 'Trần Trưởng Kho',
-        phone: '0900000002',
-        email: 'manager@smartwms.vn',
-        role: 'ROLE_WAREHOUSE_MANAGER' as any,
-        status: 'ACTIVE' as any,
-        isTestAccount: false,
-        createdAt: '17/11/2026',
-        lastLoginAt: '22/11/2026 12:35',
-        lastLoginIp: '192.168.1.102',
-      },
-      {
-        id: '1',
-        username: 'admin',
-        fullName: 'Nguyễn Quản Trị',
-        phone: '0900000001',
-        email: 'admin@smartwms.vn',
-        role: 'ROLE_ADMIN' as any,
-        status: 'ACTIVE' as any,
-        isTestAccount: false,
-        createdAt: '17/11/2026',
-        lastLoginAt: '22/11/2026 12:35',
-        lastLoginIp: '192.168.1.100',
-      },
-      {
-        id: '4',
-        username: 'admin1',
-        fullName: 'Quản Trị Viên 1',
-        phone: '0900000004',
-        email: 'admin1@smartwms.vn',
-        role: 'ROLE_ADMIN' as any,
-        status: 'ACTIVE' as any,
-        isTestAccount: false,
-        createdAt: '17/11/2026',
-        lastLoginAt: '20/11/2026 16:23',
-        lastLoginIp: '192.168.1.104',
-      },
-    ];
   }, [availableUsers]);
 
   // Auto-fill suggested username & email when typing new manager's full name
@@ -183,8 +127,6 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
       if (editingWarehouse) {
         setCode(editingWarehouse.code);
         setName(editingWarehouse.name);
-        setRegion(editingWarehouse.region || 'SOUTH');
-        setType(editingWarehouse.type || 'DISTRIBUTION');
 
         // Check if existing manager matches a system user
         const matchedUser = eligibleManagers.find(
@@ -200,33 +142,36 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
           setManagerId(matchedUser.id);
           setManagerUsername(matchedUser.username);
           setManagerName(matchedUser.fullName);
-        } else {
-          // If not matching an existing user, show PROVISION_NEW with their current details
+        } else if (
+          isAdmin &&
+          editingWarehouse.managerName &&
+          editingWarehouse.managerName.trim() !== '' &&
+          editingWarehouse.managerName.trim() !== 'Chưa phân công'
+        ) {
+          // Only pre-fill PROVISION_NEW for Admin when a real legacy manager name exists
           setManagerMode('PROVISION_NEW');
           setNewManagerFullName(editingWarehouse.managerName || '');
           const suggested = generateUsernameFromName(editingWarehouse.managerName || '');
           setNewManagerUsername(editingWarehouse.managerUsername || suggested);
           setNewManagerEmail(`${editingWarehouse.managerUsername || suggested}@smartwms.vn`);
           setNewManagerPhone(editingWarehouse.contactPhone || editingWarehouse.managerPhone || '');
+        } else {
+          setManagerMode('SYSTEM_USER');
+          setSelectedUserId('');
+          setManagerId(undefined);
+          setManagerUsername(undefined);
+          setManagerName('');
         }
 
         setAddress(editingWarehouse.address || '');
-        setContactPhone(editingWarehouse.contactPhone || editingWarehouse.managerPhone || '028 3811 2233');
-        setCapacityPallets(editingWarehouse.capacityPallets || 3000);
-        setAreaM2(editingWarehouse.areaM2 || 7500);
-        setDockCount(editingWarehouse.dockCount || 6);
-        setTotalZones(editingWarehouse.totalZones || 3);
-        setTemperatureRange(editingWarehouse.temperatureRange || '18°C - 25°C (Kho Tiêu Chuẩn)');
-        setTrustedIps(editingWarehouse.trustedIps || '192.168.1.0/24, 10.0.0.1');
+        setContactPhone(editingWarehouse.contactPhone || editingWarehouse.managerPhone || '');
+        setTrustedIps(editingWarehouse.trustedIps || '');
         setIsActive(editingWarehouse.isActive !== false);
       } else {
         const nextNum = existingWarehouses.length + 1;
-        setCode(`WH0${nextNum}`);
+        setCode(`WH${String(nextNum).padStart(2, '0')}`);
         setName('');
-        setRegion('SOUTH');
-        setType('DISTRIBUTION');
 
-        // Default to first eligible manager
         const defaultManager = eligibleManagers[0];
         setManagerMode('SYSTEM_USER');
         if (defaultManager) {
@@ -234,10 +179,13 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
           setManagerId(defaultManager.id);
           setManagerUsername(defaultManager.username);
           setManagerName(defaultManager.fullName);
-          setContactPhone(defaultManager.phone || '028 3811 2233');
+          setContactPhone(defaultManager.phone || '');
         } else {
-          setManagerName('Trần Trưởng Kho');
-          setContactPhone('028 3811 2233');
+          setSelectedUserId('');
+          setManagerId(undefined);
+          setManagerUsername(undefined);
+          setManagerName('');
+          setContactPhone('');
         }
 
         setNewManagerFullName('');
@@ -248,12 +196,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
         setIsEmailCustomized(false);
 
         setAddress('');
-        setCapacityPallets(3000);
-        setAreaM2(6500);
-        setDockCount(6);
-        setTotalZones(3);
-        setTemperatureRange('18°C - 25°C (Kho Tiêu Chuẩn)');
-        setTrustedIps('192.168.1.0/24, 10.0.0.1');
+        setTrustedIps('');
         setIsActive(true);
       }
       setErrorMsg(null);
@@ -316,18 +259,19 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
       
       const autoUsername = (newManagerUsername.trim() || generateUsernameFromName(newManagerFullName) || 'manager').toLowerCase();
       const autoEmail = (newManagerEmail.trim() || `${autoUsername}@smartwms.vn`).toLowerCase();
-      const autoPhone = (newManagerPhone.trim() || contactPhone.trim() || '0908000001');
+      const autoPhone = (newManagerPhone.trim() || contactPhone.trim() || '');
+      const tempPass = `Wms@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 
       finalManagerName = newManagerFullName.trim();
       finalManagerUsername = autoUsername;
-      finalManagerId = undefined; // Will be assigned upon user creation
+      finalManagerId = undefined;
 
       newManagerAccountPayload = {
         username: finalManagerUsername,
         fullName: finalManagerName,
         email: autoEmail,
-        phone: autoPhone,
-        password: '123456',
+        phone: autoPhone || undefined,
+        password: tempPass,
       };
     }
 
@@ -339,20 +283,13 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
         code: code.trim().toUpperCase(),
         name: name.trim(),
         shortName: name.trim().split('-')[0].trim(),
-        region,
-        type,
         managerId: finalManagerId,
         managerUsername: finalManagerUsername,
         managerName: finalManagerName,
         managerPhone: (managerMode === 'PROVISION_NEW' ? newManagerPhone : contactPhone).trim(),
         address: address.trim(),
         contactPhone: contactPhone.trim(),
-        capacityPallets: Number(capacityPallets) || 3000,
-        areaM2: Number(areaM2) || 6000,
-        dockCount: Number(dockCount) || 4,
-        totalZones: Number(totalZones) || 3,
-        temperatureRange,
-        trustedIps: trustedIps.trim() || '192.168.1.0/24, 10.0.0.1',
+        trustedIps: trustedIps.trim(),
         isActive,
         newManagerAccount: newManagerAccountPayload,
       };
@@ -415,7 +352,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
-          {/* Row 1: Mã Kho & Loại Hình & Vùng Miền */}
+          {/* Row 1: Mã Kho & Tên Chi Nhánh Kho */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -439,48 +376,19 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Loại Hình Kho Hàng</label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as WarehouseType)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
-              >
-                <option value="DISTRIBUTION">Kho Phân Phối Vùng</option>
-                <option value="CENTRAL">Kho Tổng Trung Tâm</option>
-                <option value="HUB">Kho Trung Chuyển Liên Vùng</option>
-                <option value="COLD_STORAGE">Kho Lạnh Chuyên Dụng</option>
-              </select>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tên Chi Nhánh Kho <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="VD: Kho Quy Nhơn - Miền Trung"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+              />
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Khu Vực Địa Lý</label>
-              <select
-                value={region}
-                onChange={(e) => setRegion(e.target.value as WarehouseRegion)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
-              >
-                <option value="SOUTH">Khu Vực Miền Nam</option>
-                <option value="NORTH">Khu Vực Miền Bắc</option>
-                <option value="CENTRAL_VN">Khu Vực Miền Trung</option>
-                <option value="MEKONG">Khu Vực Tây Nam Bộ</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Row 2: Tên Chi Nhánh Kho */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Tên Chi Nhánh Kho <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="VD: Kho Quy Nhơn - Miền Trung"
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-            />
           </div>
 
           {/* Row 3: BỔ NHIỆM TRƯỞNG KHO QUẢN LÝ (Chuẩn logic RBAC: 2 Chế độ thực tế duy nhất) */}
@@ -536,7 +444,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                   >
                     {eligibleManagers.map((m) => (
                       <option key={m.id} value={String(m.id)}>
-                        {m.fullName} (@{m.username}) — {m.role === 'ROLE_ADMIN' || (m.role as string) === 'ADMIN' ? 'Quản Trị Viên' : 'Trưởng Kho Quản Lý'} — SĐT: {m.phone || '0900 000 002'}
+                        {m.fullName} (@{m.username}) — {m.role === 'ROLE_ADMIN' || (m.role as string) === 'ADMIN' ? 'Quản Trị Viên' : 'Trưởng Kho Quản Lý'}{m.phone ? ` — SĐT: ${m.phone}` : ''}
                       </option>
                     ))}
                   </select>
@@ -548,7 +456,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span>Nhân sự được gán: <strong className="font-bold">{selectedManagerUser.fullName}</strong> (@{selectedManagerUser.username})</span>
                     </span>
-                    <span className="font-mono text-emerald-800 font-semibold">SĐT: {selectedManagerUser.phone || '0900 000 002'}</span>
+                    <span className="font-mono text-emerald-800 font-semibold">{selectedManagerUser.phone ? `SĐT: ${selectedManagerUser.phone}` : 'Chưa cập nhật SĐT'}</span>
                   </div>
                 )}
               </div>
@@ -574,7 +482,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                         required
                         value={newManagerFullName}
                         onChange={(e) => handleNewManagerNameChange(e.target.value)}
-                        placeholder="VD: Khánh Kelvin"
+                        placeholder="VD: Nguyễn Văn A"
                         className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -593,7 +501,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                           setNewManagerUsername(e.target.value.toLowerCase());
                           setIsUsernameCustomized(true);
                         }}
-                        placeholder="khanhkelvin"
+                        placeholder="nguyenvana"
                         className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-blue-700 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -614,7 +522,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                           setNewManagerEmail(e.target.value);
                           setIsEmailCustomized(true);
                         }}
-                        placeholder="khanhkelvin@smartwms.vn"
+                        placeholder="nguyenvana@company.vn"
                         className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -633,7 +541,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                           setNewManagerPhone(e.target.value);
                           setContactPhone(e.target.value);
                         }}
-                        placeholder="0908000001"
+                        placeholder="09xxxxxxxx"
                         className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -643,10 +551,10 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                 <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-[11px] text-blue-900 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 font-medium">
                     <KeyRound className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Mật khẩu mặc định: <strong className="font-mono font-bold">123456</strong> (Yêu cầu đổi khi đăng nhập lần đầu)</span>
+                    <span>Tài khoản được cấp mật khẩu tạm ngẫu nhiên (yêu cầu đổi lần đầu)</span>
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-blue-200 text-blue-800">
-                    Vai trò: Quản Lý Kho
+                    Quản Lý Kho
                   </span>
                 </div>
               </div>
@@ -687,90 +595,17 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
             </div>
           </div>
 
-          {/* Row 5: Chỉ số mặt bằng & Năng lực */}
-          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-            <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-              <Boxes className="w-4 h-4 text-blue-600" />
-              <span>Chỉ Số Năng Lực Mặt Bằng & Lưu Trữ Thiết Kế</span>
-            </span>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Sức Chứa (Pallet)</label>
-                <input
-                  type="number"
-                  min={500}
-                  step={100}
-                  value={capacityPallets}
-                  onChange={(e) => setCapacityPallets(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Diện Tích (m²)</label>
-                <input
-                  type="number"
-                  min={500}
-                  step={100}
-                  value={areaM2}
-                  onChange={(e) => setAreaM2(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Số Cửa Giao Nhận</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={dockCount}
-                  onChange={(e) => setDockCount(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Số Phân Khu Lưu Trữ</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={totalZones}
-                  onChange={(e) => setTotalZones(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Row 6: Nhiệt độ bảo quản & Trạng thái */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Tiêu Chuẩn Nhiệt Độ Bảo Quản</label>
-              <select
-                value={temperatureRange}
-                onChange={(e) => setTemperatureRange(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
-              >
-                <option value="18°C - 25°C (Kho Tiêu Chuẩn)">18°C - 25°C (Kho Thường Tiêu Chuẩn)</option>
-                <option value="10°C - 15°C (Kho Mát Thực Phẩm / Thuốc)">10°C - 15°C (Kho Mát Bảo Quản Thực Phẩm)</option>
-                <option value="-18°C - 0°C (Kho Đông Lạnh Sâu)">-18°C - 0°C (Kho Đông Lạnh Sâu)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Trạng Thái Vận Hành</label>
-              <select
-                value={isActive ? 'ACTIVE' : 'INACTIVE'}
-                onChange={(e) => setIsActive(e.target.value === 'ACTIVE')}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
-              >
-                <option value="ACTIVE">✓ Đang Hoạt Động (Mở Cửa Xuất Nhập)</option>
-                <option value="INACTIVE">⏸️ Tạm Dừng Bảo Trì / Nâng Cấp Kỹ Thuật</option>
-              </select>
-            </div>
+          {/* Row 5: Trạng Thái Vận Hành */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Trạng Thái Vận Hành</label>
+            <select
+              value={isActive ? 'ACTIVE' : 'INACTIVE'}
+              onChange={(e) => setIsActive(e.target.value === 'ACTIVE')}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
+            >
+              <option value="ACTIVE">✓ Đang Hoạt Động (Mở Cửa Xuất Nhập)</option>
+              <option value="INACTIVE">⏸️ Tạm Dừng Bảo Trì / Nâng Cấp Kỹ Thuật</option>
+            </select>
           </div>
 
           {/* Row 7: An Ninh Mạng & Dải IP Tin Cậy (Trusted IP Whitelist) */}
@@ -790,20 +625,16 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                 name="trustedIps"
                 value={trustedIps}
                 onChange={(e) => setTrustedIps(e.target.value)}
+                disabled={!isAdmin}
                 placeholder="VD: 192.168.1.0/24, 10.0.0.1, 172.16.20.0/24"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
               />
             </div>
             <p className="text-[11px] text-slate-500">
-              Chỉ các thiết bị máy trạm, PDA và barcode scanner kết nối từ các dải IP/Subnet này mới được phép thực thi tác vụ nhập xuất kho (Tiêu chuẩn SAP EWM & Manhattan Active WM).
+              {isAdmin
+                ? 'Chỉ cho phép thiết bị thuộc các dải IP này thực hiện thao tác nhập/xuất kho.'
+                : 'Chỉ Quản trị viên (Admin) mới có quyền cấu hình hoặc thay đổi dải IP tin cậy.'}
             </p>
-          </div>
-
-          <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl text-blue-900 text-[11px] leading-relaxed flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-            <span>
-              Sau khi lưu, chi nhánh sẽ lập tức đồng bộ trong bộ chọn kho trên thanh công cụ và toàn bộ giao diện quản trị WMS.
-            </span>
           </div>
 
           {/* Footer Actions */}

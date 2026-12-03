@@ -190,10 +190,9 @@ export const ProductsHeader: React.FC<ProductsHeaderProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Nút bật/tắt chế độ bảo mật giá vốn (chuẩn doanh nghiệp) */}
             <button
               onClick={() => setGlobalPriceMask(!maskPriceActive)}
-              title={maskPriceActive ? 'Đang ẩn giá vốn (Chế độ bảo mật) - Nhấn để hiển thị' : 'Đang hiện giá vốn - Nhấn để che giấu giá vốn (Chế độ bảo mật kho)'}
+              title={maskPriceActive ? 'Đang ẩn giá vốn' : 'Đang hiện giá vốn'}
               className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
                 maskPriceActive
                   ? 'bg-amber-50 text-amber-800 border-amber-300 ring-2 ring-amber-100 shadow-xs'

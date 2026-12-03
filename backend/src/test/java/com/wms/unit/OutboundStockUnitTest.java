@@ -64,7 +64,8 @@ class OutboundStockUnitTest {
                 .productId(1L).locationId(location).batchId(batch).allocatedQty(qty).status("ALLOCATED").build();
     }
     private void warehouse(long location, long warehouse) {
-        when(locations.findById(location)).thenReturn(Optional.of(Location.builder().id(location).warehouseId(warehouse).build()));
+        when(locations.findById(location)).thenReturn(Optional.of(
+                Location.builder().id(location).warehouseId(warehouse).isActive(true).build()));
     }
 
     @Test void productOptionsExcludeUnavailableBatchesAndSeparateWarehouses() {
@@ -88,23 +89,14 @@ class OutboundStockUnitTest {
         verify(orders, never()).save(any());
     }
 
-    @Test void partnersAreActiveSuppliersOfProductsInTheSelectedWarehouse() {
-        when(products.findAll()).thenReturn(List.of(
-                Product.builder().id(1L).supplierId(1L).build(),
-                Product.builder().id(2L).supplierId(2L).build(),
-                Product.builder().id(3L).supplierId(3L).build()));
-        when(locations.findAll()).thenReturn(List.of(Location.builder().id(1L).warehouseId(1L).build(),
-                Location.builder().id(2L).warehouseId(2L).build()));
-        Inventory otherWarehouse = Inventory.builder().productId(2L).locationId(2L).batchId(20L).onHandQty(50).reservedQty(0).build();
-        Inventory inactivePartnerStock = Inventory.builder().productId(3L).locationId(1L).batchId(30L).onHandQty(50).reservedQty(0).build();
-        when(inventory.findAll()).thenReturn(List.of(stock(1, 10, 5, 0), otherWarehouse, inactivePartnerStock));
+    @Test void partnersAreActiveAndPrioritizeCustomerCodes() {
         when(suppliers.findAll()).thenReturn(List.of(
-                com.wms.module.masterdata.entity.Supplier.builder().id(1L).name("Local partner").build(),
-                com.wms.module.masterdata.entity.Supplier.builder().id(2L).name("Other warehouse partner").build(),
-                com.wms.module.masterdata.entity.Supplier.builder().id(3L).name("Inactive partner").isActive(false).build()));
+                com.wms.module.masterdata.entity.Supplier.builder().id(2L).code("SUP-02").name("Supplier partner").isActive(true).build(),
+                com.wms.module.masterdata.entity.Supplier.builder().id(1L).code("CUST-01").name("Customer partner").isActive(true).build(),
+                com.wms.module.masterdata.entity.Supplier.builder().id(3L).code("CUST-03").name("Inactive partner").isActive(false).build(),
+                com.wms.module.masterdata.entity.Supplier.builder().id(4L).name("Missing code").isActive(true).build()));
         var partners = service.getWarehousePartners(1L);
-        assertEquals(1, partners.size());
-        assertEquals(1L, partners.get(0).getId());
+        assertEquals(List.of(1L, 2L), partners.stream().map(com.wms.module.masterdata.entity.Supplier::getId).toList());
     }
 
     @Test void createRejectsReceiverOutsideWarehousePartnerList() {
@@ -176,6 +168,7 @@ class OutboundStockUnitTest {
         });
         when(allocations.findByOutboundOrderItemId(8L)).thenAnswer(call -> saved);
         when(orders.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(orders.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         service.dispatchOutboundOrder(7L);
         assertEquals(12, inv.getOnHandQty());
         assertEquals(4, inv.getReservedQty());
@@ -185,7 +178,9 @@ class OutboundStockUnitTest {
     }
 
     @Test void createRejectsQuantityAboveAvailableAndDuplicateProducts() {
-        when(products.findAll()).thenReturn(List.of(Product.builder().id(1L).build()));
+        Product activeProduct = Product.builder().id(1L).sku("P1").name("P1").isActive(true).businessStatus("ACTIVE").build();
+        when(products.findAll()).thenReturn(List.of(activeProduct));
+        lenient().when(products.findById(1L)).thenReturn(Optional.of(activeProduct));
         when(locations.findAll()).thenReturn(List.of(Location.builder().id(1L).warehouseId(1L).build()));
         when(batches.findActiveBatchesOrderByExpiryAsc(eq(1L), any())).thenReturn(List.of(batch(10)));
         when(inventory.findAll()).thenReturn(List.of(stock(1, 10, 10, 5)));
@@ -199,7 +194,9 @@ class OutboundStockUnitTest {
     }
 
     @Test void createDoesNotDeductStockOrTrustClientAllocatedQuantity() {
-        when(products.findAll()).thenReturn(List.of(Product.builder().id(1L).build()));
+        Product activeProduct = Product.builder().id(1L).sku("P1").name("P1").isActive(true).businessStatus("ACTIVE").build();
+        when(products.findAll()).thenReturn(List.of(activeProduct));
+        when(products.findById(1L)).thenReturn(Optional.of(activeProduct));
         when(locations.findAll()).thenReturn(List.of(Location.builder().id(1L).warehouseId(1L).build()));
         when(batches.findActiveBatchesOrderByExpiryAsc(eq(1L), any())).thenReturn(List.of(batch(10)));
         Inventory inv = stock(1, 10, 10, 5);

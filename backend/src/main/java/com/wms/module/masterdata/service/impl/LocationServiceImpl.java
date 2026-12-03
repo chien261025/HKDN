@@ -32,21 +32,48 @@ public class LocationServiceImpl implements LocationService {
     private final InventoryRepository inventoryRepository;
     private final ProductRepository productRepository;
     private final ProductBatchRepository productBatchRepository;
+    private final com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+    private final com.wms.module.masterdata.repository.WarehouseRepository warehouseRepository;
 
     @Override
     public List<Location> getAllLocations() {
-        return locationRepository.findAll();
+        return getAllLocations(null);
+    }
+
+    @Override
+    public List<Location> getAllLocations(Long warehouseId) {
+        if (warehouseId != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+            return locationRepository.findByWarehouseId(warehouseId);
+        }
+        var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+        List<Location> all = locationRepository.findAll();
+        if (allowedOpt.isEmpty()) {
+            return all;
+        }
+        return all.stream()
+                .filter(loc -> allowedOpt.get().contains(loc.getWarehouseId()))
+                .toList();
     }
 
     @Override
     public List<Location> getLocationsByZone(String zoneCode) {
-        return locationRepository.findByZoneCode(zoneCode);
+        var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+        List<Location> zoneLocs = locationRepository.findByZoneCode(zoneCode);
+        if (allowedOpt.isEmpty()) {
+            return zoneLocs;
+        }
+        return zoneLocs.stream()
+                .filter(loc -> allowedOpt.get().contains(loc.getWarehouseId()))
+                .toList();
     }
 
     @Override
     public Location getLocationByBarcode(String binBarcode) {
-        return locationRepository.findByBinBarcode(binBarcode)
+        Location loc = locationRepository.findByBinBarcode(binBarcode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ có mã vạch: " + binBarcode));
+        warehouseAccessService.requireWarehouseAccess(loc.getWarehouseId());
+        return loc;
     }
 
     @Override
@@ -54,8 +81,18 @@ public class LocationServiceImpl implements LocationService {
     public Location updateLocationStatus(Long id, boolean isActive) {
         Location location = locationRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ với ID: " + id));
+        warehouseAccessService.requireWarehouseAccess(location.getWarehouseId());
         if (!isActive) {
-            int totalReserved = inventoryRepository.findByLocationId(id).stream()
+            String zone = location.getZoneCode() != null ? location.getZoneCode() : "";
+            String bc = location.getBinBarcode() != null ? location.getBinBarcode().toUpperCase() : "";
+            if ("ZONE_QUA".equalsIgnoreCase(zone) || bc.contains("-ZQ-QUA-")) {
+                throw new BusinessException(
+                        ErrorCode.BAD_REQUEST,
+                        String.format("Không được phép khóa bảo trì ô kệ cách ly hệ thống ZONE_QUA (%s)!", location.getBinBarcode())
+                );
+            }
+            var binInvs = inventoryRepository.findByLocationId(id);
+            int totalReserved = binInvs.stream()
                     .filter(inv -> inv.getReservedQty() != null && inv.getReservedQty() > 0)
                     .mapToInt(com.wms.module.inventory.entity.Inventory::getReservedQty)
                     .sum();
@@ -66,6 +103,17 @@ public class LocationServiceImpl implements LocationService {
                                 location.getBinBarcode(), totalReserved)
                 );
             }
+            int totalOnHand = binInvs.stream()
+                    .filter(inv -> inv.getOnHandQty() != null && inv.getOnHandQty() > 0)
+                    .mapToInt(com.wms.module.inventory.entity.Inventory::getOnHandQty)
+                    .sum();
+            if (totalOnHand > 0) {
+                throw new BusinessException(
+                        ErrorCode.BAD_REQUEST,
+                        String.format("Không thể khóa bảo trì ô kệ %s vì đang chứa %d sản phẩm tồn kho! Vui lòng chuyển hàng sang ô kệ khác trước.",
+                                location.getBinBarcode(), totalOnHand)
+                );
+            }
         }
         location.setIsActive(isActive);
         return locationRepository.save(location);
@@ -73,23 +121,28 @@ public class LocationServiceImpl implements LocationService {
 
     @Override
     public List<LocationOccupancyDto> getLocationOccupancy() {
-        List<Location> locations = locationRepository.findAll();
+        List<Location> locations = getAllLocations();
         List<com.wms.module.inventory.entity.Inventory> inventories = inventoryRepository.findAll();
 
         Map<Long, com.wms.module.inventory.entity.ProductBatch> batchMap = productBatchRepository.findAll().stream()
                 .collect(Collectors.toMap(com.wms.module.inventory.entity.ProductBatch::getId, b -> b, (a, b) -> a));
 
-        // Chuẩn FEFO (First-Expired, First-Out): Ưu tiên hiển thị lô hàng cận hạn / hết hạn sớm nhất để thủ kho xử lý
-        Map<Long, com.wms.module.inventory.entity.Inventory> invByLoc = inventories.stream()
+        // Chuẩn FEFO (First-Expired, First-Out): Gom nhóm toàn bộ các lô có tồn > 0 trong cùng 1 ô kệ, ưu tiên lô cận hạn nhất lên đầu
+        Map<Long, List<com.wms.module.inventory.entity.Inventory>> invsByLoc = inventories.stream()
                 .filter(i -> i.getOnHandQty() != null && i.getOnHandQty() > 0)
                 .sorted(Comparator.comparing(i -> {
                     com.wms.module.inventory.entity.ProductBatch b = batchMap.get(i.getBatchId());
                     return (b != null && b.getExpiryDate() != null) ? b.getExpiryDate() : LocalDate.of(2099, 1, 1);
                 }))
-                .collect(Collectors.toMap(com.wms.module.inventory.entity.Inventory::getLocationId, i -> i, (a, b) -> a));
+                .collect(Collectors.groupingBy(com.wms.module.inventory.entity.Inventory::getLocationId));
 
         Map<Long, Product> prodMap = productRepository.findAll().stream()
                 .collect(Collectors.toMap(Product::getId, p -> p, (a, b) -> a));
+        Map<Long, String> warehouseCodeMap = warehouseRepository.findAll().stream()
+                .collect(Collectors.toMap(
+                        com.wms.module.masterdata.entity.Warehouse::getId,
+                        com.wms.module.masterdata.entity.Warehouse::getCode,
+                        (a, b) -> a));
 
         Map<Long, BigDecimal> weightByLoc = inventories.stream()
                 .filter(i -> i.getOnHandQty() != null && i.getOnHandQty() > 0)
@@ -115,7 +168,8 @@ public class LocationServiceImpl implements LocationService {
                     ? "Khu Vực Cách Ly & Chờ Xử Lý"
                     : "Kho Hàng Khô & Tiêu Dùng Thường";
 
-            com.wms.module.inventory.entity.Inventory inv = invByLoc.get(loc.getId());
+            List<com.wms.module.inventory.entity.Inventory> locInvs = invsByLoc.get(loc.getId());
+            com.wms.module.inventory.entity.Inventory inv = (locInvs != null && !locInvs.isEmpty()) ? locInvs.get(0) : null;
 
             String status = "EMPTY";
             BigDecimal currentWeight = BigDecimal.ZERO;
@@ -123,6 +177,8 @@ public class LocationServiceImpl implements LocationService {
             Long batchId = null;
             String productName = null;
             String sku = null;
+            String unit = null;
+            int batchCount = 0;
             Integer qty = null;
             Integer onHandQty = 0;
             Integer reservedQty = 0;
@@ -131,17 +187,19 @@ public class LocationServiceImpl implements LocationService {
             String batch = null;
             LocalDate expiry = null;
 
-            if (inv != null && inv.getOnHandQty() > 0) {
+            if (inv != null) {
+                batchCount = locInvs.size();
                 productId = inv.getProductId();
                 batchId = inv.getBatchId();
-                qty = inv.getOnHandQty();
-                onHandQty = inv.getOnHandQty();
-                reservedQty = inv.getReservedQty() != null ? inv.getReservedQty() : 0;
-                availableQty = Math.max(0, inv.getAvailableQty());
+                onHandQty = locInvs.stream().mapToInt(i -> i.getOnHandQty() != null ? i.getOnHandQty() : 0).sum();
+                reservedQty = locInvs.stream().mapToInt(i -> i.getReservedQty() != null ? i.getReservedQty() : 0).sum();
+                availableQty = Math.max(0, onHandQty - reservedQty);
+                qty = onHandQty;
                 Product p = prodMap.get(productId);
                 if (p != null) {
                     productName = p.getName();
                     sku = p.getSku();
+                    unit = p.getUnit();
                 }
 
                 com.wms.module.inventory.entity.ProductBatch b = batchMap.get(inv.getBatchId());
@@ -153,7 +211,7 @@ public class LocationServiceImpl implements LocationService {
                     }
                 }
 
-                if (inv.getAvailableQty() <= 0 && inv.getReservedQty() > 0) {
+                if (availableQty <= 0 && reservedQty > 0) {
                     status = "RESERVED";
                 } else if (isExpired || (expiry != null && (expiry.isBefore(thresholdDate) || expiry.isEqual(thresholdDate)))) {
                     status = "EXPIRING";
@@ -166,10 +224,10 @@ public class LocationServiceImpl implements LocationService {
                 currentWeight = actualWeight.setScale(1, java.math.RoundingMode.HALF_UP);
             }
 
-            Long whId = loc.getWarehouseId() != null ? loc.getWarehouseId() : 1L;
+            Long whId = loc.getWarehouseId();
             String whCode = loc.getBinBarcode() != null && loc.getBinBarcode().contains("-")
                     ? loc.getBinBarcode().split("-")[0]
-                    : (whId == 2 ? "WH02" : whId == 3 ? "WH03" : whId == 4 ? "WH04" : "WH01");
+                    : (whId != null ? warehouseCodeMap.getOrDefault(whId, "WH" + whId) : "");
 
             return LocationOccupancyDto.builder()
                     .id(loc.getId())
@@ -191,6 +249,8 @@ public class LocationServiceImpl implements LocationService {
                     .batchId(batchId)
                     .productName(productName)
                     .sku(sku)
+                    .unit(unit)
+                    .batchCount(batchCount)
                     .qty(qty)
                     .onHandQty(onHandQty)
                     .reservedQty(reservedQty)
@@ -198,7 +258,7 @@ public class LocationServiceImpl implements LocationService {
                     .isExpired(isExpired)
                     .batch(batch)
                     .expiry(expiry)
-                    .temperature("ZONE_B".equals(zoneCode) ? "4.0°C" : "24.0°C")
+                    .temperature("ZONE_B".equals(zoneCode) ? "2°C - 8°C" : null)
                     .build();
         }).toList();
     }

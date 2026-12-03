@@ -67,8 +67,13 @@ export const useLoginLockout = (username: string, onLockoutExpired?: () => void)
         setLockoutRemainingSec(localSec);
       }
     };
-    checkCurrentLockout();
-    return () => { isMounted = false; };
+    const timer = setTimeout(() => {
+      checkCurrentLockout();
+    }, 350);
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
   }, [username]);
 
   const handleLockoutFromError = useCallback((err: any, targetUser: string) => {

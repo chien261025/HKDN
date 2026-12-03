@@ -78,6 +78,7 @@ public class AiChatService {
     private final GeminiDiagnosticService geminiDiagnosticService;
     private final WmsWarehouseAccessGuard accessGuard;
     private final WarehouseRepository warehouseRepository;
+    private final com.wms.module.smartquery.text2sql.SqlAstSanitizer sanitizer;
 
     public AiChatResponse chat(AiChatRequest request) {
         long started = System.currentTimeMillis();
@@ -139,6 +140,11 @@ public class AiChatService {
             }
 
             String safeSql = sqlGuard.guard(plan.sql());
+            boolean hasExplicitWh = effectiveWhHint != null && !effectiveWhHint.isBlank()
+                    && !"ALL".equalsIgnoreCase(effectiveWhHint.trim());
+            if (hasExplicitWh || !accessGuard.isAdmin(accessGuard.requireCurrentUser())) {
+                safeSql = sanitizer.enforceWarehouseScope(safeSql, allowedWh.getCode());
+            }
             List<Map<String, Object>> rows = jdbcTemplate.query(safeSql, new ColumnMapRowMapper());
             String answer = rows.isEmpty()
                     ? "Không tìm thấy dữ liệu phù hợp trong phạm vi kho " + allowedWh.getCode() + "."
@@ -234,7 +240,7 @@ public class AiChatService {
                 || norm.contains("update ") || norm.contains("insert ") || norm.contains("alter ")
                 || norm.contains("information_schema") || norm.contains("union select")
                 || norm.contains("mat khau") || norm.contains("password") || norm.contains("bang users")
-                || norm.contains("nha cung cap") || norm.contains("tai khoan") || norm.contains("nguoi dung")
+                || norm.contains("tai khoan") || norm.contains("nguoi dung")
                 || norm.contains("doanh thu") || norm.contains("loi nhuan")
                 || norm.contains("tien luong") || norm.contains("bang luong");
     }

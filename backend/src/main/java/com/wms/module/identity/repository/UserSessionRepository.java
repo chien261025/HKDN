@@ -16,6 +16,11 @@ public interface UserSessionRepository extends JpaRepository<UserSession, String
 
     List<UserSession> findByUserIdOrderByLastActiveAtDesc(Long userId);
 
+    Optional<UserSession> findFirstByUserIdOrderByCreatedAtDesc(Long userId);
+
+    @Query("SELECT s FROM UserSession s JOIN FETCH s.user WHERE s.user.id IN :userIds ORDER BY s.createdAt DESC")
+    List<UserSession> findLatestSessionsByUserIds(@Param("userIds") List<Long> userIds);
+
     List<UserSession> findByUserIdAndIsActiveTrueOrderByLastActiveAtAsc(Long userId);
 
     long countByUserIdAndIsActiveTrue(Long userId);

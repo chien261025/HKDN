@@ -29,4 +29,10 @@ public class ReserveStockRequest {
     @Min(value = 1, message = "Số lượng giữ phải lớn hơn hoặc bằng 1")
     @Schema(description = "Số lượng muốn giữ", example = "5")
     private Integer requestedQty;
+
+    @Schema(description = "Mã chứng từ / đơn xuất tham chiếu (tùy chọn)", example = "SO-2026-001")
+    private String referenceCode;
+
+    @Schema(description = "Lý do giữ chỗ hoặc giải phóng hàng", example = "Cấp phát giữ chỗ theo đơn xuất bán")
+    private String reason;
 }

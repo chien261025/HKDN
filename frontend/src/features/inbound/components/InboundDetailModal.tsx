@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Building2, Calendar, Printer, MapPin, DollarSign, ShieldCheck } from 'lucide-react';
 import { InboundOrder, remainingToStock } from '../types';
+import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
 import { Pagination } from '../../../components/common';
 
 const PAGE_SIZE = 10;
@@ -19,11 +20,14 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
 
   if (!order) return null;
 
+  const canViewPrice = canViewCostPrice();
   const visibleItems = order.items.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const isPending = order.status === 'PENDING';
   const isReceived = order.status === 'RECEIVED';
   const isStocked = order.status === 'STOCKED';
+  const isPartiallyStocked = order.status === 'PARTIALLY_STOCKED';
+  const isShortClosed = order.status === 'SHORT_CLOSED';
 
   const totalQuantity = order.items.reduce((sum, item) => sum + (item.expectedQty || 0), 0);
   const totalReceived = order.items.reduce((sum, item) => sum + (item.receivedQty || 0), 0);
@@ -47,9 +51,29 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
               <div className="flex items-center gap-2.5">
                 <h3 className="font-bold text-base text-slate-900">Chi Tiết Đơn Nhập Kho: {order.poCode}</h3>
                 <span className={`text-xs font-bold px-2.5 py-0.5 rounded border ${
-                  isStocked ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : isReceived ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+                  isStocked
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : isReceived
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : isPartiallyStocked
+                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                    : isShortClosed
+                    ? 'bg-slate-100 text-slate-700 border-slate-300'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
                 }`}>
-                  {isPending ? 'CHỜ TIẾP NHẬN' : isReceived ? 'TẠI KHU ĐỆM' : isStocked ? 'ĐÃ CẤT KỆ' : order.status === 'CLOSED_NO_STOCK' ? 'KHÔNG CÓ HÀNG ĐẠT QC' : 'ĐÃ HỦY'}
+                  {isPending
+                    ? 'CHỜ TIẾP NHẬN'
+                    : isReceived
+                    ? 'TẠI KHU ĐỆM'
+                    : isPartiallyStocked
+                    ? 'ĐÃ CẤT KỆ 1 PHẦN'
+                    : isStocked
+                    ? 'ĐÃ CẤT KỆ'
+                    : isShortClosed
+                    ? 'ĐÃ ĐÓNG ĐƠN SỚM'
+                    : order.status === 'CLOSED_NO_STOCK'
+                    ? 'KHÔNG CÓ HÀNG ĐẠT QC'
+                    : 'ĐÃ HỦY'}
                 </span>
               </div>
               <p className="text-xs text-slate-600 font-medium mt-0.5">{order.supplierName}</p>
@@ -68,7 +92,7 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Tổng Giá Trị PO</span>
               <div className="font-black text-indigo-700 text-base mt-0.5 font-mono">
-                {totalOrderValue.toLocaleString('vi-VN')} đ
+                {canViewPrice ? `${totalOrderValue.toLocaleString('vi-VN')} đ` : '***'}
               </div>
             </div>
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
@@ -114,8 +138,8 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-800">
                   {visibleItems.map((item) => {
-                    const price = item.unitPrice || 0;
-                    const subtotal = price * item.expectedQty;
+                    const price = item.unitPrice ?? null;
+                    const subtotal = price != null ? price * item.expectedQty : null;
                     return (
                       <tr key={item.id} className="hover:bg-slate-50">
                         <td className="py-3 px-4">
@@ -129,7 +153,7 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
                         </td>
 
                         <td className="py-3 px-4 text-right text-xs font-bold text-slate-700 whitespace-nowrap tabular-nums">
-                          {price > 0 ? `${price.toLocaleString('vi-VN')} đ` : '-'}
+                          {formatMaskedPrice(price, canViewPrice, 'đ')}
                         </td>
 
                         <td className="py-3 px-4 text-center whitespace-nowrap">
@@ -139,7 +163,7 @@ export const InboundDetailModal: React.FC<InboundDetailModalProps> = ({ order, o
                         </td>
 
                         <td className="py-3 px-4 text-right text-xs font-bold text-indigo-700 whitespace-nowrap tabular-nums">
-                          {subtotal > 0 ? `${subtotal.toLocaleString('vi-VN')} đ` : '-'}
+                          {canViewPrice ? (subtotal && subtotal > 0 ? `${subtotal.toLocaleString('vi-VN')} đ` : '-') : '***'}
                         </td>
 
                         <td className="py-3 px-4 text-xs whitespace-nowrap">

@@ -129,16 +129,19 @@ public class WmsDiagnosticTools {
                 requested, b.onHandQty(), b.reservedQty(), b.unavailableQty(), b.availableQty(), b.shortageQty(), b.consistent()
         );
 
-        List<String> recs = new ArrayList<>(skuDiag.recommendations());
+        List<String> recs = new ArrayList<>();
         boolean isRtv = order.getOrderCode() != null && order.getOrderCode().toUpperCase(Locale.ROOT).startsWith("RTV-");
         if (isRtv) {
-            recs.add(0, String.format("Đơn %s là phiếu Xuất Trả Nhà Cung Cấp (RTV) — ưu tiên kiểm tra lô cách ly/hết hạn tại Khu Biệt Trữ (ZONE_QUA) để xuất trả thay vì lấy hàng ACTIVE.", order.getOrderCode()));
-        } else if ("PENDING".equalsIgnoreCase(order.getStatus()) && b != null && b.shortageQty() == 0) {
-            recs.add(0, String.format("Đơn %s đang ở trạng thái PENDING và kho hiện có đủ %d %s khả dụng — có thể bấm 'Phân Bổ Lô' (FEFO) ngay.",
-                    order.getOrderCode(), b.availableQty(), b.unit()));
-        } else if ("PICKING".equalsIgnoreCase(order.getStatus())) {
-            recs.add(0, String.format("Đơn %s đang ở trạng thái Đang Lấy Hàng (PICKING: %d/%d) — hàng đang bị giữ chỗ (Reserved) chờ thủ kho xác nhận hoàn tất xuất kho.",
-                    order.getOrderCode(), totalPicked, totalReq));
+            recs.add(String.format("Đơn %s là phiếu Xuất Trả Nhà Cung Cấp (RTV) — ưu tiên kiểm tra lô cách ly/hết hạn tại Khu Biệt Trữ (ZONE_QUA) để xuất trả thay vì lấy hàng ACTIVE.", order.getOrderCode()));
+        } else {
+            recs.addAll(skuDiag.recommendations());
+            if ("PENDING".equalsIgnoreCase(order.getStatus()) && b != null && b.shortageQty() == 0) {
+                recs.add(0, String.format("Đơn %s đang ở trạng thái PENDING và kho hiện có đủ %d %s khả dụng — có thể bấm 'Phân Bổ Lô' (FEFO) ngay.",
+                        order.getOrderCode(), b.availableQty(), b.unit()));
+            } else if ("PICKING".equalsIgnoreCase(order.getStatus())) {
+                recs.add(0, String.format("Đơn %s đang ở trạng thái Đang Lấy Hàng (PICKING: %d/%d) — hàng đang bị giữ chỗ (Reserved) chờ thủ kho xác nhận hoàn tất xuất kho.",
+                        order.getOrderCode(), totalPicked, totalReq));
+            }
         }
 
         List<Map<String, Object>> lineItems = new ArrayList<>();
@@ -221,10 +224,11 @@ public class WmsDiagnosticTools {
             boolean isExpired = exp != null && exp.isBefore(today);
             boolean isBatchActive = inv.getBatchId() != null && eligibleBatchIds.contains(inv.getBatchId());
             boolean isLocActive = Boolean.TRUE.equals(loc.getIsActive());
+            boolean isQuarantineZone = loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
 
             onHandQty += oh;
 
-            if (!isLocActive || !isBatchActive) {
+            if (!isLocActive || isQuarantineZone || !isBatchActive) {
                 unavailableQty += oh;
                 if (res > 0) {
                     stuckReservedOnBlockedQty += res;
@@ -433,9 +437,13 @@ public class WmsDiagnosticTools {
                 String sku = p != null ? p.getSku() : ("SP#" + it.getProductId());
                 String unit = (p != null && p.getUnit() != null) ? p.getUnit() : "đơn vị";
                 int expected = it.getExpectedQty() != null ? it.getExpectedQty() : 0;
+                int stocked = it.getStockedQty();
+                int rejected = it.getRejectedQty();
                 int pendingPutaway = Math.max(0, it.getRemainingQty());
-                int qtyToReport = "RECEIVED".equals(st) ? pendingPutaway : expected;
-                if ("RECEIVED".equals(st) && qtyToReport <= 0) continue;
+                int qtyToReport = "RECEIVED".equals(st)
+                        ? pendingPutaway
+                        : ("PARTIALLY_STOCKED".equals(st) ? Math.max(0, expected - stocked - rejected) : expected);
+                if (("RECEIVED".equals(st) || "PARTIALLY_STOCKED".equals(st)) && qtyToReport <= 0) continue;
 
                 if ("RECEIVED".equals(st)) {
                     pendingPutawayCodes.add(po.getOrderCode());
@@ -638,6 +646,7 @@ public class WmsDiagnosticTools {
         int totalOnHand = 0;
         int totalReserved = 0;
         int totalBlocked = 0;
+        int totalAvailable = 0;
         Map<String, int[]> skuStats = new LinkedHashMap<>();
         for (Location loc : locations) {
             boolean binLocked = !Boolean.TRUE.equals(loc.getIsActive());
@@ -649,16 +658,20 @@ public class WmsDiagnosticTools {
                 boolean expired = b != null && b.getExpiryDate() != null && b.getExpiryDate().isBefore(today);
                 boolean quarantine = b != null && b.getStatus() != null && !"ACTIVE".equalsIgnoreCase(b.getStatus());
                 boolean isBlocked = binLocked || expired || quarantine || (loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA"));
-                int blk = isBlocked ? Math.max(0, oh - res) : 0;
+                int blk = isBlocked ? oh : 0;
+                int activeRes = isBlocked ? 0 : res;
+                int avail = isBlocked ? 0 : Math.max(0, oh - res);
                 totalOnHand += oh;
-                totalReserved += res;
+                totalReserved += activeRes;
                 totalBlocked += blk;
+                totalAvailable += avail;
                 Product p = productMap.get(inv.getProductId());
                 String skuKey = p != null ? p.getSku() : ("SP#" + inv.getProductId());
-                int[] st = skuStats.computeIfAbsent(skuKey, k -> new int[3]);
+                int[] st = skuStats.computeIfAbsent(skuKey, k -> new int[4]);
                 st[0] += oh;
-                st[1] += res;
+                st[1] += activeRes;
                 st[2] += blk;
+                st[3] += avail;
             }
         }
         List<Map<String, Object>> constrainedSkus = skuStats.entrySet().stream()
@@ -668,12 +681,13 @@ public class WmsDiagnosticTools {
                     int oh = e.getValue()[0];
                     int res = e.getValue()[1];
                     int blk = e.getValue()[2];
+                    int avail = e.getValue()[3];
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("sku", e.getKey());
                     m.put("onHandQty", oh);
                     m.put("reservedQty", res);
                     m.put("blockedQty", blk);
-                    m.put("availableQty", Math.max(0, oh - res - blk));
+                    m.put("availableQty", avail);
                     return m;
                 })
                 .toList();
@@ -681,7 +695,7 @@ public class WmsDiagnosticTools {
                 "totalOnHandQty", totalOnHand,
                 "totalReservedQty", totalReserved,
                 "totalBlockedQty", totalBlocked,
-                "totalAvailableQty", Math.max(0, totalOnHand - totalReserved - totalBlocked),
+                "totalAvailableQty", totalAvailable,
                 "constrainedSkus", constrainedSkus
         ));
 
@@ -717,22 +731,23 @@ public class WmsDiagnosticTools {
     }
 
     private List<String> findReservationHolders(Long locationId, Long productId, Long batchId) {
-        Set<String> codes = new LinkedHashSet<>();
+        Map<String, String> byOrderCode = new LinkedHashMap<>();
         for (PickAllocation pa : pickAllocationRepository.findByLocationIdAndBatchId(locationId, batchId)) {
             if (pa.getStatus() != null
                     && Set.of("ALLOCATED", "PICKING").contains(pa.getStatus().toUpperCase(Locale.ROOT))
                     && productId.equals(pa.getProductId())
                     && pa.getOutboundOrderItem() != null && pa.getOutboundOrderItem().getOutboundOrder() != null) {
-                codes.add(pa.getOutboundOrderItem().getOutboundOrder().getOrderCode() + " (" + pa.getAllocatedQty() + " · " + pa.getStatus() + ")");
+                String code = pa.getOutboundOrderItem().getOutboundOrder().getOrderCode();
+                byOrderCode.putIfAbsent(code, code + " (" + pa.getAllocatedQty() + " · " + pa.getStatus() + ")");
             }
         }
         for (StockReservation sr : stockReservationRepository.findByLocationIdAndProductIdAndBatchId(locationId, productId, batchId)) {
             if ("RESERVED".equalsIgnoreCase(sr.getStatus())) {
                 outboundOrderRepository.findById(sr.getOutboundOrderId()).ifPresent(o ->
-                        codes.add(o.getOrderCode() + " (" + sr.getReservedQty() + ")"));
+                        byOrderCode.putIfAbsent(o.getOrderCode(), o.getOrderCode() + " (" + sr.getReservedQty() + ")"));
             }
         }
-        return new ArrayList<>(codes);
+        return new ArrayList<>(byOrderCode.values());
     }
 
     private int computeAvailableInWarehouse(Long warehouseId, Long productId, LocalDate today) {
@@ -743,7 +758,8 @@ public class WmsDiagnosticTools {
         int avail = 0;
         for (Inventory inv : inventoryRepository.findByProductId(productId)) {
             Location loc = locs.get(inv.getLocationId());
-            if (loc != null && Boolean.TRUE.equals(loc.getIsActive()) && activeBatches.contains(inv.getBatchId())) {
+            boolean isQua = loc != null && loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
+            if (loc != null && Boolean.TRUE.equals(loc.getIsActive()) && !isQua && activeBatches.contains(inv.getBatchId())) {
                 int oh = inv.getOnHandQty() != null ? inv.getOnHandQty() : 0;
                 int res = inv.getReservedQty() != null ? inv.getReservedQty() : 0;
                 avail += Math.max(0, oh - res);

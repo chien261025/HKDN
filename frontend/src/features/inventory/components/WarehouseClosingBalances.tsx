@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { OutboundStock } from '../../outbound/types';
+import { warehouseService } from '../../masterdata/services/warehouseService';
+import { WarehouseItem } from '../../masterdata/types';
 import { Lock, CheckCircle2, Info, Ban, ShieldCheck, AlertTriangle, ChevronDown, ChevronUp, Layers } from 'lucide-react';
 
 interface WarehouseClosingBalancesProps {
@@ -16,6 +18,19 @@ export const WarehouseClosingBalances: React.FC<WarehouseClosingBalancesProps> =
   defaultExpanded = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
+
+  useEffect(() => {
+    warehouseService.getWarehouses().then((list) => {
+      if (list && list.length > 0) setWarehouses(list);
+    }).catch(() => { });
+  }, []);
+
+  const getWarehouseLabel = (whId?: number) => {
+    if (!whId) return 'Chi nhánh kho';
+    const found = warehouses.find((w) => Number(w.id) === Number(whId));
+    return found?.shortName || found?.name || found?.code || `Kho #${whId}`;
+  };
 
   const getCleanWhId = (wId?: string | number) => {
     if (!wId || wId === 'ALL') return null;
@@ -123,12 +138,11 @@ export const WarehouseClosingBalances: React.FC<WarehouseClosingBalancesProps> =
                   return (
                     <tr key={`${p.warehouseId || 1}-${p.productId}`} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                          p.warehouseId === 2
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${p.warehouseId === 2
                             ? 'bg-purple-50 text-purple-700 border-purple-200'
                             : 'bg-blue-50 text-blue-700 border-blue-200'
-                        }`}>
-                          {p.warehouseId === 2 ? 'VSIP Bắc Ninh' : 'Tân Bình'}
+                          }`}>
+                          {getWarehouseLabel(p.warehouseId)}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900">{p.sku}</td>

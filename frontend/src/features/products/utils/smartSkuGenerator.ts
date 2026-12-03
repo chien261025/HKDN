@@ -165,14 +165,14 @@ export function analyzeProductAndGenerateSku(productName: string, existingSkus: 
       sku: `SKU-ELEC-${tag}-${randomSuffix}`,
       category: 'ELECTRONICS',
       categoryLabel: 'Thiết Bị & Linh Kiện Điện Tử',
-      storageZone: isHighValue ? 'ZONE_D' : 'ZONE_A',
+      storageZone: isHighValue ? 'ZONE_C' : 'ZONE_A',
       storageCondition: isHighValue ? 'SECURE' : 'AMBIENT',
       unit: 'Chiếc',
       isExpiryManaged: false,
       outboundStrategy: 'FIFO',
       shelfLifeDays: 0,
       reason: isHighValue
-        ? 'Nhận diện Thiết bị Điện Tử Giá Trị Cao (Kho An Ninh Cao Zone D)'
+        ? 'Nhận diện Thiết bị Điện Tử Giá Trị Cao (Kho An Ninh Cao Zone C)'
         : 'Nhận diện Thiết Bị / Phụ Kiện Điện Tử (Kho Khô Zone A)',
     });
   }

@@ -1,10 +1,12 @@
 export type OutboundStatus = 'PENDING' | 'ALLOCATED' | 'PICKING' | 'DISPATCHED' | 'CANCELLED';
 
 export interface FefoAllocation {
+  id?: number;
   batchNumber: string;
   expiryDate: string;
   locationBarcode: string;
   qtyAllocated: number;
+  qtyPicked?: number;
   isNearestExpiry: boolean;
 }
 
@@ -17,6 +19,7 @@ export interface OutboundItem {
   allocatedQty: number;
   pickedQty: number;
   unit: string;
+  unitPrice?: number;
   allocations: FefoAllocation[];
 }
 
@@ -55,4 +58,5 @@ export interface OutboundStock {
   reservedQty: number;
   unavailableQty: number;
   availableQty: number;
+  rtvEligibleQty?: number;
 }

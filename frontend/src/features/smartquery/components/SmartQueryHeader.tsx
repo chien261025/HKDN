@@ -49,9 +49,8 @@ export const SmartQueryHeader: React.FC<SmartQueryHeaderProps> = ({
           <h1 className="text-base font-semibold text-slate-900 tracking-tight">Kora AI</h1>
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
             <ShieldCheck className="w-3 h-3" />
-            Chỉ đọc · RBAC
+            Chỉ đọc
           </span>
-          <span className="hidden md:inline text-xs text-slate-400">· Powered by Gemini</span>
         </div>
       </div>
 

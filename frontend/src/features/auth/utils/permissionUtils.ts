@@ -25,7 +25,13 @@ export const canViewCostPrice = (customSession?: AuthSession | null): boolean =>
     return false;
   }
 
-  // 4. Các vai trò Quản lý, Giám đốc kho, Admin được phép xem giá
+  // 4. Nếu phiên đăng nhập có danh sách permissions cụ thể từ RBAC Matrix, kiểm tra PRICE_VIEW
+  const perms = (session as any).permissions;
+  if (Array.isArray(perms) && perms.length > 0) {
+    return perms.includes('PRICE_VIEW');
+  }
+
+  // 5. Các vai trò Quản lý, Giám đốc kho, Admin được phép xem giá
   return true;
 };
 

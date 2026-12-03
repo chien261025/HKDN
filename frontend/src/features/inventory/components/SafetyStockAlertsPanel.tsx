@@ -192,7 +192,7 @@ export const SafetyStockAlertsPanel: React.FC<SafetyStockAlertsPanelProps> = ({
         </div>
         <h4 className="font-bold text-rose-800 text-base">Không thể tải dữ liệu cảnh báo từ máy chủ</h4>
         <p className="text-xs text-slate-600 max-w-md mx-auto">
-          Đã xảy ra lỗi kết nối với trung tâm phân tích kho. Để đảm bảo an toàn vận hành, hệ thống không tự động suy đoán tồn kho an toàn khi mất kết nối.
+          Không tải được dữ liệu cảnh báo tồn kho. Vui lòng thử lại.
         </p>
         {onRetry && (
           <button

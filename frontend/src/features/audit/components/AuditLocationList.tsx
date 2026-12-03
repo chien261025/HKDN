@@ -32,7 +32,8 @@ export const AuditLocationList: React.FC<AuditLocationListProps> = ({
         {items.map((it, idx) => {
           const isSelected = idx === selectedItemIndex;
           const isCounted = it.countedQty !== null;
-          const itemDiff = isCounted ? (it.countedQty! - it.systemQty) : 0;
+          const hasSysQty = it.systemQty !== null && it.systemQty !== undefined;
+          const itemDiff = (isCounted && hasSysQty) ? (it.countedQty! - it.systemQty!) : 0;
 
           return (
             <button
@@ -56,7 +57,7 @@ export const AuditLocationList: React.FC<AuditLocationListProps> = ({
 
               <div className="text-right">
                 {isCounted ? (
-                  blindCount ? (
+                  (blindCount || !hasSysQty) ? (
                     <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[10px]">
                       Đã đếm ({it.countedQty})
                     </span>

@@ -107,6 +107,7 @@ public class UserSessionController {
     }
 
     @GetMapping("/trusted-networks")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
     @Operation(summary = "Lấy danh sách dải IP mạng nội bộ của các nhà kho")
     public ApiResponse<List<com.wms.module.masterdata.entity.Warehouse>> getTrustedNetworks() {
         return ApiResponse.success("Lấy danh sách mạng kho thành công", sessionService.getTrustedNetworks());
@@ -128,8 +129,9 @@ public class UserSessionController {
             throw new com.wms.common.exception.BusinessException(com.wms.common.exception.ErrorCode.UNAUTHORIZED, "Không tìm thấy token xác thực!");
         }
         Long currentUserId = resolveCurrentUserId(token);
-        String role = jwtTokenProvider.getRoleFromToken(token);
-        boolean isAdmin = role != null && (role.contains("ADMIN") || role.contains("WAREHOUSE_MANAGER"));
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities() != null
+                && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
         if (!isAdmin && !currentUserId.equals(targetUserId)) {
             throw new com.wms.common.exception.BusinessException(com.wms.common.exception.ErrorCode.FORBIDDEN, "Bạn không có quyền truy cập hoặc can thiệp phiên làm việc của tài khoản khác!");
         }
@@ -137,11 +139,11 @@ public class UserSessionController {
 
     private Long resolveCurrentUserId(String token) {
         if (token == null) {
-            throw new IllegalArgumentException("Không tìm thấy phiên xác thực!");
+            throw new com.wms.common.exception.BusinessException(com.wms.common.exception.ErrorCode.UNAUTHORIZED, "Không tìm thấy phiên xác thực!");
         }
         String username = jwtTokenProvider.getUsernameFromToken(token);
         return userRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thông tin tài khoản: " + username))
+                .orElseThrow(() -> new com.wms.common.exception.BusinessException(com.wms.common.exception.ErrorCode.UNAUTHORIZED, "Không tìm thấy thông tin tài khoản: " + username))
                 .getId();
     }
 

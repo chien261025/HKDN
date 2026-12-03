@@ -309,31 +309,35 @@ public class GeminiDiagnosticService {
 
         if (req.question() != null && !req.question().isBlank()) {
             String normQ = normalize(req.question());
-            for (Warehouse w : warehouseRepository.findAll()) {
+            List<Warehouse> warehouses = warehouseRepository.findAll();
+            for (Warehouse w : warehouses) {
                 if (w.getCode() != null && normQ.contains(w.getCode().toLowerCase(Locale.ROOT))) {
                     return w.getCode();
                 }
-                if (normQ.contains("bac ninh") || normQ.contains("vsip")) {
-                    if ("WH02".equalsIgnoreCase(w.getCode())) return "WH02";
+            }
+            String bestCode = null;
+            int bestScore = 0;
+            for (Warehouse w : warehouses) {
+                String normName = w.getName() != null ? normalize(w.getName()) : "";
+                String normAddr = w.getAddress() != null ? normalize(w.getAddress()) : "";
+                if (!normName.isBlank() && normQ.contains(normName)) {
+                    return w.getCode();
                 }
-                if (normQ.contains("da nang") || normQ.contains("mien trung")) {
-                    if ("WH03".equalsIgnoreCase(w.getCode())) return "WH03";
+                int score = 0;
+                for (String token : (normName + " " + normAddr).split("\\s+")) {
+                    if (token.length() >= 3
+                            && !Set.of("kho", "chi", "nhanh", "tong", "trung", "tam", "viet", "nam", "tinh", "thanh", "pho").contains(token)
+                            && normQ.contains(token)) {
+                        score++;
+                    }
                 }
-                if (normQ.contains("song than") || normQ.contains("binh duong")) {
-                    if ("WH04".equalsIgnoreCase(w.getCode())) return "WH04";
+                if (score > bestScore && score >= 2) {
+                    bestScore = score;
+                    bestCode = w.getCode();
                 }
-                if (normQ.contains("tan binh")) {
-                    if ("WH01".equalsIgnoreCase(w.getCode())) return "WH01";
-                }
-                if (normQ.contains("quy nhon")) {
-                    if ("WH05".equalsIgnoreCase(w.getCode())) return "WH05";
-                }
-                if (normQ.contains("can tho")) {
-                    if ("WH06".equalsIgnoreCase(w.getCode())) return "WH06";
-                }
-                if (normQ.contains("da lat")) {
-                    if ("WH07".equalsIgnoreCase(w.getCode())) return "WH07";
-                }
+            }
+            if (bestCode != null) {
+                return bestCode;
             }
         }
         return req.warehouseCode();

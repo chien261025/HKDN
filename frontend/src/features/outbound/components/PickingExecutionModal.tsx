@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   PackageCheck,
@@ -21,6 +21,7 @@ import {
 import { OutboundOrder } from '../types';
 import { printHtmlDocument } from '../../../services/printService';
 import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
+import { userService } from '../../users/services/userService';
 
 interface PickingExecutionModalProps {
   order: OutboundOrder;
@@ -32,6 +33,7 @@ interface PickingExecutionModalProps {
 
 interface FlattenedPickLine {
   id: string;
+  allocationId?: number;
   itemId: string;
   stepNumber: number;
   productId: number;
@@ -74,6 +76,7 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
         item.allocations.forEach((alloc, aIdx) => {
           list.push({
             id: `${item.id}-${aIdx}`,
+            allocationId: alloc.id,
             itemId: item.id,
             stepNumber: step++,
             productId: item.productId,
@@ -84,12 +87,13 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
             expiryDate: alloc.expiryDate,
             locationBarcode: alloc.locationBarcode,
             qtyAllocated: alloc.qtyAllocated,
-            qtyPicked: item.pickedQty > 0 ? alloc.qtyAllocated : alloc.qtyAllocated,
+            qtyPicked: (order.status === 'PICKING' || order.status === 'DISPATCHED') && alloc.qtyPicked !== undefined
+              ? alloc.qtyPicked
+              : alloc.qtyAllocated,
             isCompleted: order.status === 'PICKING' || order.status === 'DISPATCHED',
           });
         });
       } else {
-        // Fallback nếu chưa có allocations chi tiết
         list.push({
           id: `${item.id}-0`,
           itemId: item.id,
@@ -98,9 +102,9 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
           productSku: item.sku,
           productName: item.productName,
           unit,
-          batchNumber: 'BATCH-DEFAULT',
-          expiryDate: '2027-12-31',
-          locationBarcode: 'WH01-ZA-A01-R01-S01-B01',
+          batchNumber: '—',
+          expiryDate: '—',
+          locationBarcode: '—',
           qtyAllocated: item.requestedQty,
           qtyPicked: item.requestedQty,
           isCompleted: order.status === 'PICKING' || order.status === 'DISPATCHED',
@@ -123,13 +127,10 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
   const isOperator = sessionUser?.role === 'ROLE_OPERATOR';
   const isManager = sessionUser?.role === 'ROLE_WAREHOUSE_MANAGER' || sessionUser?.role === 'ROLE_ADMIN';
 
-  // Danh mục nhân sự kho khả dụng khi Quản lý phân công điều phối
-  const availablePickers = [
-    { id: 'operator01', name: 'Lê Thủ Kho (Mã NV: OP-01, Trực ca PDA)' },
-    { id: 'op_tuan', name: 'Nguyễn Văn Tuấn (Mã NV: WH-88, Kỹ thuật viên Kho)' },
-    { id: 'op_hai', name: 'Nguyễn Văn Hải (Mã NV: OP-02, Xe nâng Reach Truck)' },
-    { id: 'manager01', name: 'Trần Trưởng Kho (Mã NV: MGR-01, Điều phối trực tiếp)' },
-  ];
+  const warehouseName = getWarehouseDisplayName(order.warehouseId);
+
+  // Nạp danh sách nhân sự kho thực tế từ CSDL (/api/v1/users) thay vì hardcode giả
+  const [availablePickers, setAvailablePickers] = useState<Array<{ id: string; name: string }>>([]);
 
   const defaultPicker = useMemo(() => {
     if (sessionUser?.fullName) {
@@ -137,13 +138,55 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
       const userCode = (sessionUser.username || 'WH').toUpperCase();
       return `${sessionUser.fullName} (Mã NV: ${userCode} - ${roleLabel})`;
     }
-    return 'Lê Thủ Kho (Mã NV: OP-01, Trực ca PDA)';
+    return sessionUser?.username
+      ? `${sessionUser.username} (Nhân viên kho hiện tại)`
+      : 'Nhân viên kho hiện tại';
   }, [sessionUser, isOperator]);
+
+  useEffect(() => {
+    if (!isManager) return;
+    let active = true;
+    userService
+      .getAllUsers()
+      .then((users) => {
+        if (!active) return;
+        const operational = users.filter(
+          (u) =>
+            u.status === 'ACTIVE' &&
+            !u.isExpired &&
+            (u.role === 'ROLE_OPERATOR' || u.role === 'ROLE_WAREHOUSE_MANAGER' || u.role === 'ROLE_MANAGER')
+        );
+        const branchMatched = operational.filter((u) => {
+          const whList = u.assignedWarehouses || (u.primaryWarehouse ? [u.primaryWarehouse] : []);
+          return whList.some((w) => w === warehouseName || w.includes(`WH0${order.warehouseId || ''}`));
+        });
+        const list = (branchMatched.length > 0 ? branchMatched : operational).map((u) => {
+          const roleLabel = u.role === 'ROLE_OPERATOR' ? 'Thủ kho quét mã' : 'Trưởng kho điều phối';
+          return {
+            id: u.username,
+            name: `${u.fullName} (Mã NV: ${u.username.toUpperCase()} - ${roleLabel})`,
+          };
+        });
+        setAvailablePickers(list);
+      })
+      .catch(() => {
+        if (active) setAvailablePickers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isManager, order.warehouseId, warehouseName]);
 
   const [lines, setLines] = useState<FlattenedPickLine[]>(initialLines);
   const [pickerName, setPickerName] = useState(defaultPicker);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setLines(initialLines);
+    setPickerName(defaultPicker);
+    setNotes('');
+  }, [order.id, initialLines, defaultPicker]);
 
   const totalAllocated = lines.reduce((sum, l) => sum + l.qtyAllocated, 0);
   const totalPicked = lines.reduce((sum, l) => sum + (l.isCompleted ? l.qtyPicked : 0), 0);
@@ -168,7 +211,7 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
       prev.map((l) => {
         if (l.id === lineId) {
           const clamped = Math.max(0, Math.min(l.qtyAllocated, val));
-          return { ...l, qtyPicked: clamped, isCompleted: clamped === l.qtyAllocated };
+          return { ...l, qtyPicked: clamped, isCompleted: clamped > 0 };
         }
         return l;
       })
@@ -183,7 +226,8 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
         notes,
         items: lines.map((l) => ({
           orderItemId: parseInt(l.itemId, 10),
-          pickedQty: l.qtyPicked,
+          pickAllocationId: l.allocationId,
+          pickedQty: l.isCompleted ? l.qtyPicked : 0,
         })),
       });
       onClose();
@@ -193,8 +237,6 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
       setSubmitting(false);
     }
   };
-
-  const warehouseName = getWarehouseDisplayName(order.warehouseId);
 
   const handlePrintPickSlip = () => {
     const rowsHtml = lines.map((l, idx) => `
@@ -398,13 +440,9 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
           </div>
 
           {/* Instruction Note */}
-          <div className="flex items-start gap-2.5 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <p>
-              Hệ thống đã tự động cấp phát lô hàng cận hạn nhất theo <strong>thuật toán FEFO</strong> và
-              sắp xếp lộ trình lấy hàng tối ưu từ tầng trệt đến tầng cao. Nhân viên kho vui lòng kiểm đếm
-              đúng mã lô và quét vị trí ô kệ trước khi gom hàng về khu vực xuất.
-            </p>
+          <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <p>Quét mã ô kệ, kiểm tra đúng số lô và hạn sử dụng trước khi xác nhận.</p>
           </div>
 
           {/* Pick Lines Table */}
@@ -562,7 +600,9 @@ export const PickingExecutionModal: React.FC<PickingExecutionModalProps> = ({
                   className="w-full text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
                 >
                   <option value={defaultPicker}>★ Mặc định: {defaultPicker}</option>
-                  {availablePickers.map((p) => (
+                  {availablePickers
+                    .filter((p) => p.name !== defaultPicker)
+                    .map((p) => (
                     <option key={p.id} value={p.name}>
                       👤 {p.name}
                     </option>

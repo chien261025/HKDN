@@ -96,10 +96,10 @@ export const EditSupplierModal: React.FC<EditSupplierModalProps> = ({
       ...supplier,
       code: supplier.code, // Immutable business code!
       name: name.trim(),
-      contactPerson: contactPerson.trim() || supplier.contactPerson,
-      phone: phone.trim() || supplier.phone,
-      email: email.trim() || supplier.email,
-      address: address.trim() || supplier.address,
+      contactPerson: contactPerson.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      address: address.trim(),
       status,
       categoryIds: selectedCategoryIds,
       suppliedCategories: updatedCategoryNames,
@@ -186,7 +186,7 @@ export const EditSupplierModal: React.FC<EditSupplierModalProps> = ({
             label="Người Phụ Trách"
             value={contactPerson}
             onChange={(e) => setContactPerson(e.target.value)}
-            placeholder="VD: Nguyễn Văn A"
+            placeholder="Nhập tên người phụ trách..."
           />
           <InputField
             label="Số Điện Thoại"

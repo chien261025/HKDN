@@ -26,6 +26,7 @@ import { OutboundMobileCards } from './OutboundMobileCards';
 import { Pagination } from '../../../components/common';
 import { OutboundFilterStatus } from './OutboundHeader';
 import { cleanOutboundText } from '../services/outboundService';
+import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 
 const PAGE_SIZE = 10;
 
@@ -139,9 +140,13 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
       };
     }
 
+    const actualDispatched = totalPicked > 0 ? totalPicked : totalRequested;
+    const isShortDispatched = actualDispatched < totalRequested;
     return {
-      stage: '4. Đã xuất kho',
-      subText: `Hoàn tất ${totalRequested}/${totalRequested} ${unitLabel} (100%)`,
+      stage: isShortDispatched ? '4. Đã xuất (thiếu)' : '4. Đã xuất kho',
+      subText: isShortDispatched
+        ? `Đã xuất ${actualDispatched}/${totalRequested} ${unitLabel} (Short-pick)`
+        : `Hoàn tất ${totalRequested}/${totalRequested} ${unitLabel} (100%)`,
       percent: 100,
       barColor: 'bg-emerald-500',
       textColor: 'text-emerald-700',
@@ -200,7 +205,7 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
 
     const rows = filteredOrders.map((o) => {
       const totalReq = o.items.reduce((sum, it) => sum + (it.requestedQty || 0), 0);
-      const whName = o.warehouseId === 2 ? 'Kho VSIP Bắc Ninh' : 'Kho Tân Bình';
+      const whName = getWarehouseDisplayName(o.warehouseId);
       return [
         `"${o.soCode}"`,
         `"${cleanOutboundText(o.customerName)}"`,
@@ -624,6 +629,14 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
                                 <span>Lộ Trình</span>
                               </button>
                             )}
+                            <button
+                              onClick={() => onCancelOrder(order.id)}
+                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                              title="Hủy đơn xuất và giải phóng hàng đã nhặt về kệ"
+                            >
+                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                              <span>Hủy</span>
+                            </button>
                           </>
                         )}
 

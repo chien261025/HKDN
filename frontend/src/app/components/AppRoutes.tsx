@@ -1,6 +1,6 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { DashboardPage } from '../../features/dashboard/pages/DashboardPage';
+import { DashboardPage } from '../../features/dashboard/pages/DashboardPageV2';
 import { LocationLayoutPage } from '../../features/masterdata/pages/LocationLayoutPage';
 import { InventoryBalancePage } from '../../features/inventory/pages/InventoryBalancePage';
 import { SmartAssistantPage } from '../../features/smartquery/pages/SmartAssistantPage';

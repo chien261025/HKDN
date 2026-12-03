@@ -44,12 +44,26 @@ public class InboundService {
     private final com.wms.module.identity.repository.UserRepository userRepository;
     private final com.wms.module.notification.service.NotificationService notificationService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.masterdata.repository.WarehouseRepository warehouseRepository;
+
     @Transactional(readOnly = true)
     public List<InboundOrder> getAllInboundOrders(Long warehouseId) {
         if (warehouseId != null) {
+            if (warehouseAccessService != null) warehouseAccessService.requireWarehouseAccess(warehouseId);
             return inboundOrderRepository.findByWarehouseIdOrderByCreatedAtDesc(warehouseId);
         }
-        return inboundOrderRepository.findAllByOrderByCreatedAtDesc();
+        List<InboundOrder> all = inboundOrderRepository.findAllByOrderByCreatedAtDesc();
+        if (warehouseAccessService != null) {
+            var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+            if (allowedOpt.isPresent()) {
+                return all.stream().filter(o -> allowedOpt.get().contains(o.getWarehouseId())).toList();
+            }
+        }
+        return all;
     }
 
     @Transactional(readOnly = true)
@@ -73,16 +87,30 @@ public class InboundService {
                     "Đối tác '" + supplier.getName() + "' là Khách hàng B2B, không phải Nhà cung cấp nhập hàng!");
         }
 
+        Long warehouseId = request.getWarehouseId() != null ? request.getWarehouseId() : 1L;
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        if (warehouseRepository != null) {
+            var wh = warehouseRepository.findById(warehouseId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chi nhánh kho ID: " + warehouseId));
+            if (!Boolean.TRUE.equals(wh.getIsActive())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "Kho '" + wh.getName() + "' đang tạm ngừng hoạt động!");
+            }
+        }
+
         String code = request.getOrderCode() != null && !request.getOrderCode().isBlank()
                 ? request.getOrderCode()
                 : "PO-" + System.currentTimeMillis() % 1000000;
 
         InboundOrder order = InboundOrder.builder()
                 .orderCode(code)
-                .warehouseId(request.getWarehouseId() != null ? request.getWarehouseId() : 1L)
+                .warehouseId(warehouseId)
                 .supplierId(request.getSupplierId())
                 .status("PENDING")
                 .notes(request.getNotes())
+                .expectedDate(request.getExpectedDate())
+                .createdBy(com.wms.module.identity.util.SecurityUtils.getCurrentUserIdOrDefault(userRepository, 1L))
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
@@ -100,6 +128,15 @@ public class InboundService {
                     throw new BusinessException(ErrorCode.BAD_REQUEST,
                             "Sản phẩm " + product.getName() + " không thuộc nhà cung cấp đã chọn");
                 }
+                if (itemReq.getUnitPrice() != null) {
+                    if (itemReq.getUnitPrice().compareTo(BigDecimal.ZERO) < 0) {
+                        throw new BusinessException(ErrorCode.BAD_REQUEST, "Đơn giá nhập không được âm!");
+                    }
+                    if (warehouseAccessService != null && !warehouseAccessService.canViewPrices()) {
+                        throw new BusinessException(ErrorCode.FORBIDDEN,
+                                "Tài khoản không có quyền PRICE_VIEW nên không thể tự chỉ định đơn giá nhập!");
+                    }
+                }
                 InboundOrderItem item = InboundOrderItem.builder()
                         .inboundOrder(order)
                         .productId(itemReq.getProductId())
@@ -107,7 +144,9 @@ public class InboundService {
                         .receivedQty(0)
                         .batchNumber(itemReq.getBatchNumber())
                         .expiryDate(itemReq.getExpiryDate())
-                        .unitPrice(itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : BigDecimal.ZERO)
+                        .unitPrice(itemReq.getUnitPrice() != null
+                                ? itemReq.getUnitPrice()
+                                : (product.getPurchasePrice() != null ? product.getPurchasePrice() : BigDecimal.ZERO))
                         .status("PENDING")
                         .createdAt(Instant.now())
                         .build();
@@ -123,9 +162,7 @@ public class InboundService {
                     BigDecimal unitWeight = p.getWeightKg() != null ? p.getWeightKg() : BigDecimal.ONE;
                     BigDecimal itemWeight = unitWeight.multiply(BigDecimal.valueOf(itemReq.getExpectedQty()));
                     String condition = p.getStorageCondition() != null ? p.getStorageCondition() : "AMBIENT";
-                    String zone = "COOL".equalsIgnoreCase(condition) ? "ZONE_B" :
-                                  "COLD".equalsIgnoreCase(condition) ? "ZONE_C" :
-                                  "SECURE".equalsIgnoreCase(condition) ? "ZONE_D" : "ZONE_A";
+                    String zone = com.wms.common.util.StorageConditionUtil.resolvePreferredZone(condition);
                     zoneWeightMap.merge(zone, itemWeight, BigDecimal::add);
                 }
             }
@@ -133,7 +170,7 @@ public class InboundService {
             for (java.util.Map.Entry<String, BigDecimal> entry : zoneWeightMap.entrySet()) {
                 String zone = entry.getKey();
                 BigDecimal neededWeight = entry.getValue();
-                List<Location> zoneLocs = locationRepository.findByWarehouseIdAndZoneCode(request.getWarehouseId(), zone);
+                List<Location> zoneLocs = locationRepository.findByWarehouseIdAndZoneCode(warehouseId, zone);
                 BigDecimal zoneCapacity = zoneLocs.stream()
                         .filter(Location::getIsActive)
                         .map(Location::getMaxWeightKg)
@@ -173,6 +210,9 @@ public class InboundService {
     public InboundOrder receiveInboundOrder(Long id, ReceiveInboundRequest request) {
         InboundOrder order = inboundOrderRepository.findForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn nhập: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(order.getWarehouseId());
+        }
 
         if (!"PENDING".equalsIgnoreCase(order.getStatus()) && !"PARTIALLY_STOCKED".equalsIgnoreCase(order.getStatus())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Chỉ được tiếp nhận đơn đang chờ hoặc đơn đang giao dở dang (PARTIALLY_STOCKED)");
@@ -188,6 +228,13 @@ public class InboundService {
         }
         if (lines.size() != order.getItems().size() || lines.isEmpty()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Cần kiểm nhận đủ các dòng của đơn");
+        }
+        int totalReceivedInBatch = request.items().stream()
+                .mapToInt(ReceiveInboundRequest.Line::receivedQty)
+                .sum();
+        if (totalReceivedInBatch <= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Số lượng thực nhận trong đợt kiểm đếm phải lớn hơn 0!");
         }
         for (InboundOrderItem item : order.getItems()) {
             var line = lines.get(item.getId());
@@ -220,15 +267,26 @@ public class InboundService {
             }
             item.setReceivedQty(newTotalReceived);
             item.setRejectedQty(newTotalRejected);
-            item.setBatchNumber(line.batchNumber() == null ? null : line.batchNumber().trim());
-            item.setExpiryDate(line.expiryDate());
+            if (line.receivedQty() > line.rejectedQty()) {
+                item.setBatchNumber(line.batchNumber() == null ? null : line.batchNumber().trim());
+                item.setExpiryDate(line.expiryDate());
+            }
             if (item.getRemainingQty() > 0) {
                 productBatchRepository.findByProductIdAndBatchNumber(item.getProductId(), item.getBatchNumber())
-                        .ifPresent(batch -> requireMatchingExpiry(batch, item));
+                        .ifPresent(batch -> validateExistingBatchUsableForInbound(batch, item));
             }
-            item.setStatus(item.getRemainingQty() == 0 ? "COMPLETED" : "RECEIVED");
+            item.setStatus(item.getRemainingQty() == 0
+                    ? ((item.getStockedQty() + item.getRejectedQty()) >= item.getExpectedQty() ? "COMPLETED" : "PARTIAL")
+                    : "RECEIVED");
         }
-        order.setStatus(order.getItems().stream().allMatch(i -> i.getRemainingQty() == 0) ? "CLOSED_NO_STOCK" : "RECEIVED");
+        boolean anyRemaining = order.getItems().stream().anyMatch(i -> i.getRemainingQty() > 0);
+        if (anyRemaining) {
+            order.setStatus("RECEIVED");
+        } else {
+            boolean anyStocked = order.getItems().stream().anyMatch(i -> i.getStockedQty() > 0);
+            boolean allFulfilled = order.getItems().stream().allMatch(i -> (i.getStockedQty() + i.getRejectedQty()) >= i.getExpectedQty());
+            order.setStatus(!anyStocked ? "CLOSED_NO_STOCK" : (allFulfilled ? "STOCKED" : "PARTIALLY_STOCKED"));
+        }
         if (request.notes() != null && !request.notes().isBlank()) {
             String currentNotes = order.getNotes();
             order.setNotes(currentNotes == null || currentNotes.isBlank()
@@ -247,28 +305,40 @@ public class InboundService {
      */
     @Transactional(readOnly = true)
     public Location suggestOptimalPutAwayLocation(Long warehouseId, String preferredZone, BigDecimal itemTotalWeightKg) {
-        log.info("Chay thuat toan Put-away: Zone={}, Weight={}", preferredZone, itemTotalWeightKg);
+        return suggestOptimalPutAwayLocation(warehouseId, preferredZone, itemTotalWeightKg, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Location suggestOptimalPutAwayLocation(Long warehouseId, String preferredZone, BigDecimal itemTotalWeightKg, List<Long> excludeLocationIds) {
+        log.info("Chay thuat toan Put-away: Warehouse={}, Zone={}, Weight={}", warehouseId, preferredZone, itemTotalWeightKg);
+        if (warehouseAccessService != null && warehouseId != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        if ("ZONE_QUA".equalsIgnoreCase(preferredZone)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Không thể gợi ý cất hàng nhập thương mại vào khu cách ly (ZONE_QUA)!");
+        }
 
         List<Location> availableLocations = locationRepository.findByWarehouseIdAndZoneCode(warehouseId, preferredZone);
         if (availableLocations.isEmpty()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ nào trong phân khu: " + preferredZone);
         }
 
-        // Tải trọng kiểm tra mỗi ô kệ được chuẩn hóa theo chuẩn Pallet/Kiện (tối đa 500 kg / ô kệ)
-        BigDecimal targetWeight = itemTotalWeightKg != null ? itemTotalWeightKg : BigDecimal.ZERO;
-        if (targetWeight.compareTo(BigDecimal.valueOf(500.0)) > 0) {
-            targetWeight = BigDecimal.valueOf(500.0);
-        }
-
-        final BigDecimal effectiveWeight = targetWeight;
+        final java.util.Set<Long> excluded = (excludeLocationIds == null || excludeLocationIds.isEmpty())
+                ? java.util.Set.of()
+                : new java.util.HashSet<>(excludeLocationIds);
+        final BigDecimal effectiveWeight = itemTotalWeightKg != null && itemTotalWeightKg.compareTo(BigDecimal.ZERO) > 0
+                ? itemTotalWeightKg
+                : BigDecimal.ZERO;
         boolean isHeavyItem = effectiveWeight.compareTo(BigDecimal.valueOf(100.0)) > 0;
 
         return availableLocations.stream()
                 .filter(Location::getIsActive)
+                .filter(loc -> !excluded.contains(loc.getId()))
                 .filter(loc -> {
                     if (loc.getMaxWeightKg() == null) return true;
-                    BigDecimal currentWeight = inventoryRepository.findAll().stream()
-                            .filter(i -> loc.getId().equals(i.getLocationId()) && i.getOnHandQty() != null && i.getOnHandQty() > 0)
+                    BigDecimal currentWeight = inventoryRepository.findByLocationId(loc.getId()).stream()
+                            .filter(i -> i.getOnHandQty() != null && i.getOnHandQty() > 0)
                             .map(i -> {
                                 Product p = productRepository.findById(i.getProductId()).orElse(null);
                                 BigDecimal w = (p != null && p.getWeightKg() != null) ? p.getWeightKg() : BigDecimal.ONE;
@@ -331,7 +401,7 @@ public class InboundService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng cất vượt số hàng đạt QC còn chờ cất");
         }
 
-        Location location = locationRepository.findById(request.getLocationId())
+        Location location = locationRepository.findByIdForUpdate(request.getLocationId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ: " + request.getLocationId()));
 
         if (!order.getWarehouseId().equals(location.getWarehouseId()) || !Boolean.TRUE.equals(location.getIsActive())) {
@@ -343,22 +413,20 @@ public class InboundService {
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm: " + request.getProductId()));
 
-        String storageCond = product.getStorageCondition() != null ? product.getStorageCondition().toUpperCase() : "AMBIENT";
-        String targetZone = location.getZoneCode() != null ? location.getZoneCode().toUpperCase() : "";
-
-        if (("COOL".equals(storageCond) || "COLD".equals(storageCond)) && !targetZone.contains("ZONE_B")) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    String.format("Vi phạm điều kiện bảo quản! Sản phẩm '%s' yêu cầu kho mát (2°C - 8°C tại Khu B). Không được phép cất vào ô %s thuộc khu vực %s!",
-                            product.getName(), location.getBinBarcode(), location.getZoneCode()));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(order.getWarehouseId());
         }
+        String storageCond = product.getStorageCondition() != null ? product.getStorageCondition().toUpperCase() : "AMBIENT";
+        com.wms.common.util.StorageConditionUtil.validateBinCompatibility(
+                product.getName(), product.getSku(), storageCond, location.getZoneCode(), location.getBinBarcode());
 
         // 2. Kiểm tra an toàn tải trọng tối đa của ô kệ (Bin Weight Capacity Check)
         if (location.getMaxWeightKg() != null) {
             BigDecimal prodWeight = product.getWeightKg() != null ? product.getWeightKg() : BigDecimal.ONE;
             BigDecimal putawayWeight = prodWeight.multiply(BigDecimal.valueOf(request.getQuantity()));
 
-            BigDecimal currentWeight = inventoryRepository.findAll().stream()
-                    .filter(i -> request.getLocationId().equals(i.getLocationId()) && i.getOnHandQty() != null && i.getOnHandQty() > 0)
+            BigDecimal currentWeight = inventoryRepository.findByLocationId(request.getLocationId()).stream()
+                    .filter(i -> i.getOnHandQty() != null && i.getOnHandQty() > 0)
                     .map(i -> {
                         Product p = productRepository.findById(i.getProductId()).orElse(null);
                         BigDecimal w = (p != null && p.getWeightKg() != null) ? p.getWeightKg() : BigDecimal.ONE;
@@ -387,7 +455,7 @@ public class InboundService {
                             .build();
                     return productBatchRepository.save(newBatch);
                 });
-        requireMatchingExpiry(batch, targetItem);
+        validateExistingBatchUsableForInbound(batch, targetItem);
 
         Inventory inventory = inventoryRepository.findByProductLocationAndBatchForUpdate(
                 request.getProductId(), request.getLocationId(), batch.getId())
@@ -437,11 +505,12 @@ public class InboundService {
 
         if ("STOCKED".equalsIgnoreCase(saved.getStatus()) && notificationService != null) {
             notificationService.broadcast(com.wms.module.notification.dto.NotificationMessage.builder()
-                    .type("INBOUND_ORDER_CREATED")
+                    .type("INBOUND_ORDER_STOCKED")
                     .title("Hoàn Tất Nhập Kho " + order.getOrderCode())
                     .message("Đơn hàng " + order.getOrderCode() + " đã hoàn tất cất hàng lên ô kệ kho thành công.")
                     .severity("SUCCESS")
                     .referenceCode(order.getOrderCode())
+                    .warehouseId(saved.getWarehouseId())
                     .link("/inbound")
                     .build());
         }
@@ -449,13 +518,35 @@ public class InboundService {
         return saved;
     }
 
+    private void validateExistingBatchUsableForInbound(ProductBatch batch, InboundOrderItem item) {
+        if (batch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(batch.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    String.format("Lô hàng '%s' đang ở trạng thái %s, không thể tiếp nhận hoặc nhập bổ sung vào cùng mã lô!",
+                            batch.getBatchNumber(), batch.getStatus()));
+        }
+        requireMatchingExpiry(batch, item);
+    }
+
     @Transactional
     public InboundOrder closeInboundOrder(Long id, String reason) {
         InboundOrder order = inboundOrderRepository.findForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn nhập: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(order.getWarehouseId());
+        }
 
-        if ("STOCKED".equalsIgnoreCase(order.getStatus()) || "CANCELLED".equalsIgnoreCase(order.getStatus()) || "SHORT_CLOSED".equalsIgnoreCase(order.getStatus())) {
+        if ("STOCKED".equalsIgnoreCase(order.getStatus())
+                || "CANCELLED".equalsIgnoreCase(order.getStatus())
+                || "SHORT_CLOSED".equalsIgnoreCase(order.getStatus())
+                || "CLOSED_NO_STOCK".equalsIgnoreCase(order.getStatus())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Đơn đã kết thúc trước đó");
+        }
+
+        boolean anyRemainingInStaging = order.getItems() != null
+                && order.getItems().stream().anyMatch(item -> item.getRemainingQty() > 0);
+        if (anyRemainingInStaging) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Vẫn còn hàng đã nhận tại khu đệm Staging chưa được cất lên kệ! Vui lòng hoàn tất Put-away trước khi đóng non PO.");
         }
 
         boolean anyStocked = false;

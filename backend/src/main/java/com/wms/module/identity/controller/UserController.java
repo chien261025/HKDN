@@ -99,7 +99,18 @@ public class UserController {
         String newPassword = null;
         boolean mustChangePassword = false;
         if (payload != null) {
-            newPassword = (String) payload.get("newPassword");
+            Object rawPass = payload.get("newPassword");
+            if (rawPass != null) {
+                if (!(rawPass instanceof String passStr)) {
+                    throw new com.wms.common.exception.BusinessException(
+                            com.wms.common.exception.ErrorCode.BAD_REQUEST, "Mật khẩu mới phải là chuỗi ký tự hợp lệ!");
+                }
+                if (passStr.length() > 128) {
+                    throw new com.wms.common.exception.BusinessException(
+                            com.wms.common.exception.ErrorCode.BAD_REQUEST, "Mật khẩu mới không được vượt quá 128 ký tự!");
+                }
+                newPassword = passStr;
+            }
             Object mcp = payload.get("mustChangePassword");
             if (mcp instanceof Boolean b) {
                 mustChangePassword = b;
@@ -148,6 +159,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}/security-log")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Xem nhật ký an ninh và lịch sử đăng nhập", description = "Truy vết lịch sử IP, thiết bị và đánh giá mức độ rủi ro")
     public ApiResponse<com.wms.module.identity.dto.response.UserSecurityLogResponse> getSecurityLog(@PathVariable Long id) {
         log.info("API lay security audit log user id: {}", id);
@@ -156,7 +168,7 @@ public class UserController {
     }
 
     @GetMapping("/audit-logs")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Lấy nhật ký kiểm toán an ninh toàn hệ thống", description = "Truy vết các thao tác nhạy cảm: đổi mật khẩu, phân quyền, khóa tài khoản, đăng xuất")
     public ApiResponse<List<com.wms.module.identity.dto.response.AuditLogResponse>> getSystemAuditLogs() {
         log.info("API lay danh sach nhat ky kiem toan he thong");
@@ -165,7 +177,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}/audit-logs")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Lấy nhật ký kiểm toán của một người dùng cụ thể", description = "Truy vết các thay đổi liên quan đến tài khoản chỉ định")
     public ApiResponse<List<com.wms.module.identity.dto.response.AuditLogResponse>> getUserAuditLogs(@PathVariable Long id) {
         log.info("API lay nhat ky kiem toan cho user id: {}", id);

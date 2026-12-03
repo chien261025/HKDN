@@ -16,7 +16,7 @@ import { CategoryTable, CategorySavePayload } from '../components/CategoryTable'
 import { productService } from '../services/productService';
 import { inventoryService } from '../../inventory/services/inventoryService';
 import { warehouseService } from '../../masterdata/services/warehouseService';
-import { StockItem } from '../../labels/types';
+import { StockItem } from '../../inventory/types';
 import { WarehouseItem } from '../../masterdata/types';
 
 export const ProductsPage: React.FC = () => {
@@ -80,24 +80,17 @@ export const ProductsPage: React.FC = () => {
   // Compute product stock based on selected warehouse
   const displayedProducts = useMemo(() => {
     const isAll = !activeWarehouseId || activeWarehouseId === 'ALL';
-    const targetWhId =
-      activeWarehouseId === 'WH01'
-        ? 1
-        : activeWarehouseId === 'WH02'
-        ? 2
-        : activeWarehouseId === 'WH03'
-        ? 3
-        : activeWarehouseId === 'WH04'
-        ? 4
-        : Number(activeWarehouseId);
+    const activeWhMatch = warehouses.find(
+      (w) => w.code === activeWarehouseId || String(w.id) === String(activeWarehouseId)
+    );
+    const targetWhId = activeWhMatch ? Number(activeWhMatch.id) : Number(activeWarehouseId);
 
     const stockMap = new Map<number, number>();
     inventoryBalances.forEach((inv) => {
       const whMatch =
         isAll ||
-        inv.warehouseId === targetWhId ||
-        String(inv.warehouseId) === String(activeWarehouseId) ||
-        (targetWhId === 1 && (!inv.warehouseId || inv.warehouseId === 1));
+        (Number.isFinite(targetWhId) && inv.warehouseId === targetWhId) ||
+        String(inv.warehouseId) === String(activeWarehouseId);
 
       if (whMatch) {
         const pId = Number(inv.productId);
@@ -121,9 +114,7 @@ export const ProductsPage: React.FC = () => {
       warehouses.find(
         (w) =>
           w.code === activeWarehouseId ||
-          String(w.id) === String(activeWarehouseId) ||
-          (activeWarehouseId === 'WH01' && w.code === 'WH01') ||
-          (activeWarehouseId === 'WH02' && w.code === 'WH02')
+          String(w.id) === String(activeWarehouseId)
       ) || null
     );
   }, [warehouses, activeWarehouseId]);
@@ -380,6 +371,8 @@ export const ProductsPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   warehouseService.setActiveWarehouseId('ALL');
+                  setActiveWarehouseId('ALL');
+                  window.dispatchEvent(new CustomEvent('smart_wms_warehouse_changed', { detail: 'ALL' }));
                 }}
                 className="text-xs font-bold text-blue-700 hover:text-blue-900 bg-white hover:bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 shadow-2xs transition-colors cursor-pointer"
               >

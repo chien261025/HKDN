@@ -96,10 +96,7 @@ public class WmsWarehouseAccessGuard {
                     return acc.getWarehouse();
                 }
             }
-            return allowed.stream()
-                    .filter(w -> "WH01".equalsIgnoreCase(w.getCode()))
-                    .findFirst()
-                    .orElse(allowed.get(0));
+            return allowed.get(0);
         }
 
         String target = warehouseCodeOrHint.trim();

@@ -28,6 +28,9 @@ public class WarehouseStockService {
     private final LocationRepository locationRepository;
     private final ProductBatchRepository productBatchRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     @Transactional(readOnly = true)
     public List<OutboundStockResponse> getClosingBalances(boolean includeUnavailable) {
         return getClosingBalances(null, includeUnavailable);
@@ -35,6 +38,16 @@ public class WarehouseStockService {
 
     @Transactional(readOnly = true)
     public List<OutboundStockResponse> getClosingBalances(Long filterWarehouseId, boolean includeUnavailable) {
+        if (filterWarehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(filterWarehouseId);
+        }
+        Optional<Set<Long>> allowedWarehouseIds = (filterWarehouseId == null && warehouseAccessService != null)
+                ? warehouseAccessService.getAllowedWarehouseIds()
+                : Optional.empty();
+        if (allowedWarehouseIds.isPresent() && allowedWarehouseIds.get().isEmpty()) {
+            return List.of();
+        }
+
         Map<Long, Location> locations = locationRepository.findAll().stream()
                 .collect(Collectors.toMap(Location::getId, l -> l));
         List<Inventory> stocks = inventoryRepository.findAll();
@@ -49,11 +62,12 @@ public class WarehouseStockService {
                     .findActiveBatchesOrderByExpiryAsc(product.getId(), today).stream()
                     .map(ProductBatch::getId).collect(Collectors.toSet());
 
-            // totals: Map<WarehouseId, int[4]>
+            // totals: Map<WarehouseId, int[5]>
             // qty[0] = onHandQty (Tồn vật lý)
             // qty[1] = reservedQty (Đã giữ trước cho đơn xuất)
-            // qty[2] = unavailableQty (Hạn dùng / Cách ly / Kệ khóa)
-            // qty[3] = availableQty (Khả dụng xuất ngay)
+            // qty[2] = unavailableQty (Hạn dùng / Cách ly / Kệ khóa / ZONE_QUA)
+            // qty[3] = availableQty (Khả dụng xuất thương mại ngay)
+            // qty[4] = rtvEligibleQty (Tồn cách ly/hết hạn/ZONE_QUA hợp lệ xuất trả NCC RTV)
             Map<Long, int[]> totals = new TreeMap<>();
 
             for (Inventory inv : stocks) {
@@ -66,22 +80,30 @@ public class WarehouseStockService {
                 if (filterWarehouseId != null && !filterWarehouseId.equals(whId)) {
                     continue;
                 }
+                if (allowedWarehouseIds.isPresent() && !allowedWarehouseIds.get().contains(whId)) {
+                    continue;
+                }
 
-                int[] qty = totals.computeIfAbsent(whId, key -> new int[4]);
+                int[] qty = totals.computeIfAbsent(whId, key -> new int[5]);
 
                 int onHand = inv.getOnHandQty() != null ? inv.getOnHandQty() : 0;
                 int reserved = inv.getReservedQty() != null ? inv.getReservedQty() : 0;
                 boolean isLocationActive = Boolean.TRUE.equals(location.getIsActive());
+                boolean isQuarantineZone = location.getZoneCode() != null
+                        && location.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
                 boolean isBatchEligible = activeBatches.contains(inv.getBatchId());
 
                 qty[0] += onHand;
 
-                if (isLocationActive && isBatchEligible) {
+                if (isLocationActive && !isQuarantineZone && isBatchEligible) {
                     qty[1] += reserved;
                     qty[3] += Math.max(0, onHand - reserved);
                 } else {
-                    // Lô quá hạn, cách ly hoặc kệ bị ngưng hoạt động -> Không được phép cấp phát
+                    // Lô quá hạn, cách ly, ZONE_QUA hoặc kệ bị ngưng hoạt động -> Không được phép cấp phát SO thương mại
                     qty[2] += onHand;
+                    if (isLocationActive && (isQuarantineZone || !isBatchEligible)) {
+                        qty[4] += Math.max(0, onHand - reserved);
+                    }
                 }
             }
 
@@ -97,6 +119,7 @@ public class WarehouseStockService {
                             .reservedQty(qty[1])
                             .unavailableQty(qty[2])
                             .availableQty(qty[3])
+                            .rtvEligibleQty(qty[4])
                             .build());
                 }
             });

@@ -36,15 +36,12 @@ public final class DeviceDetectorUtil {
 
     public static String resolveLocation(String ip) {
         if (ip == null || ip.isBlank() || "127.0.0.1".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip) || ip.startsWith("172.")) {
-            return "Trụ Sở WMS / Văn Phòng Điều Hành (TP.HCM)";
+            return "Mạng Nội Bộ / Localhost";
         }
-        if (ip.startsWith("192.168.1.")) {
-            return "Kho Tổng Tân Bình - ZONE A & B (LAN Nội Bộ)";
+        if (ip.startsWith("192.168.") || ip.startsWith("10.")) {
+            return "Mạng Nội Bộ Doanh Nghiệp (LAN)";
         }
-        if (ip.startsWith("192.168.2.")) {
-            return "Kho Phân Phối Bình Chánh (LAN Nội Bộ)";
-        }
-        return "TP. Hồ Chí Minh, VN (Mạng Cáp Quang)";
+        return "Kết Nối Internet (" + ip + ")";
     }
 
     public static DeviceInfo detectDevice(HttpServletRequest request) {
@@ -80,6 +77,53 @@ public final class DeviceDetectorUtil {
         }
 
         return new DeviceInfo(deviceName, deviceType);
+    }
+
+    /**
+     * Kiểm tra định dạng danh sách IPv4 hoặc CIDR phân tách bởi dấu phẩy (ví dụ: 192.168.1.0/24, 10.0.0.1).
+     */
+    public static String validateTrustedIps(String trustedIps) {
+        if (trustedIps == null || trustedIps.isBlank()) {
+            return trustedIps == null ? null : "";
+        }
+        String[] entries = trustedIps.split(",");
+        java.util.List<String> normalized = new java.util.ArrayList<>();
+        for (String raw : entries) {
+            String token = raw.trim();
+            if (token.isEmpty()) continue;
+            if (!isValidIpv4OrCidr(token)) {
+                throw new com.wms.common.exception.BusinessException(
+                        com.wms.common.exception.ErrorCode.BAD_REQUEST,
+                        "Định dạng IP/CIDR không hợp lệ: '" + token + "'. Ví dụ hợp lệ: 192.168.1.0/24 hoặc 10.0.0.1");
+            }
+            normalized.add(token);
+        }
+        return String.join(", ", normalized);
+    }
+
+    private static boolean isValidIpv4OrCidr(String token) {
+        String[] parts = token.split("/", -1);
+        if (parts.length > 2) return false;
+        if (parts.length == 2) {
+            try {
+                int prefix = Integer.parseInt(parts[1]);
+                if (prefix < 0 || prefix > 32) return false;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        String[] octets = parts[0].split("\\.", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) return false;
+            try {
+                int val = Integer.parseInt(octet);
+                if (val < 0 || val > 255) return false;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public record DeviceInfo(String deviceName, String deviceType) {}

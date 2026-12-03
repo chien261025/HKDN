@@ -53,9 +53,9 @@ export const WarehousesManagementPage: React.FC = () => {
 
   // RBAC Permission Check
   const currentSession = authService.getCurrentSession();
+  const isAdmin = !currentSession?.role || currentSession.role === 'ROLE_ADMIN';
   const canManageWarehouses =
-    !currentSession?.role ||
-    currentSession.role === 'ROLE_ADMIN' ||
+    isAdmin ||
     currentSession.role === 'ROLE_WAREHOUSE_MANAGER' ||
     currentSession.role === 'ROLE_MANAGER';
 
@@ -137,10 +137,17 @@ export const WarehousesManagementPage: React.FC = () => {
 
     // Nếu người dùng bổ nhiệm Trưởng kho mới (ví dụ: Khánh Kelvin):
     if (data.newManagerAccount) {
+      if (!data.newManagerAccount.password || data.newManagerAccount.password.trim().length < 6) {
+        setToast({
+          type: 'error',
+          message: 'Vui lòng cung cấp mật khẩu khởi tạo tối thiểu 6 ký tự cho tài khoản Trưởng kho mới!',
+        });
+        return;
+      }
       try {
         const createdUser = await userService.createUser({
           username: data.newManagerAccount.username,
-          password: data.newManagerAccount.password || '123456',
+          password: data.newManagerAccount.password.trim(),
           fullName: data.newManagerAccount.fullName,
           email: data.newManagerAccount.email,
           phone: data.newManagerAccount.phone,
@@ -156,14 +163,12 @@ export const WarehousesManagementPage: React.FC = () => {
           message: `Đã khai báo kho ${data.name} và tự động khởi tạo tài khoản quản lý @${createdUser.username} thành công!`,
         });
       } catch (err: any) {
-        console.warn('Auto-create manager account error:', err);
-        assignedManagerUsername = data.newManagerAccount.username;
-        assignedManagerName = data.newManagerAccount.fullName;
-        assignedManagerPhone = data.newManagerAccount.phone;
+        const errMsg = err?.response?.data?.message || err?.message || 'Không thể khởi tạo tài khoản quản lý kho mới.';
         setToast({
-          type: 'success',
-          message: `Đã khai báo kho ${data.name} và liên kết với tài khoản quản lý @${data.newManagerAccount.username}!`,
+          type: 'error',
+          message: `Không thể tạo tài khoản quản lý @${data.newManagerAccount.username}: ${errMsg}`,
         });
+        throw new Error(errMsg);
       }
     }
 
@@ -202,59 +207,53 @@ export const WarehousesManagementPage: React.FC = () => {
 
   /** Tự động đối chiếu nhân sự Trưởng Kho từ Danh Mục Nhân Sự theo vai trò & kho phụ trách */
   const resolveWarehouseManager = (wh: WarehouseItem) => {
-    // 1. Khớp theo username hoặc ID người dùng nếu có
     if (wh.managerUsername) {
       const u = availableUsers.find((usr) => usr.username.toLowerCase() === wh.managerUsername?.toLowerCase());
       if (u) {
         return {
           managerName: u.fullName,
           managerUsername: u.username,
-          managerPhone: u.phone || wh.managerPhone || wh.contactPhone || '0908000001',
+          managerPhone: u.phone || wh.managerPhone || wh.contactPhone || '—',
           managerId: u.id,
         };
       }
     }
 
-    // 2. Nếu tên trưởng kho được chỉ định rõ (như Khánh Kelvin) và khác fallback mặc định
-    if (wh.managerName && wh.managerName !== 'Trần Trưởng Kho') {
+    if (wh.managerName) {
       const u = availableUsers.find((usr) => usr.fullName.toLowerCase() === wh.managerName?.toLowerCase());
       return {
         managerName: wh.managerName,
         managerUsername: u?.username || wh.managerUsername,
-        managerPhone: u?.phone || wh.managerPhone || wh.contactPhone || '0908000001',
+        managerPhone: u?.phone || wh.managerPhone || wh.contactPhone || '—',
         managerId: u?.id || wh.managerId,
       };
     }
 
-    // 3. Khớp theo kho phụ trách (assignedWarehouse) trong danh sách người dùng khả dụng
     const matchedUser = availableUsers.find((u) => {
-      const assigned = (u.assignedWarehouse || u.primaryWarehouse || '').toLowerCase();
+      if (u.role !== 'ROLE_WAREHOUSE_MANAGER' && u.role !== 'ROLE_MANAGER') return false;
+      const assignedList = u.assignedWarehouses || (u.primaryWarehouse ? [u.primaryWarehouse] : []);
       const whName = wh.name.toLowerCase();
       const whShort = (wh.shortName || '').toLowerCase();
       const whCode = wh.code.toLowerCase();
-      return (
-        assigned &&
-        (assigned.includes(whName) ||
-          whName.includes(assigned) ||
-          (whShort && assigned.includes(whShort)) ||
-          assigned.includes(whCode))
-      );
+      return assignedList.some((w) => {
+        const lower = w.toLowerCase();
+        return lower.includes(whName) || whName.includes(lower) || (whShort && lower.includes(whShort)) || lower.includes(whCode);
+      });
     });
 
     if (matchedUser) {
       return {
         managerName: matchedUser.fullName,
         managerUsername: matchedUser.username,
-        managerPhone: matchedUser.phone || wh.managerPhone || wh.contactPhone,
+        managerPhone: matchedUser.phone || wh.managerPhone || wh.contactPhone || '—',
         managerId: matchedUser.id,
       };
     }
 
-    // 4. Mặc định theo mã kho chuẩn
     return {
-      managerName: wh.managerName || (wh.code === 'WH02' ? 'Quản Trị Viên 1' : wh.code === 'WH03' ? 'Nguyễn Quản Trị' : 'Trần Trưởng Kho'),
-      managerUsername: wh.managerUsername || (wh.code === 'WH02' ? 'admin1' : wh.code === 'WH03' ? 'admin' : 'manager01'),
-      managerPhone: wh.managerPhone || wh.contactPhone || '0900 000 002',
+      managerName: wh.managerName || 'Chưa phân công',
+      managerUsername: wh.managerUsername,
+      managerPhone: wh.managerPhone || wh.contactPhone || '—',
       managerId: wh.managerId,
     };
   };
@@ -262,12 +261,8 @@ export const WarehousesManagementPage: React.FC = () => {
   // KPI calculations
   const totalWarehouses = warehouses.length;
   const activeCount = warehouses.filter((w) => w.isActive !== false).length;
-  const totalCapacity = warehouses.reduce((acc, w) => acc + (w.capacityPallets || 3000), 0);
-  const totalOccupancy = warehouses.reduce((acc, w) => {
-    const cap = w.capacityPallets || 3000;
-    const occ = w.currentOccupancy !== undefined ? w.currentOccupancy : Math.round(cap * 0.72);
-    return acc + occ;
-  }, 0);
+  const totalCapacity = warehouses.reduce((acc, w) => acc + (w.capacityPallets || 0), 0);
+  const totalOccupancy = warehouses.reduce((acc, w) => acc + (w.currentOccupancy ?? 0), 0);
   const networkOccupancyPct = totalCapacity > 0 ? Math.round((totalOccupancy / totalCapacity) * 100) : 0;
 
   const northCount = warehouses.filter((w) => w.region === 'NORTH').length;
@@ -275,9 +270,9 @@ export const WarehousesManagementPage: React.FC = () => {
   const southCount = warehouses.filter((w) => w.region === 'SOUTH' || w.region === 'MEKONG' || !w.region).length;
 
   const highOccupancyCount = warehouses.filter((w) => {
-    const cap = w.capacityPallets || 3000;
-    const occ = w.currentOccupancy !== undefined ? w.currentOccupancy : Math.round(cap * 0.72);
-    return occ / cap >= 0.75;
+    const cap = w.capacityPallets || 0;
+    const occ = w.currentOccupancy ?? 0;
+    return cap > 0 && occ / cap >= 0.75;
   }).length;
 
   // Filter logic
@@ -286,9 +281,9 @@ export const WarehousesManagementPage: React.FC = () => {
       // 1. KPI Filter
       if (kpiFilter === 'ACTIVE' && wh.isActive === false) return false;
       if (kpiFilter === 'HIGH_OCCUPANCY') {
-        const cap = wh.capacityPallets || 3000;
-        const occ = wh.currentOccupancy !== undefined ? wh.currentOccupancy : Math.round(cap * 0.72);
-        if (occ / cap < 0.75) return false;
+        const cap = wh.capacityPallets || 0;
+        const occ = wh.currentOccupancy ?? 0;
+        if (cap <= 0 || occ / cap < 0.75) return false;
       }
       if (kpiFilter === 'REGION_NORTH' && wh.region !== 'NORTH') return false;
       if (kpiFilter === 'REGION_CENTRAL' && wh.region !== 'CENTRAL_VN') return false;
@@ -431,7 +426,7 @@ export const WarehousesManagementPage: React.FC = () => {
             </button>
           </div>
 
-          {canManageWarehouses ? (
+          {isAdmin ? (
             <button
               onClick={() => {
                 setEditingWarehouse(null);
@@ -442,6 +437,14 @@ export const WarehousesManagementPage: React.FC = () => {
               <Plus className="w-4 h-4" />
               <span>Thêm Chi Nhánh Kho Mới</span>
             </button>
+          ) : canManageWarehouses ? (
+            <span
+              title="Chỉ Quản trị viên hệ thống mới có quyền khai báo chi nhánh kho mới"
+              className="flex items-center gap-2 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4 text-blue-600" />
+              <span>Quản lý kho được phân công</span>
+            </span>
           ) : (
             <span
               title="Chỉ Quản trị viên và Trưởng kho mới có quyền thêm chi nhánh kho"
@@ -708,9 +711,9 @@ export const WarehousesManagementPage: React.FC = () => {
             const regionName = getWarehouseRegionName(wh.region);
             const isSelected = activeWarehouseId === wh.code || activeWarehouseId === String(wh.id);
 
-            const capacity = wh.capacityPallets || 3000;
-            const occupancy = wh.currentOccupancy !== undefined ? wh.currentOccupancy : Math.round(capacity * 0.72);
-            const occupancyPct = Math.min(100, Math.round((occupancy / capacity) * 100));
+            const capacity = wh.capacityPallets || 0;
+            const occupancy = wh.currentOccupancy ?? 0;
+            const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
 
             const isOverloaded = occupancyPct >= 85;
             const isWarning = occupancyPct >= 75 && occupancyPct < 85;
@@ -801,15 +804,15 @@ export const WarehousesManagementPage: React.FC = () => {
                   <div className="mt-3 grid grid-cols-3 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200/70 text-center text-xs">
                     <div>
                       <span className="text-slate-400 text-[10px] block">Mặt Bằng</span>
-                      <strong className="text-slate-900 font-mono text-xs">{(wh.areaM2 || 7500).toLocaleString()} m²</strong>
+                      <strong className="text-slate-900 font-mono text-xs">{wh.areaM2 ? `${wh.areaM2.toLocaleString()} m²` : '—'}</strong>
                     </div>
                     <div className="border-x border-slate-200">
                       <span className="text-slate-400 text-[10px] block">Cửa Xe</span>
-                      <strong className="text-blue-600 font-mono text-xs">{wh.dockCount || 6} cửa</strong>
+                      <strong className="text-blue-600 font-mono text-xs">{wh.dockCount ? `${wh.dockCount} cửa` : '—'}</strong>
                     </div>
                     <div>
                       <span className="text-slate-400 text-[10px] block">Phân Khu</span>
-                      <strong className="text-indigo-600 font-mono text-xs">{wh.totalZones || 3} khu</strong>
+                      <strong className="text-indigo-600 font-mono text-xs">{wh.totalZones ? `${wh.totalZones} khu` : '—'}</strong>
                     </div>
                   </div>
 
@@ -929,9 +932,9 @@ export const WarehousesManagementPage: React.FC = () => {
                 {filteredWarehouses.map((wh) => {
                   const typeMeta = getWarehouseTypeMeta(wh.type);
                   const isSelected = activeWarehouseId === wh.code || activeWarehouseId === String(wh.id);
-                  const capacity = wh.capacityPallets || 3000;
-                  const occupancy = wh.currentOccupancy !== undefined ? wh.currentOccupancy : Math.round(capacity * 0.72);
-                  const occupancyPct = Math.min(100, Math.round((occupancy / capacity) * 100));
+                  const capacity = wh.capacityPallets || 0;
+                  const occupancy = wh.currentOccupancy ?? 0;
+                  const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
 
                   return (
                     <tr
@@ -993,10 +996,10 @@ export const WarehousesManagementPage: React.FC = () => {
 
                       <td className="py-3.5 px-4">
                         <div className="font-mono font-semibold text-slate-900">
-                          {(wh.areaM2 || 7500).toLocaleString()} m²
+                          {wh.areaM2 ? `${wh.areaM2.toLocaleString()} m²` : '—'}
                         </div>
                         <div className="text-[11px] text-blue-600 font-medium">
-                          {wh.dockCount || 6} cửa xe • {wh.totalZones || 3} phân khu
+                          {wh.dockCount ? `${wh.dockCount} cửa xe • ` : ''}{wh.totalZones ? `${wh.totalZones} phân khu` : '—'}
                         </div>
                       </td>
 
@@ -1019,10 +1022,17 @@ export const WarehousesManagementPage: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Hoạt động
-                        </span>
+                        {wh.isActive === false ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                            Ngừng hoạt động
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Hoạt động
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-right">

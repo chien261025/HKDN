@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Filter, Shield, Lock, Unlock, KeyRound, Pencil, ShieldCheck, Download, Clock, MapPin, CheckSquare, Square, Check, Beaker, X, Eye, Building2 } from 'lucide-react';
+import { Search, Filter, Shield, Lock, Unlock, KeyRound, Pencil, ShieldCheck, Download, Clock, MapPin, CheckSquare, Square, Check, X, Eye, Building2 } from 'lucide-react';
 import { UserAccount } from '../types';
 import { UserMobileCards } from './UserMobileCards';
 import { Pagination } from '../../../components/common';
@@ -39,12 +39,9 @@ export const UserListTable: React.FC<UserListTableProps> = ({
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('ALL');
-  const [hideTestAccounts, setHideTestAccounts] = useState<boolean>(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkLoading, setIsBulkLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-
-  const testAccountCount = users.filter((u) => u.isTestAccount).length;
 
   const getKpiFilterName = (filter: UserKpiFilter) => {
     switch (filter) {
@@ -60,10 +57,6 @@ export const UserListTable: React.FC<UserListTableProps> = ({
   };
 
   const filteredUsers = users.filter((u) => {
-    if (hideTestAccounts && u.isTestAccount) {
-      return false;
-    }
-
     // KPI Quick Filter from Top Banner
     if (kpiFilter === 'MANAGEMENT') {
       if (isAdmin) {
@@ -109,8 +102,10 @@ export const UserListTable: React.FC<UserListTableProps> = ({
       statusFilter === 'ALL'
         ? true
         : statusFilter === 'EXPIRED'
-        ? u.isExpired
-        : u.status === statusFilter;
+        ? Boolean(u.isExpired)
+        : statusFilter === 'LOCKED'
+        ? !u.isActive
+        : u.isActive && !u.isExpired;
 
     const whNeedle = normalizeSearchText(warehouseFilter);
     const matchWh =
@@ -125,7 +120,7 @@ export const UserListTable: React.FC<UserListTableProps> = ({
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
   const visibleUsers = filteredUsers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  useEffect(() => setCurrentPage(1), [searchTerm, roleFilter, statusFilter, warehouseFilter, hideTestAccounts, kpiFilter]);
+  useEffect(() => setCurrentPage(1), [searchTerm, roleFilter, statusFilter, warehouseFilter, kpiFilter]);
   useEffect(() => setCurrentPage((page) => Math.min(page, totalPages)), [totalPages]);
 
   // Tài khoản có thể chọn (loại trừ root admin)
@@ -246,22 +241,6 @@ export const UserListTable: React.FC<UserListTableProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Toggle Hide Test Accounts */}
-          {testAccountCount > 0 && (
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 cursor-pointer shadow-2xs hover:bg-slate-50 transition-colors">
-              <input
-                type="checkbox"
-                checked={hideTestAccounts}
-                onChange={(e) => setHideTestAccounts(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-              />
-              <span className="flex items-center gap-1">
-                <Beaker className="w-3.5 h-3.5 text-amber-500" />
-                <span>Ẩn Test Lab ({testAccountCount})</span>
-              </span>
-            </label>
-          )}
-
           {/* Role Filter */}
           <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
             <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -300,11 +279,17 @@ export const UserListTable: React.FC<UserListTableProps> = ({
               className="bg-transparent text-xs text-slate-700 font-semibold focus:outline-none cursor-pointer"
             >
               <option value="ALL">Tất cả chi nhánh kho</option>
-              <option value="Tân Bình">Kho Tổng Tân Bình</option>
-              <option value="VSIP">Kho VSIP Bắc Ninh</option>
-              <option value="Miền Trung">Kho Vận Miền Trung</option>
-              <option value="Sóng Thần">Kho Sóng Thần</option>
-              <option value="Quy Nhơn">Kho Quy Nhơn</option>
+              {Array.from(
+                new Set(
+                  users
+                    .flatMap((u) => u.assignedWarehouses || (u.primaryWarehouse ? [u.primaryWarehouse] : []))
+                    .filter((w) => w && w !== 'Chưa gán kho')
+                )
+              ).map((whName) => (
+                <option key={whName} value={whName}>
+                  {whName}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -489,12 +474,6 @@ export const UserListTable: React.FC<UserListTableProps> = ({
                             >
                               {u.fullName}
                             </button>
-                            {/* Test account tag */}
-                            {u.isTestAccount && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-full" title="Tài khoản phục vụ kiểm thử an ninh Brute-force">
-                                🧪 Test Lab
-                              </span>
-                            )}
                             {/* Expiry Badge */}
                             {u.isExpired ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
@@ -509,7 +488,7 @@ export const UserListTable: React.FC<UserListTableProps> = ({
                           <div className="font-mono text-xs text-slate-500">
                             @{u.username} • {u.email}
                           </div>
-                          <div className="text-xs text-slate-400 font-mono">SĐT: {u.phone}</div>
+                          <div className="text-xs text-slate-400 font-mono">SĐT: {u.phone || '—'}</div>
                         </div>
                       </div>
                     </td>
@@ -577,13 +556,15 @@ export const UserListTable: React.FC<UserListTableProps> = ({
                           <Eye className="w-3.5 h-3.5" />
                           <span>Chi tiết</span>
                         </button>
-                        <button
-                          onClick={() => onViewSecurityLog(u)}
-                          title="Xem phiên thiết bị PDA & kiểm toán an ninh"
-                          className="p-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg transition-colors border border-sky-200 cursor-pointer"
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => onViewSecurityLog(u)}
+                            title="Xem phiên thiết bị PDA & kiểm toán an ninh"
+                            className="p-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg transition-colors border border-sky-200 cursor-pointer"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
                         {isAdmin && (
                           <>
@@ -604,7 +585,7 @@ export const UserListTable: React.FC<UserListTableProps> = ({
                             ) : (
                               <button
                                 onClick={() => onResetPassword(u)}
-                                title="Cấp lại mật khẩu mặc định (123456)"
+                                title="Cấp lại mật khẩu"
                                 className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg transition-colors border border-amber-200 cursor-pointer"
                               >
                                 <KeyRound className="w-3.5 h-3.5" />
@@ -620,14 +601,14 @@ export const UserListTable: React.FC<UserListTableProps> = ({
                             ) : (
                               <button
                                 onClick={() => onToggleStatus(u)}
-                                title={u.status === 'ACTIVE' ? 'Khóa tài khoản nhân sự' : 'Mở khóa hoạt động'}
+                                title={u.isActive ? 'Khóa tài khoản nhân sự' : 'Mở khóa hoạt động'}
                                 className={`p-1.5 rounded-lg transition-colors border cursor-pointer ${
-                                  u.status === 'ACTIVE'
+                                  u.isActive
                                     ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
                                     : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
                                 }`}
                               >
-                                {u.status === 'ACTIVE' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                                {u.isActive ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                               </button>
                             )}
                           </>
@@ -648,9 +629,6 @@ export const UserListTable: React.FC<UserListTableProps> = ({
       <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex items-center justify-between font-mono">
         <div>
           Hiển thị <span className="text-slate-900 font-bold">{filteredUsers.length}</span> / {users.length} tài khoản
-          {hideTestAccounts && testAccountCount > 0 && (
-            <span className="text-slate-400 ml-2">(đã ẩn {testAccountCount} tài khoản test lab)</span>
-          )}
         </div>
         {selectedIds.size > 0 && (
           <div className="text-indigo-600 font-bold">

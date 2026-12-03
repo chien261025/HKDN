@@ -133,7 +133,7 @@ export const INITIAL_RBAC_MODULES: RbacModuleItem[] = [
     moduleName: 'Portal Vận Hành Kho (Quét Barcode)',
     desktopRoute: '/operator',
     adminAllowed: true,
-    managerAllowed: false,
+    managerAllowed: true,
     operatorAllowed: true,
     device: 'Mobile',
     description: 'Thao tác thực địa Mobile/PDA: Nhận hàng Staging, Cất kho, Nhặt hàng, Kiểm kê',
@@ -163,7 +163,7 @@ export const isRouteAllowedForRole = (routePath: string, role?: string): boolean
   });
 
   if (!targetModule) {
-    return true;
+    return false;
   }
 
   if (cleanRole.includes('ADMIN')) {

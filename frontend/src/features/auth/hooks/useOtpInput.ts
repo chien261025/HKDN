@@ -16,6 +16,10 @@ export const useOtpInput = ({
   const [otpDigits, setOtpDigits] = useState<string[]>(() => Array(length).fill(''));
   const [countdown, setCountdown] = useState<number>(initialCountdown);
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const digitsRef = useRef<string[]>(otpDigits);
+  digitsRef.current = otpDigits;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   // Bộ đếm thời gian hiệu lực OTP
   useEffect(() => {
@@ -30,8 +34,9 @@ export const useOtpInput = ({
     (index: number, value: string) => {
       if (!/^\d*$/.test(value)) return;
 
-      const newOtp = [...otpDigits];
+      const newOtp = [...digitsRef.current];
       newOtp[index] = value.slice(-1);
+      digitsRef.current = newOtp;
       setOtpDigits(newOtp);
 
       if (value && index < length - 1) {
@@ -40,28 +45,29 @@ export const useOtpInput = ({
 
       const fullCode = newOtp.join('');
       if (fullCode.length === length && !newOtp.includes('')) {
-        onComplete?.(fullCode);
+        onCompleteRef.current?.(fullCode);
       }
     },
-    [otpDigits, length, onComplete]
+    [length]
   );
 
   const handleOtpPaste = useCallback(
     (pasted: string) => {
       const cleanDigits = pasted.replace(/\D/g, '').split('').slice(0, length);
-      const newOtp = [...otpDigits];
+      const newOtp = [...digitsRef.current];
       cleanDigits.forEach((d, i) => {
         newOtp[i] = d;
       });
+      digitsRef.current = newOtp;
       setOtpDigits(newOtp);
 
       if (cleanDigits.length === length) {
-        onComplete?.(cleanDigits.join(''));
+        onCompleteRef.current?.(cleanDigits.join(''));
       } else {
         otpInputRefs.current[cleanDigits.length]?.focus();
       }
     },
-    [otpDigits, length, onComplete]
+    [length]
   );
 
   const handleOtpKeyDown = useCallback(
@@ -75,7 +81,9 @@ export const useOtpInput = ({
 
   const resetOtp = useCallback(
     (newCountdown = 180) => {
-      setOtpDigits(Array(length).fill(''));
+      const empty = Array(length).fill('');
+      digitsRef.current = empty;
+      setOtpDigits(empty);
       setCountdown(newCountdown);
     },
     [length]

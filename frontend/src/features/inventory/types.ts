@@ -8,8 +8,11 @@ export interface StockItem {
   sku: string;
   name: string;
   unit?: string;
+  storageCondition?: string;
   locationBarcode: string;
   batchNumber: string;
+  batchStatus?: string;
+  quarantineReason?: string;
   expiryDate: string;
   onHandQty: number;
   reservedQty: number;
@@ -91,6 +94,7 @@ export interface LedgerEntryData {
   locationBarcode: string;
   productSku: string;
   productName: string;
+  unit?: string;
   batchNumber: string;
   expiryDate: string;
   qtyChange: number;
@@ -99,5 +103,5 @@ export interface LedgerEntryData {
   performedBy: string;
   notes: string;
   timestamp: string;
-  hashSignature: string;
+  hashSignature?: string;
 }

@@ -28,6 +28,7 @@ SELECT
     i.reserved_qty,
     CASE
         WHEN l.is_active = 1
+         AND UPPER(COALESCE(l.zone_code, '')) NOT LIKE '%QUA%'
          AND b.status = 'ACTIVE'
          AND (b.expiry_date IS NULL OR b.expiry_date >= CURRENT_DATE)
         THEN 0
@@ -35,6 +36,7 @@ SELECT
     END AS unavailable_qty,
     CASE
         WHEN l.is_active = 1
+         AND UPPER(COALESCE(l.zone_code, '')) NOT LIKE '%QUA%'
          AND b.status = 'ACTIVE'
          AND (b.expiry_date IS NULL OR b.expiry_date >= CURRENT_DATE)
         THEN GREATEST(0, i.on_hand_qty - i.reserved_qty)
@@ -64,6 +66,7 @@ SELECT
     SUM(
         CASE
             WHEN l.is_active = 1
+             AND UPPER(COALESCE(l.zone_code, '')) NOT LIKE '%QUA%'
              AND b.status = 'ACTIVE'
              AND b.expiry_date >= CURRENT_DATE
             THEN GREATEST(0, i.on_hand_qty - i.reserved_qty)

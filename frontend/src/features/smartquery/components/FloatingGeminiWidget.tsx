@@ -197,7 +197,14 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState('Đang xác thực quyền kho...');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeWh, setActiveWh] = useState<string>(() => resolveActiveWarehouseCode());
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncWh = () => setActiveWh(resolveActiveWarehouseCode());
+    window.addEventListener('smart_wms_warehouse_changed', syncWh);
+    return () => window.removeEventListener('smart_wms_warehouse_changed', syncWh);
+  }, []);
 
   useEffect(() => {
     if (tooltipDismissed || isOpen) return;
@@ -220,7 +227,7 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
   useEffect(() => {
     if (!loading) return;
     setLoadingStep('Đang xác thực quyền kho...');
-    const t1 = setTimeout(() => setLoadingStep('Đang truy xuất dữ liệu MySQL...'), 1400);
+    const t1 = setTimeout(() => setLoadingStep('Đang truy xuất dữ liệu kho...'), 1400);
     const t2 = setTimeout(() => setLoadingStep('Kora AI đang tổng hợp kết quả...'), 3500);
     return () => {
       clearTimeout(t1);
@@ -235,7 +242,6 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
   const isAuthorized =
     session?.role === 'ROLE_ADMIN' || session?.role === 'ROLE_WAREHOUSE_MANAGER';
 
-  const activeWh = resolveActiveWarehouseCode();
   const ctx = useMemo(
     () => getContextConfig(location.pathname, activeWh),
     [location.pathname, activeWh]
@@ -257,10 +263,18 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
     if (!q || loading) return;
     if (!rawQuery) setInput('');
 
+    const historyPayload = messages
+      .filter((m) => Boolean(m.text))
+      .slice(-6)
+      .map((m) => ({
+        sender: m.sender,
+        text: m.text,
+      }));
+
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, sender: 'user', text: q }]);
     setLoading(true);
     try {
-      const res = await smartQueryApi.chat(q, activeWh);
+      const res = await smartQueryApi.chat(q, activeWh, historyPayload);
       setMessages((prev) => [
         ...prev,
         {
@@ -287,6 +301,30 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
   };
 
   const handleNavigate = (url: string) => {
+    if (url === '/smartquery' && messages.length > 0) {
+      const now = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const handoffMessages = messages.map((m, idx) => ({
+        id: `handoff-${idx}-${Date.now()}`,
+        sender: m.sender,
+        timestamp: now,
+        text: m.text || m.error || '',
+        diagnosis: m.diagnosis,
+        sqlQuery: m.sqlQuery,
+        astStatus: m.astStatus,
+        tableData: m.tableData,
+      }));
+      try {
+        sessionStorage.setItem(
+          'kora_ai_handoff_session_v1',
+          JSON.stringify({
+            warehouseCode: activeWh || 'ALL',
+            messages: handoffMessages,
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setIsOpen(false);
     navigate(url);
   };
@@ -499,7 +537,7 @@ export const FloatingGeminiWidget: React.FC<FloatingGeminiWidgetProps> = ({ sess
             </div>
 
             <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
-              <span>Powered by Gemini · Dữ liệu chỉ đọc</span>
+              <span>Chỉ đọc theo phân quyền kho</span>
               <button
                 type="button"
                 onClick={() => handleNavigate('/smartquery')}

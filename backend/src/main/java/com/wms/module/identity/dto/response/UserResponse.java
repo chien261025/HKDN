@@ -61,6 +61,12 @@ public class UserResponse {
     @Schema(description = "Danh sách mã quyền chi tiết của người dùng")
     private java.util.List<String> permissions;
 
+    @Schema(description = "Thời gian đăng nhập gần nhất")
+    private Instant lastLoginAt;
+
+    @Schema(description = "Địa chỉ IP đăng nhập gần nhất", example = "171.243.49.196")
+    private String lastLoginIp;
+
     @Schema(description = "Thời gian khởi tạo tài khoản")
     private Instant createdAt;
 

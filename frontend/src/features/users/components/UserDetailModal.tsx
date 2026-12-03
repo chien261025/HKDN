@@ -174,15 +174,11 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Địa chỉ IP:</span>
-                  <span className="font-mono text-slate-800">{user.lastLoginIp}</span>
+                  <span className="font-mono text-slate-800">{user.lastLoginIp || '—'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Ngày tạo tài khoản:</span>
                   <span className="text-slate-800">{user.createdAt}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Loại tài khoản:</span>
-                  <span className="text-slate-800">{user.isTestAccount ? 'Tài khoản thử nghiệm' : 'Chính thức'}</span>
                 </div>
               </div>
             </div>
@@ -228,68 +224,12 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
               )}
             </div>
           </div>
-
-          {/* Chính sách bảo mật & Quyền thao tác */}
-          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
-            <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
-              <Shield className="w-4 h-4 text-purple-600" />
-              <span>Chính Sách An Toàn & Bảo Mật Dữ Liệu</span>
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-              <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center gap-2.5">
-                <div className="p-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
-                  {user.role === 'ROLE_ADMIN' || user.role === 'ROLE_WAREHOUSE_MANAGER' ? (
-                    <Eye className="w-4 h-4" />
-                  ) : (
-                    <EyeOff className="w-4 h-4" />
-                  )}
-                </div>
-                <div>
-                  <div className="font-bold text-slate-900 text-2xs">Xem Giá Vốn</div>
-                  <div className="text-[11px] text-slate-500">
-                    {user.role === 'ROLE_ADMIN' || user.role === 'ROLE_WAREHOUSE_MANAGER'
-                      ? 'Được phép xem giá'
-                      : 'Bị che giấu (***)'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center gap-2.5">
-                <div className="p-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-                  <Smartphone className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-slate-900 text-2xs">Thiết Bị PDA</div>
-                  <div className="text-[11px] text-slate-500">
-                    {user.role === 'ROLE_OPERATOR' || user.role === 'ROLE_WAREHOUSE_MANAGER'
-                      ? 'Cho phép quét mã'
-                      : 'Chỉ giao diện Web'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center gap-2.5">
-                <div className="p-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold text-slate-900 text-2xs">Duyệt Chứng Từ</div>
-                  <div className="text-[11px] text-slate-500">
-                    {user.role === 'ROLE_ADMIN' || user.role === 'ROLE_WAREHOUSE_MANAGER'
-                      ? 'Có thẩm quyền duyệt'
-                      : 'Chỉ thực hiện thao tác'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Footer Actions */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-2">
-            {onViewSecurityLog && (
+            {onViewSecurityLog && isAdmin && (
               <button
                 type="button"
                 onClick={() => {

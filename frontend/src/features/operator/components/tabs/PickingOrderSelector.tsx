@@ -58,10 +58,12 @@ export const PickingOrderSelector: React.FC<PickingOrderSelectorProps> = ({
                     className={`text-2xs font-extrabold px-1.5 py-0.2 rounded font-mono ${
                       o.status === 'ALLOCATED'
                         ? 'bg-blue-100 text-blue-800'
-                        : 'bg-amber-100 text-amber-800'
+                        : o.status === 'PICKING'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {o.status === 'ALLOCATED' ? 'ĐÃ PHÂN BỔ' : 'CHỜ NHẶT'}
+                    {o.status === 'ALLOCATED' ? 'ĐÃ PHÂN BỔ' : o.status === 'PICKING' ? 'ĐÃ LẤY HÀNG' : 'CHỜ PHÂN BỔ'}
                   </span>
                   <span className="text-2xs text-slate-500 font-mono font-bold">
                     {o.items?.length || 0} món

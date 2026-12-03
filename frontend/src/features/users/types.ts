@@ -14,6 +14,7 @@ export interface UserAccount {
   primaryWarehouse?: string;
   isTestAccount?: boolean;
   permissions?: string[];
+  isActive: boolean;
   status: UserStatus;
   expiresAt?: string | null;
   rawExpiresAt?: string | null;
@@ -31,6 +32,7 @@ export interface BackendUserResponse {
   username: string;
   fullName: string;
   email: string;
+  phone?: string;
   role: string;
   roleDescription: string;
   isActive: boolean;
@@ -42,6 +44,8 @@ export interface BackendUserResponse {
   permissions?: string[];
   expiresAt?: string | null;
   isExpired?: boolean;
+  lastLoginAt?: string | null;
+  lastLoginIp?: string | null;
   createdAt: string;
   updatedAt: string;
 }

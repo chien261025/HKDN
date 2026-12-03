@@ -27,7 +27,10 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
   const [locations, setLocations] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
 
-  const [title, setTitle] = useState('Kiểm kê định kỳ tháng 11/2026');
+  const [title, setTitle] = useState(() => {
+    const now = new Date();
+    return `Kiểm kê định kỳ tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
+  });
   const [warehouseId, setWarehouseId] = useState<number>(1);
   const [auditType, setAuditType] = useState<'CYCLE_COUNT' | 'FULL_AUDIT' | 'SPOT_CHECK'>('CYCLE_COUNT');
   const [scopeType, setScopeType] = useState<'ALL' | 'ZONE' | 'BIN' | 'SKU'>('ZONE');
@@ -322,11 +325,13 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
                   {availableZones.map((z) => (
                     <option key={z} value={z}>
                       {z === 'ZONE_A'
-                        ? 'ZONE_A (Khu đồ uống & bánh kẹo)'
+                        ? 'ZONE_A (Hàng khô & Tiêu dùng thường)'
                         : z === 'ZONE_B'
-                        ? 'ZONE_B (Khu thực phẩm & đồ lạnh)'
+                        ? 'ZONE_B (Kho mát / Thực phẩm 2°C - 8°C)'
                         : z === 'ZONE_C'
-                        ? 'ZONE_C (Khu hóa mỹ phẩm & hàng tiêu dùng)'
+                        ? 'ZONE_C (Hàng giá trị cao & Điện tử)'
+                        : z === 'ZONE_QUA'
+                        ? 'ZONE_QUA (Khu cách ly / Chờ xử lý)'
                         : z}
                     </option>
                   ))}
@@ -382,12 +387,12 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="VD: Kiểm kê định kỳ chốt số dư cuối tháng / đánh giá sai lệch tồn kho..."
+              placeholder="Nhập ghi chú đợt kiểm kê..."
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-slate-900"
             />
           </div>
 
-          {/* 6. Tùy chọn kiểm kê mù & Xác minh chênh lệch & Ô kệ trống */}
+          {/* 6. Tùy chọn kiểm kê */}
           <div className="space-y-2 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200">
             <label className="flex items-center gap-2.5 cursor-pointer select-none">
               <input
@@ -396,15 +401,10 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
                 onChange={(e) => setBlindCount(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
               />
-              <div>
-                <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                  <EyeOff className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Kiểm kê mù – Không hiển thị trước số lượng hệ thống cho người đếm</span>
-                </span>
-                <p className="text-2xs text-slate-500">
-                  Nhân viên cầm máy quét PDA chỉ thấy vị trí và mặt hàng, buộc phải đếm thực tế thay vì xác nhận số có sẵn.
-                </p>
-              </div>
+              <span className="font-semibold text-slate-900 text-xs flex items-center gap-1.5">
+                <EyeOff className="w-3.5 h-3.5 text-blue-600" />
+                <span>Kiểm kê mù (Ẩn số tồn hệ thống khi đếm)</span>
+              </span>
             </label>
 
             <label className="flex items-center gap-2.5 cursor-pointer select-none pt-2 border-t border-slate-200/80">
@@ -414,15 +414,10 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
                 onChange={(e) => setRequireRecount(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
               />
-              <div>
-                <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Yêu cầu xác minh lại các dòng có chênh lệch trước khi ghi sổ cái</span>
-                </span>
-                <p className="text-2xs text-slate-500">
-                  Kích hoạt bước đếm lại vòng 2 và đối soát độc lập trước khi người có thẩm quyền phê duyệt.
-                </p>
-              </div>
+              <span className="font-semibold text-slate-900 text-xs flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Yêu cầu đếm lại khi có chênh lệch</span>
+              </span>
             </label>
 
             <label className="flex items-center gap-2.5 cursor-pointer select-none pt-2 border-t border-slate-200/80">
@@ -432,15 +427,10 @@ export const CreateAuditSessionModal: React.FC<Props> = ({ onClose, onCreateSess
                 onChange={(e) => setIncludeEmptyBins(e.target.checked)}
                 className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
               />
-              <div>
-                <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Bao gồm cả các vị trí ô kệ đang trống (Khảo sát ô trống & hàng để nhầm)</span>
-                </span>
-                <p className="text-2xs text-slate-500">
-                  Cho phép ghi nhận phát hiện hàng tồn đặt nhầm tại các vị trí kệ chưa khai báo tồn.
-                </p>
-              </div>
+              <span className="font-semibold text-slate-900 text-xs flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Bao gồm cả các ô kệ trống</span>
+              </span>
             </label>
           </div>
 

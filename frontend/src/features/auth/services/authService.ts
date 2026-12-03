@@ -10,14 +10,6 @@ export interface LoginPayload {
   clientIp?: string;
 }
 
-export interface RegisterPayload {
-  username: string;
-  password: string;
-  fullName: string;
-  email: string;
-  role?: string;
-}
-
 export interface AuthTokenData {
   accessToken: string;
   tokenType: string;
@@ -92,36 +84,6 @@ export const authService = {
   },
 
   /**
-   * Gọi API đăng ký backend để tạo tài khoản mới và nhận JWT Token
-   */
-  async register(payload: RegisterPayload, warehouse?: string): Promise<AuthTokenData> {
-    const response = await apiClient.post<ApiResponse<AuthTokenData>>('/auth/register', payload);
-    
-    if (!response.data.success || !response.data.data) {
-      throw new Error(response.data.message || 'Đăng ký không thành công!');
-    }
-
-    const data = response.data.data;
-
-    // Lưu Token và phiên làm việc vào localStorage
-    localStorage.setItem('smart_wms_token', data.accessToken);
-    
-    const session: AuthSession = {
-      token: data.accessToken,
-      username: data.username,
-      fullName: data.fullName,
-      role: data.role as UserRole,
-      warehouse: warehouse || data.primaryWarehouse || data.assignedWarehouse || 'Chi nhánh kho mặc định',
-      expiresAt: new Date(Date.now() + (data.expiresIn || 86400000)).toISOString(),
-      mustChangePassword: data.mustChangePassword,
-    };
-    
-    localStorage.setItem('smart_wms_session', JSON.stringify(session));
-
-    return data;
-  },
-
-  /**
    * Đăng xuất khỏi hệ thống và hủy phiên trên server
    */
   async logout(): Promise<void> {
@@ -158,33 +120,8 @@ export const authService = {
     if (!sessionStr) return null;
     try {
       const session: AuthSession = JSON.parse(sessionStr);
-      if (session && session.fullName && session.fullName.includes('?')) {
-        if (session.username === 'manager01' || session.role === 'ROLE_WAREHOUSE_MANAGER') {
-          session.fullName = 'Trần Trưởng Kho';
-        } else if (session.username === 'admin' || session.role === 'ROLE_ADMIN') {
-          session.fullName = 'Nguyễn Quản Trị';
-        } else if (session.username === 'operator01' || session.role === 'ROLE_OPERATOR') {
-          session.fullName = 'Lê Thủ Kho';
-        } else {
-          session.fullName = session.fullName.replace(/\?+/g, '').trim() || session.username;
-        }
-        localStorage.setItem('smart_wms_session', JSON.stringify(session));
-      }
       return session;
     } catch {
-      return null;
-    }
-  },
-
-  /**
-   * Lấy danh sách tài khoản demo từ backend
-   */
-  async getDemoAccounts() {
-    try {
-      const res = await apiClient.get<ApiResponse<Array<{ username: string; password: string; role: string; desc: string }>>>('/auth/demo-accounts');
-      return res.data.data;
-    } catch (err) {
-      console.warn('Không thể tải tài khoản demo từ backend, sử dụng danh sách mặc định:', err);
       return null;
     }
   },

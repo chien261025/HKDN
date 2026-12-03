@@ -22,6 +22,7 @@ public class OutboundOrderResponse {
     private Long createdBy;
     private String createdByName;
     private String notes;
+    private String requiredDate;
     private Instant createdAt;
     private Instant updatedAt;
 

@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface LocationService {
     List<Location> getAllLocations();
+    List<Location> getAllLocations(Long warehouseId);
     List<Location> getLocationsByZone(String zoneCode);
     Location getLocationByBarcode(String binBarcode);
     List<LocationOccupancyDto> getLocationOccupancy();

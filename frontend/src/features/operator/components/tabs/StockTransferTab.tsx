@@ -114,22 +114,31 @@ export const StockTransferTab: React.FC<StockTransferTabProps> = ({
   const fromLocation = locations.find((l) => l.binBarcode === fromBarcode);
   const toLocation = locations.find((l) => l.binBarcode === toBarcode);
 
-  // Danh sách các mặt hàng thực tế đang có số dư khả dụng tại ô nguồn
-  const availableInFromLoc = inventories.filter(
-    (inv) => fromLocation && inv.locationId === fromLocation.id && inv.availableQty > 0
-  );
+  // Danh sách các mặt hàng thực tế còn tồn chưa giữ đơn (kể cả hàng cách ly/hết hạn để đưa về ZONE_QUA)
+  const availableInFromLoc = inventories.filter((inv) => {
+    if (!fromLocation || inv.locationId !== fromLocation.id) return false;
+    const unreserved = Math.max(0, (inv.onHandQty || 0) - (inv.reservedQty || 0));
+    return (inv.availableQty || 0) > 0 || unreserved > 0;
+  });
 
   // Chọn mặt hàng đang active
   const activeInvItem =
     availableInFromLoc.find((inv) => inv.id === selectedInvId) || availableInFromLoc[0] || null;
 
-  const currentAvailableQty = activeInvItem?.availableQty || 0;
+  const currentAvailableQty = activeInvItem
+    ? ((activeInvItem.availableQty || 0) > 0
+        ? activeInvItem.availableQty
+        : Math.max(0, (activeInvItem.onHandQty || 0) - (activeInvItem.reservedQty || 0)))
+    : 0;
 
   // Tự động set số lượng mặc định khi đổi mặt hàng
   useEffect(() => {
     if (activeInvItem && (!selectedInvId || !availableInFromLoc.some((i) => i.id === selectedInvId))) {
       setSelectedInvId(activeInvItem.id);
-      setTransferQty(String(Math.min(5, activeInvItem.availableQty)));
+      const maxMove = (activeInvItem.availableQty || 0) > 0
+        ? activeInvItem.availableQty
+        : Math.max(0, (activeInvItem.onHandQty || 0) - (activeInvItem.reservedQty || 0));
+      setTransferQty(String(Math.min(5, Math.max(1, maxMove))));
     }
   }, [activeInvItem, selectedInvId, availableInFromLoc]);
 
@@ -333,7 +342,10 @@ export const StockTransferTab: React.FC<StockTransferTabProps> = ({
                         key={item.id}
                         onClick={() => {
                           setSelectedInvId(item.id);
-                          setTransferQty(String(Math.min(5, item.availableQty)));
+                          const maxMove = (item.availableQty || 0) > 0
+                            ? item.availableQty
+                            : Math.max(0, (item.onHandQty || 0) - (item.reservedQty || 0));
+                          setTransferQty(String(Math.min(5, Math.max(1, maxMove))));
                         }}
                         className={`p-2.5 rounded-xl border transition-all cursor-pointer relative ${
                           isSelected

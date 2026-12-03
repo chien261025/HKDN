@@ -36,15 +36,7 @@ const normalizeSearchText = (str?: string) =>
     .trim();
 
 export const getStockUnit = (item: { unit?: string; name?: string; sku?: string }) => {
-  if (item.unit && item.unit.trim()) return item.unit;
-  const name = (item.name || '').toLowerCase();
-  const sku = (item.sku || '').toLowerCase();
-  if (name.includes('sữa') || sku.includes('milk')) return 'Hộp';
-  if (name.includes('bia') || sku.includes('beer')) return 'Thùng';
-  if (name.includes('omo') || name.includes('nước giặt') || sku.includes('omo')) return 'Túi';
-  if (name.includes('điện thoại') || sku.includes('sams') || sku.includes('phone')) return 'Chiếc';
-  if (name.includes('dầu ăn')) return 'Chai';
-  if (name.includes('bánh')) return 'Gói';
+  if (item.unit && item.unit.trim()) return item.unit.trim();
   return 'SP';
 };
 
@@ -57,6 +49,7 @@ interface StockBalanceTableProps {
     qty: number,
     details?: { soNumber?: string; reason?: string; duration?: string }
   ) => void;
+  onReleaseItem?: (item: StockItem, qty: number) => void;
   onViewLedger?: (item: StockItem) => void;
   onTransfer?: (item: StockItem) => void;
   activeKpiFilter?: 'ALL' | 'RESERVED' | 'BLOCKED' | 'AVAILABLE';
@@ -71,6 +64,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
   selectedWarehouse: controlledWarehouse,
   onWarehouseChange,
   onReserveItem,
+  onReleaseItem,
   onViewLedger,
   onTransfer,
   activeKpiFilter = 'ALL',
@@ -132,6 +126,8 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
   const [reserveSoNumber, setReserveSoNumber] = useState('');
   const [reserveReason, setReserveReason] = useState('Cấp phát giữ chỗ theo đơn xuất bán');
   const [reserveDuration, setReserveDuration] = useState('24 giờ');
+  const [releaseModalItem, setReleaseModalItem] = useState<StockItem | null>(null);
+  const [releaseQty, setReleaseQty] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Danh sách các kho thực tế có dữ liệu
@@ -186,19 +182,15 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
         const targetWhId = match ? parseInt(match[0], 10) : undefined;
         if (!targetWhId) return true;
 
-        const itemWhId = s.warehouseId ?? (
-          s.locationBarcode?.startsWith('WH02') ? 2 :
-            s.locationBarcode?.startsWith('WH03') ? 3 :
-              s.locationBarcode?.startsWith('WH04') ? 4 : 1
-        );
+        const itemWhId = s.warehouseId ?? 0;
 
         return (
           itemWhId === targetWhId ||
           String(s.warehouseId) === String(selectedWarehouse) ||
           String(s.warehouseId) === String(targetWhId) ||
-          s.locationBarcode?.startsWith(`WH0${targetWhId}`) ||
-          s.locationBarcode?.startsWith(`WH${targetWhId}`) ||
-          (stocks.length > 0 && stocks.every((item) => (item.warehouseId || 1) === (stocks[0].warehouseId || 1)))
+          s.locationBarcode?.startsWith(`WH0${targetWhId}-`) ||
+          s.locationBarcode?.startsWith(`WH${targetWhId}-`) ||
+          (stocks.length > 0 && stocks.every((item) => (item.warehouseId || 0) === (stocks[0].warehouseId || 0)))
         );
       })();
 
@@ -407,17 +399,28 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
     setReserveSoNumber('');
   };
 
+  const openReleaseModal = (item: StockItem) => {
+    setReleaseModalItem(item);
+    setReleaseQty(Math.max(1, item.reservedQty || 1));
+  };
+
+  const handleConfirmRelease = () => {
+    if (!releaseModalItem || !onReleaseItem) return;
+    if (!releaseQty || releaseQty <= 0 || releaseQty > releaseModalItem.reservedQty) {
+      return;
+    }
+    onReleaseItem(releaseModalItem, releaseQty);
+    setReleaseModalItem(null);
+  };
+
   // Xuất Bảng Kê Đối Soát Tồn Kho Chuẩn Kế Toán / Kiểm Kê Thực Tế (WMS Reconcile / Stocktake Sheet)
   const handleExportReconcileAuditCsv = () => {
     const nowStr = new Date().toLocaleString('vi-VN');
     const whName = selectedWarehouse === 'ALL' ? 'Toàn bộ chi nhánh kho' : (warehouseOptions.find((w) => w.id === selectedWarehouse)?.name || 'Chi nhánh kho');
     const metaHeader = [
-      `"CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"`,
-      `"Độc lập - Tự do - Hạnh phúc"`,
-      `"BẢNG KÊ ĐỐI SOÁT & KIỂM ĐẾM TỒN KHO THỰC TẾ (WMS RECONCILE SHEET)"`,
-      `"Thời điểm trích xuất dữ liệu: ${nowStr}"`,
+      `"BẢNG KÊ ĐỐI SOÁT & KIỂM ĐẾM TỒN KHO THỰC TẾ"`,
+      `"Thời điểm trích xuất: ${nowStr}"`,
       `"Phạm vi kho: ${whName}"`,
-      `"Mục đích: Đối soát thực địa, xác thực số lượng trên kệ so với Sổ cái WMS & Báo cáo tài chính"`,
       `""`
     ].join('\r\n');
 
@@ -845,22 +848,26 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center text-sm tabular-nums">
-                            {item.isExpired ? (
-                              <span className="font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded border border-rose-200 inline-flex items-center gap-1 text-xs">
-                                <Ban className="w-3 h-3 text-rose-600" /> 0 (Khóa xuất)
-                              </span>
-                            ) : (
-                              <span className="font-semibold px-2.5 py-0.5 rounded border text-emerald-700 bg-emerald-50 border-emerald-200">
-                                {item.availableQty.toLocaleString('vi-VN')} {uom}
-                              </span>
-                            )}
+                            {(() => {
+                              const isQuarantined = item.batchStatus && item.batchStatus !== 'ACTIVE';
+                              const isBlocked = item.isExpired || isQuarantined;
+                              return isBlocked ? (
+                                <span className="font-bold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded border border-rose-200 inline-flex items-center gap-1 text-xs">
+                                  <Ban className="w-3 h-3 text-rose-600" /> 0 ({isQuarantined ? 'Cách ly' : 'Khóa xuất'})
+                                </span>
+                              ) : (
+                                <span className="font-semibold px-2.5 py-0.5 rounded border text-emerald-700 bg-emerald-50 border-emerald-200">
+                                  {item.availableQty.toLocaleString('vi-VN')} {uom}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1.5">
-                              {item.isExpired ? (
+                              {(item.isExpired || (item.batchStatus && item.batchStatus !== 'ACTIVE')) ? (
                                 <span
                                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-1 select-none"
-                                  title="Lô hàng đã hết hạn sử dụng - Hệ thống tự động khóa giữ chỗ xuất bán"
+                                  title="Lô hàng đang cách ly hoặc hết hạn - Khóa giữ chỗ xuất bán"
                                 >
                                   <Ban className="w-3 h-3 text-rose-500" />
                                   <span>Khóa Xuất</span>
@@ -876,21 +883,35 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                   <span>Giữ Hàng</span>
                                 </button>
                               )}
-
-                              {onTransfer && (
+                              {onReleaseItem && item.reservedQty > 0 && (
                                 <button
-                                  onClick={() => onTransfer(item)}
-                                  disabled={(item.isExpired ? item.onHandQty : item.availableQty) <= 0}
-                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${item.isExpired
-                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 font-bold shadow-2xs'
-                                    : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
-                                    }`}
-                                  title={item.isExpired ? 'Điều chuyển lô hết hạn sang khu vực cách ly hoặc chờ tiêu hủy' : 'Điều chuyển sang ô kệ khác'}
+                                  onClick={() => openReleaseModal(item)}
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer flex items-center gap-1"
+                                  title="Giải phóng giữ chỗ thủ công"
                                 >
-                                  <ArrowRightLeft className={`w-3 h-3 ${item.isExpired ? 'text-rose-600' : 'text-blue-600'}`} />
-                                  <span>{item.isExpired ? 'Cách Ly Ô Kệ' : 'Chuyển Ô'}</span>
+                                  <RotateCcw className="w-3 h-3 text-emerald-600" />
+                                  <span>Nhả Giữ</span>
                                 </button>
                               )}
+
+                              {onTransfer && (() => {
+                                const isBlocked = Boolean(item.isExpired || (item.batchStatus && item.batchStatus !== 'ACTIVE'));
+                                const movableQty = Math.max(0, (item.onHandQty || 0) - (item.reservedQty || 0));
+                                return (
+                                  <button
+                                    onClick={() => onTransfer(item)}
+                                    disabled={isBlocked ? movableQty <= 0 : item.availableQty <= 0}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 ${isBlocked
+                                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 font-bold shadow-2xs'
+                                      : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
+                                      }`}
+                                    title={isBlocked ? 'Điều chuyển lô cách ly/hết hạn sang khu vực ZONE_QUA' : 'Điều chuyển sang ô kệ khác'}
+                                  >
+                                    <ArrowRightLeft className={`w-3 h-3 ${isBlocked ? 'text-rose-600' : 'text-blue-600'}`} />
+                                    <span>{isBlocked ? 'Cách Ly Ô Kệ' : 'Chuyển Ô'}</span>
+                                  </button>
+                                );
+                              })()}
 
                               {onViewLedger && (
                                 <button
@@ -1100,9 +1121,9 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                             )}
                                           </td>
                                           <td className="py-2.5 px-3 text-center tabular-nums">
-                                            {subItem.isExpired ? (
+                                            {(subItem.isExpired || (subItem.batchStatus && subItem.batchStatus !== 'ACTIVE')) ? (
                                               <span className="font-bold text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200 inline-flex items-center gap-0.5 text-[11px]">
-                                                <Ban className="w-2.5 h-2.5 text-rose-600" /> 0 (Khóa xuất)
+                                                <Ban className="w-2.5 h-2.5 text-rose-600" /> 0 ({subItem.batchStatus && subItem.batchStatus !== 'ACTIVE' ? 'Cách ly' : 'Khóa xuất'})
                                               </span>
                                             ) : (
                                               <span className="font-bold px-2 py-0.2 rounded border text-emerald-700 bg-emerald-50 border-emerald-200">
@@ -1112,8 +1133,8 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                           </td>
                                           <td className="py-2.5 px-3 text-right">
                                             <div className="flex items-center justify-end gap-1.5">
-                                              {subItem.isExpired ? (
-                                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-0.5 select-none" title="Khóa giữ chỗ do hết hạn">
+                                              {(subItem.isExpired || (subItem.batchStatus && subItem.batchStatus !== 'ACTIVE')) ? (
+                                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-0.5 select-none" title="Khóa giữ chỗ do cách ly/hết hạn">
                                                   <Ban className="w-2.5 h-2.5 text-rose-500" /> Khóa Xuất
                                                 </span>
                                               ) : (
@@ -1126,19 +1147,23 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                                   Giữ Hàng
                                                 </button>
                                               )}
-                                              {onTransfer && (
-                                                <button
-                                                  onClick={() => onTransfer(subItem)}
-                                                  disabled={(subItem.isExpired ? subItem.onHandQty : subItem.availableQty) <= 0}
-                                                  className={`px-2 py-1 rounded text-2xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${subItem.isExpired
-                                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 font-bold'
-                                                    : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
-                                                    }`}
-                                                  title={subItem.isExpired ? 'Điều chuyển lô hết hạn sang kệ cách ly' : 'Điều chuyển sang ô khác'}
-                                                >
-                                                  {subItem.isExpired ? 'Cách Ly Ô Kệ' : 'Chuyển Ô'}
-                                                </button>
-                                              )}
+                                              {onTransfer && (() => {
+                                                const isBlocked = Boolean(subItem.isExpired || (subItem.batchStatus && subItem.batchStatus !== 'ACTIVE'));
+                                                const movableQty = Math.max(0, (subItem.onHandQty || 0) - (subItem.reservedQty || 0));
+                                                return (
+                                                  <button
+                                                    onClick={() => onTransfer(subItem)}
+                                                    disabled={isBlocked ? movableQty <= 0 : subItem.availableQty <= 0}
+                                                    className={`px-2 py-1 rounded text-2xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isBlocked
+                                                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 font-bold'
+                                                      : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
+                                                      }`}
+                                                    title={isBlocked ? 'Điều chuyển lô cách ly/hết hạn sang kệ ZONE_QUA' : 'Điều chuyển sang ô khác'}
+                                                  >
+                                                    {isBlocked ? 'Cách Ly Ô Kệ' : 'Chuyển Ô'}
+                                                  </button>
+                                                );
+                                              })()}
                                               {onViewLedger && (
                                                 <button
                                                   onClick={() => onViewLedger(subItem)}
@@ -1246,10 +1271,10 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
         </div>
       )}
 
-      {/* D. VIEW 4: PHÂN TÍCH TUỔI HÀNG TỒN KHO & CHẬM LUÂN CHUYỂN (Enterprise Stock Aging Analysis) */}
+      {/* D. VIEW 4: PHÂN TÍCH TUỔI HÀNG TỒN KHO */}
       {dimensionView === 'aging' && (
         <div className="space-y-4">
-          {/* 4 Thẻ KPI Tuổi Tồn Chuẩn Enterprise */}
+          {/* 4 Thẻ KPI Tuổi Tồn */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Card 1: < 30 ngày */}
             <div
@@ -1264,11 +1289,11 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                 <span className="text-2xs bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-mono font-bold">{agingMetrics.freshPct}%</span>
               </div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums">
-                {agingMetrics.freshQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">SP</span>
+                {agingMetrics.freshQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">đơn vị</span>
               </div>
               <div className="text-2xs text-slate-500 mt-1 flex items-center justify-between">
                 <span>{agingMetrics.freshCount} lô hàng</span>
-                <span className="text-emerald-700 font-medium">Lưu kho ổn định</span>
+                <span className="text-emerald-700 font-medium">Ổn định</span>
               </div>
             </div>
 
@@ -1285,11 +1310,11 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                 <span className="text-2xs bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded-full font-mono font-bold">{agingMetrics.normalPct}%</span>
               </div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums">
-                {agingMetrics.normalQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">SP</span>
+                {agingMetrics.normalQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">đơn vị</span>
               </div>
               <div className="text-2xs text-slate-500 mt-1 flex items-center justify-between">
                 <span>{agingMetrics.normalCount} lô hàng</span>
-                <span className="text-sky-700 font-medium">Chu kỳ chuẩn</span>
+                <span className="text-sky-700 font-medium">Bình thường</span>
               </div>
             </div>
 
@@ -1306,11 +1331,11 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                 <span className="text-2xs bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full font-mono font-bold">{agingMetrics.slowPct}%</span>
               </div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums text-amber-900">
-                {agingMetrics.slowQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">SP</span>
+                {agingMetrics.slowQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">đơn vị</span>
               </div>
               <div className="text-2xs text-slate-500 mt-1 flex items-center justify-between">
                 <span>{agingMetrics.slowCount} lô hàng</span>
-                <span className="text-amber-700 font-semibold">Ưu tiên đẩy hàng</span>
+                <span className="text-amber-700 font-semibold">Ưu tiên xuất</span>
               </div>
             </div>
 
@@ -1327,11 +1352,11 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                 <span className="text-2xs bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded-full font-mono font-bold">{agingMetrics.deadPct}%</span>
               </div>
               <div className="text-xl font-extrabold text-rose-700 tabular-nums">
-                {agingMetrics.deadQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">SP</span>
+                {agingMetrics.deadQty.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-500">đơn vị</span>
               </div>
               <div className="text-2xs text-slate-500 mt-1 flex items-center justify-between">
                 <span>{agingMetrics.deadCount} lô hàng</span>
-                <span className="text-rose-700 font-bold">Cần xử lý / Xả kho</span>
+                <span className="text-rose-700 font-bold">Cần xử lý</span>
               </div>
             </div>
           </div>
@@ -1420,35 +1445,35 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-xs">
                             {item.isExpired ? (
-                              <div className="text-rose-800 font-bold bg-rose-50 p-2 rounded-lg border border-rose-200 flex items-center gap-1.5 shadow-2xs">
-                                <Ban className="w-4 h-4 text-rose-600 shrink-0" />
-                                <span>Lô HẾT HẠN: Nghiêm cấm xuất bán! Lập phiếu chuyển sang Khu Cách Ly hoặc thủ tục Tiêu Hủy / Hoàn Trả NCC (RTV)</span>
-                              </div>
+                              <span className="inline-flex items-center gap-1.5 text-rose-800 font-bold bg-rose-50 px-2 py-1 rounded-lg border border-rose-200">
+                                <Ban className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                Hết hạn · Cần cách ly
+                              </span>
                             ) : item.isExpiringSoon ? (
-                              <div className="text-amber-800 font-bold bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center gap-1.5 shadow-2xs">
-                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                                <span>Lô CẬN HẠN: Ưu tiên cấp phát xuất gấp theo FEFO hoặc thanh lý giảm giá trước ngày hết hạn</span>
-                              </div>
+                              <span className="inline-flex items-center gap-1.5 text-amber-800 font-bold bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                Cận hạn · Ưu tiên xuất
+                              </span>
                             ) : days > 180 ? (
-                              <div className="text-rose-700 font-medium bg-rose-50/60 p-1.5 rounded-lg border border-rose-100 flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 text-rose-700 font-semibold bg-rose-50/60 px-2 py-1 rounded-lg border border-rose-100">
                                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                                <span>Đọng vốn lâu ngày: Đánh giá nhu cầu tái phân bổ hoặc thanh lý tồn đọng</span>
-                              </div>
+                                Đọng vốn (&gt; 180 ngày)
+                              </span>
                             ) : days >= 90 ? (
-                              <div className="text-amber-800 font-medium bg-amber-50/60 p-1.5 rounded-lg border border-amber-100 flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 text-amber-800 font-medium bg-amber-50/60 px-2 py-1 rounded-lg border border-amber-100">
                                 <TrendingDown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                <span>Tồn chậm (90-180 ngày): Ưu tiên xuất theo đơn bán buôn hoặc đóng gói combo kích cầu</span>
-                              </div>
+                                Tồn chậm (90–180 ngày)
+                              </span>
                             ) : days >= 30 ? (
-                              <div className="text-sky-800 font-medium bg-sky-50/60 p-1.5 rounded-lg border border-sky-100 flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 text-sky-800 font-medium bg-sky-50/60 px-2 py-1 rounded-lg border border-sky-100">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                                <span>Chu kỳ tiêu chuẩn (30-90 ngày): Duy trì luân chuyển ổn định theo FIFO</span>
-                              </div>
+                                Bình thường (30–90 ngày)
+                              </span>
                             ) : (
-                              <div className="text-emerald-800 font-medium bg-emerald-50/60 p-1.5 rounded-lg border border-emerald-100 flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 text-emerald-800 font-medium bg-emerald-50/60 px-2 py-1 rounded-lg border border-emerald-100">
                                 <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>Hàng mới nhập (&lt; 30 ngày): Đang lưu kho ổn định, kiểm soát hạn sử dụng định kỳ</span>
-                              </div>
+                                Mới nhập (&lt; 30 ngày)
+                              </span>
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1624,6 +1649,63 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Xác Nhận Giữ Chỗ</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Giải Phóng Giữ Chỗ Thủ Công */}
+      {releaseModalItem && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-xl overflow-hidden p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
+                <RotateCcw className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Giải Phóng Giữ Chỗ Thủ Công</h3>
+                <p className="text-xs text-slate-500">Chỉ giải phóng được lượng giữ thủ công (không gắn đơn SO)</p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+              <div className="font-bold text-slate-900">{releaseModalItem.name} ({releaseModalItem.sku})</div>
+              <div className="font-mono text-2xs text-slate-600">
+                Ô: <strong>{releaseModalItem.locationBarcode}</strong> • Lô: <strong>{releaseModalItem.batchNumber}</strong> • Đang giữ: <strong className="text-amber-700">{releaseModalItem.reservedQty} {releaseModalItem.unit || 'SP'}</strong>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Số lượng muốn giải phóng (tối đa {releaseModalItem.reservedQty}):
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={releaseModalItem.reservedQty}
+                value={releaseQty}
+                onChange={(e) => setReleaseQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-bold focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setReleaseModalItem(null)}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={releaseQty <= 0 || releaseQty > releaseModalItem.reservedQty}
+                onClick={handleConfirmRelease}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Xác Nhận Giải Phóng</span>
               </button>
             </div>
           </div>

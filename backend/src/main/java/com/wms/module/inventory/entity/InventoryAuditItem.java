@@ -51,6 +51,9 @@ public class InventoryAuditItem {
     @Column(name = "recounted_by")
     private Long recountedBy;
 
+    @Column(name = "counted_by")
+    private Long countedBy;
+
     @Column(name = "difference_qty", insertable = false, updatable = false)
     private Integer differenceQty;
 

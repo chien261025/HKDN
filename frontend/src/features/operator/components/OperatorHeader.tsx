@@ -18,6 +18,7 @@ import { Link } from 'react-router-dom';
 
 interface OperatorHeaderProps {
   onOpenScanner: () => void;
+  onOpenProfile?: () => void;
   viewMode?: 'PDA' | 'EXPANDED';
   onToggleViewMode?: () => void;
   soundEnabled?: boolean;
@@ -29,6 +30,7 @@ interface OperatorHeaderProps {
 
 export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
   onOpenScanner,
+  onOpenProfile,
   viewMode = 'EXPANDED',
   onToggleViewMode,
   soundEnabled = true,
@@ -41,14 +43,12 @@ export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
   const currentShift = warehouseShiftService.getCurrentShift();
 
   // Đọc thông tin người dùng từ phiên đăng nhập thực tế
-  const sessionStr = localStorage.getItem('smart_wms_session');
-  const session = sessionStr
-    ? JSON.parse(sessionStr)
-    : {
-        fullName: 'Lê Thủ Kho',
-        role: 'ROLE_OPERATOR',
-        username: 'operator01',
-      };
+  const session = authService.getCurrentSession() || {
+    fullName: 'Nhân viên kho',
+    role: 'ROLE_OPERATOR',
+    username: '',
+    warehouse: '',
+  };
 
   const handleLogout = () => {
     authService.logout();
@@ -83,7 +83,7 @@ export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
           <span className="text-slate-600 hidden sm:inline">•</span>
           <div className="flex items-center gap-1.5 text-blue-400 font-medium hidden sm:flex">
             <Wifi className="w-3.5 h-3.5" />
-            <span>{session.assignedWarehouse || 'Hệ thống kho'}</span>
+            <span>{(session as any).assignedWarehouse || session.warehouse || 'Hệ thống kho'}</span>
           </div>
           <span className="text-slate-600 hidden md:inline">•</span>
           <div className="text-amber-400 font-medium hidden md:flex items-center gap-1">
@@ -206,8 +206,13 @@ export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
             </button>
           )}
 
-          {/* Operator Chip */}
-          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
+          {/* Operator Chip (Clickable Profile & Sessions Modal) */}
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title="Xem hồ sơ cá nhân, đổi mật khẩu & quản lý thiết bị đăng nhập"
+            className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 border-l border-slate-200 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+          >
             <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-800 font-extrabold text-xs flex items-center justify-center border border-blue-200">
               {initials}
             </div>
@@ -216,10 +221,10 @@ export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
                 {session.fullName || 'Thủ kho'}
               </div>
               <div className="text-[10px] text-slate-500 font-medium leading-tight">
-                @{session.username || 'operator01'} • Thủ kho
+                @{session.username || 'operator01'} • Hồ sơ & Phiên
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Exit to Web Admin (chỉ hiển thị với Admin/Quản lý kho) */}
           {session.role !== 'ROLE_OPERATOR' && (

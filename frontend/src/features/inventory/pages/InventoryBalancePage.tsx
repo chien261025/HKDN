@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Package, Clock, Layers, ArrowRightLeft, CheckCircle2, AlertCircle, ShieldAlert, Building2, RefreshCw, Ban, Sparkles } from 'lucide-react';
-import { StockItem, StockTransferDto } from '../../labels/types';
+import { StockItem, StockTransferDto } from '../types';
 import { StockBalanceTable } from '../components/balance/StockBalanceTable';
 import { StockTransferHistoryTable } from '../components/balance/StockTransferHistoryTable';
 import { SafetyStockAlertsPanel } from '../components/SafetyStockAlertsPanel';
 import { StockTransferModal } from '../components/StockTransferModal';
 import { StockLedgerModal, LedgerEntryData } from '../components/StockLedgerModal';
-import { RecentLedgerCard } from '../components/outbound/RecentLedgerCard';
+import { RecentLedgerCard } from '../components/balance/RecentLedgerCard';
 import { inventoryService, SafetyStockAlert, ExpiringBatchAlert, SlowMovingStockAlert } from '../services/inventoryService';
 import { OutboundStock } from '../../outbound/types';
 import { WarehouseClosingBalances } from '../components/WarehouseClosingBalances';
 
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService, getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 import { GeminiAssistantDrawer } from '../../smartquery/components/GeminiAssistantDrawer';
 
 export const InventoryBalancePage: React.FC = () => {
@@ -29,7 +29,6 @@ export const InventoryBalancePage: React.FC = () => {
 
   const [warehouseList, setWarehouseList] = useState<any[]>([
     { id: 'ALL', code: 'ALL', name: 'Toàn bộ chi nhánh kho (Hệ Thống)' },
-    ...DEFAULT_WAREHOUSES.map((w) => ({ id: w.code, code: w.code, name: w.name })),
   ]);
 
   useEffect(() => {
@@ -162,10 +161,11 @@ export const InventoryBalancePage: React.FC = () => {
       });
   };
 
-  const loadTransfers = async () => {
+  const loadTransfers = async (explicitWhId?: number | null) => {
+    const whId = resolveWhId(explicitWhId);
     setLoadingTransfers(true);
     try {
-      const data = await inventoryService.getStockTransfers();
+      const data = await inventoryService.getStockTransfers(whId);
       setTransfers(data);
     } finally {
       setLoadingTransfers(false);
@@ -182,6 +182,7 @@ export const InventoryBalancePage: React.FC = () => {
     loadStockData(targetWhId);
     loadAlertData(targetWhId);
     loadLedgers(targetWhId);
+    loadTransfers(targetWhId);
   };
 
   // Lắng nghe sự kiện đổi kho từ Global Header
@@ -194,6 +195,7 @@ export const InventoryBalancePage: React.FC = () => {
       loadStockData(targetWhId);
       loadAlertData(targetWhId);
       loadLedgers(targetWhId);
+      loadTransfers(targetWhId);
     };
     window.addEventListener('smart_wms_warehouse_changed', handleWhChange);
     return () => window.removeEventListener('smart_wms_warehouse_changed', handleWhChange);
@@ -218,13 +220,14 @@ export const InventoryBalancePage: React.FC = () => {
     loadStockData(targetWhId);
     loadAlertData(targetWhId);
     loadLedgers(targetWhId);
-    loadTransfers();
+    loadTransfers(targetWhId);
   }, []);
 
   const handleTabChange = (tab: 'balance' | 'ledger' | 'transfer' | 'alerts') => {
     if (tab === 'ledger') loadLedgers();
     if (tab === 'balance') loadStockData();
     if (tab === 'alerts') loadAlertData();
+    if (tab === 'transfer') loadTransfers();
     startTransition(() => {
       setActiveTab(tab);
     });
@@ -244,20 +247,43 @@ export const InventoryBalancePage: React.FC = () => {
       return;
     }
 
-    const reserved = await inventoryService.reserveStock(item.productId, item.locationId!, item.batchId!, qty);
-    if (!reserved) {
-      setNotification({ type: 'error', message: 'Không giữ được hàng. Vui lòng kiểm tra tồn kho và thử lại.' });
-      return;
-    }
-    loadStockData();
-    loadLedgers();
+    try {
+      await inventoryService.reserveStock(item.productId, item.locationId!, item.batchId!, qty, {
+        referenceCode: details?.soNumber,
+        reason: details?.reason,
+      });
+      loadStockData();
+      loadLedgers();
 
-    const soPart = details?.soNumber ? ` cho đơn ${details.soNumber}` : '';
-    const reasonPart = details?.reason ? ` [Mục đích: ${details.reason}]` : '';
-    setNotification({
-      type: 'success',
-      message: `Đã cấp phát giữ chỗ ${qty} ${item.unit || 'SP'}${soPart}${reasonPart} thành công! Số dư khả dụng và giữ chỗ đã được đồng bộ tự động.`,
-    });
+      const soPart = details?.soNumber ? ` cho đơn ${details.soNumber}` : '';
+      const reasonPart = details?.reason ? ` [Mục đích: ${details.reason}]` : '';
+      setNotification({
+        type: 'success',
+        message: `Đã cấp phát giữ chỗ ${qty} ${item.unit || 'SP'}${soPart}${reasonPart} thành công! Số dư khả dụng và giữ chỗ đã được đồng bộ tự động.`,
+      });
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.response?.data?.message || 'Không giữ được hàng. Vui lòng kiểm tra quyền hạn hoặc tồn kho.',
+      });
+    }
+  };
+
+  const handleReleaseFromTable = async (item: StockItem, qty: number) => {
+    try {
+      await inventoryService.releaseStock(item.productId, item.locationId!, item.batchId!, qty);
+      loadStockData();
+      loadLedgers();
+      setNotification({
+        type: 'success',
+        message: `Đã giải phóng ${qty} ${item.unit || 'SP'} giữ chỗ thủ công tại ô ${item.locationBarcode} thành công!`,
+      });
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.response?.data?.message || 'Không thể giải phóng giữ chỗ. Kiểm tra lại đơn xuất SO đang xử lý.',
+      });
+    }
   };
 
   // Mở modal điều chuyển ô kệ
@@ -318,7 +344,6 @@ export const InventoryBalancePage: React.FC = () => {
           performedBy: 'Hệ thống kiểm soát tồn kho',
           notes: 'Số dư tồn kho hiện tại tại ô lưu trữ.',
           timestamp: new Date().toLocaleString('vi-VN'),
-          hashSignature: `SHA256:SNAPSHOT-${item.id}`,
         };
       }
 
@@ -614,6 +639,7 @@ export const InventoryBalancePage: React.FC = () => {
             selectedWarehouse={selectedWarehouse}
             onWarehouseChange={handleWarehouseChange}
             onReserveItem={handleReserveFromTable}
+            onReleaseItem={handleReleaseFromTable}
             onViewLedger={handleViewLedgerFromTable}
             onTransfer={handleOpenTransfer}
             activeKpiFilter={kpiFilter}
@@ -625,30 +651,20 @@ export const InventoryBalancePage: React.FC = () => {
           <StockTransferHistoryTable
             transfers={transfers}
             loading={loadingTransfers}
-            onViewLedger={(transfer) => {
-              const matchedLedger = ledgers.find((l) => l.referenceCode === transfer.transferCode);
+            onViewLedger={async (transfer) => {
+              let matchedLedger = ledgers.find((l) => l.referenceCode === transfer.transferCode);
+              if (!matchedLedger && transfer.transferCode) {
+                const refEntries = await inventoryService.getLedgerByReference(transfer.transferCode);
+                if (refEntries && refEntries.length > 0) {
+                  matchedLedger = refEntries[0];
+                }
+              }
               if (matchedLedger) {
                 setActiveLedgerEntry(matchedLedger);
+                setShowLedgerModal(true);
               } else {
-                setActiveLedgerEntry({
-                  id: `TR-${transfer.id}`,
-                  transactionType: 'TRANSFER',
-                  referenceCode: transfer.transferCode,
-                  locationBarcode: transfer.fromLocationBarcode,
-                  productSku: transfer.productSku,
-                  productName: transfer.productName,
-                  batchNumber: transfer.batchNumber,
-                  expiryDate: 'N/A',
-                  qtyChange: -transfer.quantity,
-                  balanceBefore: transfer.quantity,
-                  balanceAfter: 0,
-                  performedBy: 'Hệ thống WMS',
-                  notes: transfer.notes || 'Điều chuyển nội bộ giữa 2 ô kệ',
-                  timestamp: new Date(transfer.createdAt).toLocaleString('vi-VN'),
-                  hashSignature: `SHA256:TR-${transfer.transferCode}`,
-                });
+                setNotification({ type: 'error', message: `Không tìm thấy bút toán sổ cái cho mã chuyển ${transfer.transferCode}.` });
               }
-              setShowLedgerModal(true);
             }}
           />
         )}
@@ -687,6 +703,8 @@ export const InventoryBalancePage: React.FC = () => {
                 handleOpenTransfer({
                   id: item.locationId || item.productId,
                   productId: item.productId,
+                  locationId: item.locationId,
+                  batchId: item.batchId,
                   sku: item.sku,
                   name: item.productName,
                   unit: item.unit,
@@ -694,10 +712,10 @@ export const InventoryBalancePage: React.FC = () => {
                   batchNumber: item.batchNumber,
                   expiryDate: 'N/A',
                   onHandQty: item.onHandQty,
-                  reservedQty: 0,
-                  availableQty: item.availableQty || item.onHandQty,
+                  reservedQty: Math.max(0, item.onHandQty - (item.availableQty ?? item.onHandQty)),
+                  availableQty: item.availableQty ?? item.onHandQty,
                   warehouseId: item.warehouseId || 1,
-                  warehouseName: item.warehouseName || 'Kho Tổng Tân Bình'
+                  warehouseName: item.warehouseName || getWarehouseDisplayName(item.warehouseId)
                 });
               }
             }}
@@ -721,7 +739,6 @@ export const InventoryBalancePage: React.FC = () => {
                   performedBy: 'Hệ thống WMS',
                   notes: `Mặt hàng lưu kho ${item.daysInStock} ngày chưa xuất bán. Vốn ứ đọng: ${(item.holdingValue || 0).toLocaleString('vi-VN')} đ`,
                   timestamp: new Date().toLocaleString('vi-VN'),
-                  hashSignature: `SHA256:SLOW-${item.batchNumber}`,
                 });
               }
               setShowLedgerModal(true);

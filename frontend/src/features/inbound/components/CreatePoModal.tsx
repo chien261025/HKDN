@@ -4,8 +4,9 @@ import { InboundOrder } from '../types';
 import { productService } from '../../products/services/productService';
 import { ProductItem, SupplierItem } from '../../products/types';
 import { WarehouseItem } from '../../masterdata/types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { LocationDto, operatorService } from '../../operator/services/operatorService';
+import { canViewCostPrice } from '../../auth/utils/permissionUtils';
 
 interface CreatePoModalProps {
   initialWarehouseId?: string | number;
@@ -23,7 +24,7 @@ interface PoItemRow {
 }
 
 export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId, onClose, onCreateOrder }) => {
-  const [warehouses, setWarehouses] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [warehouseId, setWarehouseId] = useState<number>(() => {
     if (initialWarehouseId && initialWarehouseId !== 'ALL') {
       const m = String(initialWarehouseId).match(/\d+/);
@@ -40,9 +41,9 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
   const [expectedDate, setExpectedDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
-    return d.toISOString().split('T')[0];
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
-  const [notes, setNotes] = useState('Giao hàng buổi sáng trước 11h. Xe tải có bửng nâng hạ.');
+  const [notes, setNotes] = useState('');
 
   const [items, setItems] = useState<PoItemRow[]>([]);
   const [locations, setLocations] = useState<LocationDto[]>([]);
@@ -53,9 +54,14 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
     }).catch(() => {});
   }, [warehouseId]);
 
+  const canViewPrice = canViewCostPrice();
   const selectedSupplier = suppliers.find((s) => s.code === supplierCode);
   const supplierProducts = availableProducts.filter(
-    (p) => p.status === 'ACTIVE' && selectedSupplier && String(p.supplierId) === selectedSupplier.id
+    (p) =>
+      p.status === 'ACTIVE' &&
+      (p.businessStatus || 'ACTIVE') === 'ACTIVE' &&
+      selectedSupplier &&
+      String(p.supplierId) === selectedSupplier.id
   );
 
   // Enterprise Real-time Weight & Zone Capacity Checking
@@ -65,7 +71,15 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
       const prod = availableProducts.find((p) => Number(p.id) === it.productId);
       const unitWeight = prod?.weightKg || 1;
       const condition = prod?.storageCondition || 'AMBIENT';
-      const zone = condition === 'COOL' ? 'ZONE_B' : condition === 'COLD' ? 'ZONE_C' : condition === 'SECURE' ? 'ZONE_D' : 'ZONE_A';
+      const zoneMap: Record<string, string> = {
+        COOL: 'ZONE_B',
+        COLD: 'ZONE_B',
+        SECURE: 'ZONE_C',
+        QUARANTINE: 'ZONE_QUA',
+        EXPIRED: 'ZONE_QUA',
+        AMBIENT: 'ZONE_A',
+      };
+      const zone = zoneMap[condition] || 'ZONE_A';
       map[zone] = (map[zone] || 0) + (it.expectedQty * unitWeight);
     }
     return map;
@@ -80,7 +94,13 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
         .filter((l) => l.zoneCode === zone)
         .reduce((sum, l) => sum + (l.maxWeightKg || 0), 0);
       if (zoneCapacity > 0 && neededWeight > zoneCapacity) {
-        const zoneLabel = zone === 'ZONE_B' ? 'Kho Mát (Zone B)' : zone === 'ZONE_C' ? 'Kho Đông (Zone C)' : 'Kho Khô (Zone A)';
+        const zoneLabel = zone === 'ZONE_B'
+          ? 'Kho Mát / Lạnh (Zone B)'
+          : zone === 'ZONE_C'
+          ? 'Kho An Ninh (Zone C)'
+          : zone === 'ZONE_QUA'
+          ? 'Khu Cách Ly (Zone QUA)'
+          : 'Kho Khô (Zone A)';
         return `Lưu ý: Tổng khối lượng (${neededWeight.toLocaleString()} kg) vượt sức chứa hiện tại của ${zoneLabel} (${zoneCapacity.toLocaleString()} kg). Bạn vẫn có thể tạo đơn và chia đợt nhập sau.`;
       }
     }
@@ -91,6 +111,15 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
     warehouseService.getWarehouses().then((whs) => {
       if (whs && whs.length > 0) {
         setWarehouses(whs);
+        setWarehouseId((prev) => {
+          if (initialWarehouseId && initialWarehouseId !== 'ALL') {
+            const matched = whs.find(
+              (w) => w.code === String(initialWarehouseId) || String(w.id) === String(initialWarehouseId)
+            );
+            if (matched) return Number(matched.id);
+          }
+          return whs.some((w) => Number(w.id) === prev) ? prev : Number(whs[0].id);
+        });
       }
     });
 
@@ -163,7 +192,9 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
       setError('Vui lòng chọn nhà cung cấp có sản phẩm hợp lệ.');
       return;
     }
-    const poPrefix = warehouseId === 2 ? 'PO-BN-2026' : 'PO-2026';
+    const activeWhObj = warehouses.find((w) => Number(w.id) === warehouseId || w.code === `WH${String(warehouseId).padStart(2, '0')}`);
+    const whCodePrefix = activeWhObj?.code || `WH${String(warehouseId).padStart(2, '0')}`;
+    const poPrefix = `PO-${whCodePrefix}-${new Date().getFullYear()}`;
     const poNumber = `${poPrefix}-${Math.floor(100 + Math.random() * 900)}`;
 
     const newOrder: InboundOrder & { supplierId?: number } = {
@@ -171,7 +202,7 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
       poCode: poNumber,
       warehouseId: warehouseId,
       supplierId: selectedSupplier ? Number(selectedSupplier.id) : 1,
-      supplierName: selectedSupplier ? selectedSupplier.name : 'Nhà Cung Cấp Tổng Hợp',
+      supplierName: selectedSupplier ? selectedSupplier.name : '',
       supplierCode: selectedSupplier ? selectedSupplier.code : supplierCode,
       expectedDeliveryDate: expectedDate,
       createdAt: 'Vừa xong',
@@ -189,7 +220,7 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
         unit: it.unit,
         unitPrice: it.unitPrice || 0,
       })),
-      approvedBy: 'Trần Trưởng Kho',
+      approvedBy: '',
     };
 
     setSubmitting(true);
@@ -275,7 +306,7 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
                 <div className="space-y-0.5">
                   <p className="font-semibold text-amber-900">Nhà cung cấp này chưa có sản phẩm nào trong danh mục hàng hóa.</p>
                   <p className="text-2xs text-amber-700 leading-relaxed">
-                    Vui lòng đổi sang Nhà cung cấp khác đã có sẵn sản phẩm (như Vinamilk, Samsung, TH True Milk...) hoặc vào mục <strong>Hàng hóa & Danh mục</strong> để tạo sản phẩm cho NCC này trước khi phát hành PO.
+                    Vui lòng đổi sang Nhà cung cấp khác đã có sẵn sản phẩm hoặc vào mục <strong>Hàng hóa & Danh mục</strong> để tạo sản phẩm cho NCC này trước khi phát hành PO.
                   </p>
                 </div>
               </div>
@@ -379,31 +410,44 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
                     {/* Cột 2: Đơn giá mua */}
                     <div className="col-span-4 space-y-1">
                       <span className="text-[11px] font-semibold text-slate-600 block">Đơn giá mua:</span>
-                      <div className="rounded-lg shadow-2xs border border-slate-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 overflow-hidden bg-white h-[38px] flex items-center">
-                        <input
-                          type="number"
-                          step="500"
-                          min="0"
-                          value={it.unitPrice}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0;
-                            setItems((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, unitPrice: val } : item))
-                            );
-                          }}
-                          className="w-full px-2.5 py-1.5 text-slate-900 font-mono font-bold text-right text-xs focus:outline-none"
-                        />
-                      </div>
-                      <span className="text-[10px] text-slate-500 block text-right font-mono font-medium">
-                        {(it.unitPrice || 0).toLocaleString('vi-VN')} ₫
-                      </span>
+                      {canViewPrice ? (
+                        <>
+                          <div className="rounded-lg shadow-2xs border border-slate-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 overflow-hidden bg-white h-[38px] flex items-center">
+                            <input
+                              type="number"
+                              step="500"
+                              min="0"
+                              value={it.unitPrice}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value) || 0;
+                                setItems((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, unitPrice: val } : item))
+                                );
+                              }}
+                              className="w-full px-2.5 py-1.5 text-slate-900 font-mono font-bold text-right text-xs focus:outline-none"
+                            />
+                          </div>
+                          <span className="text-[10px] text-slate-500 block text-right font-mono font-medium">
+                            {(it.unitPrice || 0).toLocaleString('vi-VN')} ₫
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-end px-3 font-mono font-bold text-slate-500 bg-slate-100 rounded-lg border border-slate-200 text-xs h-[38px]">
+                            *** (Bảo mật)
+                          </div>
+                          <span className="text-[10px] text-slate-400 block text-right">
+                            Áp dụng giá vốn chuẩn hệ thống
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     {/* Cột 3: Thành tiền */}
                     <div className="col-span-4 space-y-1">
                       <span className="text-[11px] font-semibold text-slate-600 block">Thành tiền:</span>
                       <div className="flex items-center justify-end px-3 font-mono font-extrabold text-emerald-700 bg-emerald-50 rounded-lg border border-emerald-300 text-xs shadow-2xs h-[38px]">
-                        {(it.expectedQty * (it.unitPrice || 0)).toLocaleString('vi-VN')} ₫
+                        {canViewPrice ? `${(it.expectedQty * (it.unitPrice || 0)).toLocaleString('vi-VN')} ₫` : '***'}
                       </div>
                       <span className="text-[10px] text-emerald-600 block text-right font-mono">
                         Tổng tiền dòng hàng
@@ -419,7 +463,7 @@ export const CreatePoModal: React.FC<CreatePoModalProps> = ({ initialWarehouseId
               <div className="flex items-center justify-between">
                 <span className="text-blue-900 font-semibold">TỔNG GIÁ TRỊ ĐƠN HÀNG PO:</span>
                 <span className="font-extrabold text-blue-700 text-base">
-                  {totalPoValue.toLocaleString('vi-VN')} VNĐ
+                  {canViewPrice ? `${totalPoValue.toLocaleString('vi-VN')} VNĐ` : '*** (Bảo mật)'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-[11px] pt-1 border-t border-blue-200/60">

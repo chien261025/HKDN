@@ -23,7 +23,7 @@ import {
   ProductBusinessStatus,
   ProductTrackingMethod,
 } from '../types';
-import { StockItem } from '../../labels/types';
+import { StockItem } from '../../inventory/types';
 import { Modal, Button, InputField, SelectField } from '../../../components/common';
 import { ProductImageUploader } from './ProductImageUploader';
 import { generateInternalEan13, isValidEan13 } from '../utils/barcodeUtils';
@@ -143,7 +143,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       );
       setIsBatchManaged(product.isBatchManaged !== false);
       setIsExpiryManaged(product.isExpiryManaged !== false);
-      setShelfLifeDays(product.shelfLifeDays ?? (product.category === 'FOOD_BEVERAGE' ? 45 : 365));
+      setShelfLifeDays(product.shelfLifeDays ?? 0);
       setOutboundStrategy(product.outboundStrategy || (product.category === 'FOOD_BEVERAGE' ? 'FEFO' : 'FIFO'));
 
       const matchedSupp = suppliers.find((s) => s.code === product.supplierCode);
@@ -552,7 +552,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
 
               {/* Nhà cung cấp */}
               <SelectField
-                label="Nhà Cung Cấp Mặc Định"
+                label="Nhà Cung Cấp"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
                 options={suppliers
@@ -690,15 +690,13 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                   const nextZ = e.target.value as StorageZoneReq;
                   setStorageZone(nextZ);
                   if (nextZ === 'ZONE_B') setStorageCondition('COOL');
-                  else if (nextZ === 'ZONE_C') setStorageCondition('COLD');
-                  else if (nextZ === 'ZONE_D') setStorageCondition('SECURE');
+                  else if (nextZ === 'ZONE_C') setStorageCondition('SECURE');
                   else setStorageCondition('AMBIENT');
                 }}
                 options={[
                   { value: 'ZONE_A', label: 'Khu A - Hàng khô thường' },
-                  { value: 'ZONE_B', label: 'Khu B - Kho mát (2°C - 8°C)' },
-                  { value: 'ZONE_C', label: 'Khu C - Kho đông (-18°C)' },
-                  { value: 'ZONE_D', label: 'Khu D - Hàng giá trị cao' },
+                  { value: 'ZONE_B', label: 'Khu B - Kho mát / lạnh (2°C - 8°C)' },
+                  { value: 'ZONE_C', label: 'Khu C - Hàng giá trị cao & An ninh' },
                 ]}
               />
 
@@ -719,7 +717,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
               <div className="md:col-span-2 space-y-2">
                 <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-blue-600" />
-                  <span>Cách Quản Lý Tồn Kho</span>
+                  <span>Kiểm Soát Tồn Kho</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div
@@ -841,7 +839,6 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                         min="1"
                         value={shelfLifeDays}
                         onChange={(e) => setShelfLifeDays(parseInt(e.target.value, 10) || 0)}
-                        helperText="VD: 45 ngày (sữa chua), 180 ngày (sữa tươi)"
                       />
                     )}
 

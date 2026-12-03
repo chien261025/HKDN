@@ -24,6 +24,7 @@ public class StockLedgerResponse {
     private Long productId;
     private String productSku;
     private String productName;
+    private String unit;
 
     private Long batchId;
     private String batchNumber;

@@ -9,13 +9,22 @@ interface ResetPasswordModalProps {
   onConfirmReset: (userId: string, newPass: string, forceChangeOnLogin: boolean) => Promise<void>;
 }
 
+const generateSecurePassword = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*';
+  let pass = '';
+  for (let i = 0; i < 12; i++) {
+    pass += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return pass;
+};
+
 export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   isOpen,
   onClose,
   user,
   onConfirmReset,
 }) => {
-  const [newPassword, setNewPassword] = useState('Wms@2026!Secure');
+  const [newPassword, setNewPassword] = useState(() => generateSecurePassword());
   const [copied, setCopied] = useState(false);
   const [forceChangeOnLogin, setForceChangeOnLogin] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -24,12 +33,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   if (!isOpen || !user) return null;
 
   const handleGenerateRandom = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*';
-    let pass = '';
-    for (let i = 0; i < 12; i++) {
-      pass += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    setNewPassword(pass);
+    setNewPassword(generateSecurePassword());
     setCopied(false);
   };
 
@@ -136,17 +140,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
             />
             <div>
               <div className="text-xs font-bold text-slate-800">Yêu cầu đổi mật khẩu ở lần đăng nhập tới</div>
-              <div className="text-2xs text-slate-500">Người dùng bắt buộc phải thiết lập mật khẩu cá nhân mới khi truy cập.</div>
             </div>
           </label>
-
-          {/* Security Notice */}
-          <div className="p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl flex items-start gap-2.5 text-xs text-indigo-900">
-            <ShieldAlert className="w-4 h-4 text-indigo-600 flex-shrink-0 mt-0.5" />
-            <span>
-              Vui lòng sao chép mật khẩu mới và gửi cho nhân sự trước khi hoàn tất.
-            </span>
-          </div>
 
           {/* Actions */}
           <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">

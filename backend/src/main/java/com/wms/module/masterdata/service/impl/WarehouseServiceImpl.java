@@ -2,7 +2,12 @@ package com.wms.module.masterdata.service.impl;
 
 import com.wms.common.exception.BusinessException;
 import com.wms.common.exception.ErrorCode;
+import com.wms.module.identity.service.WarehouseAccessService;
+import com.wms.module.inventory.entity.Inventory;
+import com.wms.module.inventory.repository.InventoryRepository;
+import com.wms.module.masterdata.entity.Location;
 import com.wms.module.masterdata.entity.Warehouse;
+import com.wms.module.masterdata.repository.LocationRepository;
 import com.wms.module.masterdata.repository.WarehouseRepository;
 import com.wms.module.masterdata.service.WarehouseService;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -20,16 +27,31 @@ import java.util.List;
 public class WarehouseServiceImpl implements WarehouseService {
 
     private final WarehouseRepository warehouseRepository;
+    private final LocationRepository locationRepository;
+    private final InventoryRepository inventoryRepository;
+    private final WarehouseAccessService warehouseAccessService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.order.repository.InboundOrderRepository inboundOrderRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.order.repository.OutboundOrderRepository outboundOrderRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<Warehouse> getAllWarehouses() {
-        return warehouseRepository.findAll();
+        var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+        List<Warehouse> all = warehouseRepository.findAll();
+        if (allowedOpt.isEmpty()) {
+            return all;
+        }
+        return all.stream().filter(w -> allowedOpt.get().contains(w.getId())).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Warehouse getWarehouseById(Long id) {
+        warehouseAccessService.requireWarehouseAccess(id);
         return warehouseRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy kho hàng với ID: " + id));
     }
@@ -46,12 +68,36 @@ public class WarehouseServiceImpl implements WarehouseService {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "Mã kho hàng đã tồn tại: " + warehouse.getCode());
             }
         }
+        if (warehouse.getTrustedIps() != null && !warehouse.getTrustedIps().isBlank()) {
+            if (!warehouseAccessService.isAdmin()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Quản trị viên (ADMIN) mới có quyền cấu hình dải IP tin cậy cho kho!");
+            }
+            warehouse.setTrustedIps(com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps(warehouse.getTrustedIps()));
+        }
+        warehouse.setCode(warehouse.getCode().trim().toUpperCase());
         warehouse.setCreatedAt(Instant.now());
         warehouse.setUpdatedAt(Instant.now());
         if (warehouse.getIsActive() == null) {
             warehouse.setIsActive(true);
         }
-        return warehouseRepository.save(warehouse);
+        Warehouse saved = warehouseRepository.save(warehouse);
+
+        // Tự động khởi tạo ô kệ cách ly mặc định ZONE_QUA cho chi nhánh kho mới (đồng bộ với seed WH01-WH04)
+        String quaBarcode = saved.getCode() + "-ZQ-QUA-R99-S01-B99";
+        if (locationRepository.findByBinBarcode(quaBarcode).isEmpty()) {
+            locationRepository.save(Location.builder()
+                    .warehouseId(saved.getId())
+                    .zoneCode("ZONE_QUA")
+                    .aisle("QUA")
+                    .rack("R99")
+                    .shelf("S01")
+                    .bin("B99")
+                    .binBarcode(quaBarcode)
+                    .maxWeightKg(java.math.BigDecimal.valueOf(5000.00))
+                    .isActive(true)
+                    .build());
+        }
+        return saved;
     }
 
     @Override
@@ -67,9 +113,19 @@ public class WarehouseServiceImpl implements WarehouseService {
             existing.setContactPhone(warehouseUpdate.getContactPhone());
         }
         if (warehouseUpdate.getTrustedIps() != null) {
-            existing.setTrustedIps(warehouseUpdate.getTrustedIps());
+            String newIps = warehouseUpdate.getTrustedIps().trim();
+            String oldIps = existing.getTrustedIps() != null ? existing.getTrustedIps().trim() : "";
+            if (!newIps.equals(oldIps)) {
+                if (!warehouseAccessService.isAdmin()) {
+                    throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Quản trị viên (ADMIN) mới có quyền thay đổi dải IP tin cậy của kho!");
+                }
+                existing.setTrustedIps(com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps(newIps));
+            }
         }
         if (warehouseUpdate.getIsActive() != null) {
+            if (Boolean.FALSE.equals(warehouseUpdate.getIsActive())) {
+                ensureWarehouseCanDeactivate(id, existing.getCode());
+            }
             existing.setIsActive(warehouseUpdate.getIsActive());
         }
         existing.setUpdatedAt(Instant.now());
@@ -79,9 +135,45 @@ public class WarehouseServiceImpl implements WarehouseService {
     @Override
     public Warehouse updateStatus(Long id, Boolean active) {
         Warehouse existing = getWarehouseById(id);
+        if (Boolean.FALSE.equals(active)) {
+            ensureWarehouseCanDeactivate(id, existing.getCode());
+        }
         existing.setIsActive(active);
         existing.setUpdatedAt(Instant.now());
         return warehouseRepository.save(existing);
+    }
+
+    private void ensureWarehouseCanDeactivate(Long warehouseId, String code) {
+        Set<Long> locIds = locationRepository.findByWarehouseId(warehouseId).stream()
+                .map(Location::getId)
+                .collect(Collectors.toSet());
+        if (!locIds.isEmpty()) {
+            var warehouseInvs = inventoryRepository.findAll().stream()
+                    .filter(i -> locIds.contains(i.getLocationId()))
+                    .toList();
+            int totalStock = warehouseInvs.stream()
+                    .mapToInt(i -> (i.getOnHandQty() != null ? i.getOnHandQty() : 0))
+                    .sum();
+            int totalReserved = warehouseInvs.stream()
+                    .mapToInt(i -> (i.getReservedQty() != null ? i.getReservedQty() : 0))
+                    .sum();
+            if (totalStock > 0 || totalReserved > 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        String.format("Không thể ngừng hoạt động kho '%s' vì vẫn còn %d sản phẩm tồn kho thực tế (đang giữ chỗ: %d)!",
+                                code, totalStock, totalReserved));
+            }
+        }
+        long openPo = inboundOrderRepository != null
+                ? inboundOrderRepository.countByWarehouseIdAndStatusIn(warehouseId, java.util.List.of("PENDING", "RECEIVED", "PARTIALLY_STOCKED"))
+                : 0;
+        long openSo = outboundOrderRepository != null
+                ? outboundOrderRepository.countByWarehouseIdAndStatusIn(warehouseId, java.util.List.of("PENDING", "ALLOCATED", "PICKING"))
+                : 0;
+        if (openPo > 0 || openSo > 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    String.format("Không thể ngừng hoạt động kho '%s' vì đang có %d đơn nhập (PO) và %d đơn xuất (SO) chưa hoàn tất!",
+                            code, openPo, openSo));
+        }
     }
 }
 

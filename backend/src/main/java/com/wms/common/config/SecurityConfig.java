@@ -78,20 +78,24 @@ public class SecurityConfig {
                                     "{\"success\":false,\"code\":403,\"message\":\"Bạn không có quyền truy cập chức năng này (Yêu cầu quyền Quản trị viên/Quản lý kho)!\"}");
                         }))
                 .authorizeHttpRequests(auth -> auth
-                        // 1. Cho phép truy cập tài liệu Swagger UI & OpenAPI
-                        .requestMatchers(
-                                "/auth/**",
-                                "/api/v1/auth/**",
-                                "/api/auth/**",
-                                "/ws/**",
-                                "/api/v1/ws/**")
+                        // Cho phép DispatcherType.ASYNC (SSE SseEmitter timeout/complete) và ERROR đi qua sau khi request gốc đã xác thực JWT
+                        .dispatcherTypeMatchers(
+                                jakarta.servlet.DispatcherType.ASYNC,
+                                jakarta.servlet.DispatcherType.ERROR)
                         .permitAll()
-                        // 2. Cho phép các API công khai của Xác thực & WebSocket Handshake
+                        // 1. Chỉ cho phép truy cập công khai các API đăng nhập / quên mật khẩu / khóa tài khoản
                         .requestMatchers(
-                                "/auth/**",
-                                "/ws/**")
+                                "/auth/login",
+                                "/auth/forgot-password/**",
+                                "/auth/lockout-status",
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/forgot-password/**",
+                                "/api/v1/auth/lockout-status",
+                                "/api/auth/login",
+                                "/api/auth/forgot-password/**",
+                                "/api/auth/lockout-status")
                         .permitAll()
-                        // 3. Phân quyền Endpoint Quản trị Người dùng (User Management)
+                        // 2. Phân quyền Endpoint Quản trị Người dùng (User Management)
                         .requestMatchers("/users/change-password").authenticated()
                         .requestMatchers("/users/me/**").authenticated()
                         .requestMatchers("/users/**").hasAnyRole("ADMIN", "WAREHOUSE_MANAGER")

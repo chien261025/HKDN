@@ -56,7 +56,7 @@ public class JwtTokenProvider {
                     .getPayload();
             return claims.get("role", String.class);
         } catch (Exception e) {
-            return "ROLE_OPERATOR";
+            return null;
         }
     }
 

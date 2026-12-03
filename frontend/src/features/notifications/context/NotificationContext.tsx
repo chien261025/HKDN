@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useLocation } from 'react-router-dom';
 import { NotificationMessage, ToastItem } from '../types';
 import { notificationService } from '../services/notificationService';
+import { STORAGE_KEYS } from '../../../constants';
 
 interface NotificationContextType {
   notifications: NotificationMessage[];
@@ -47,7 +48,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [notifications, setNotifications] = useState<NotificationMessage[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const location = useLocation();
-  const authToken = typeof window !== 'undefined' ? localStorage.getItem('smart_wms_token') : null;
+  const authToken = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.TOKEN) : null;
 
   const refreshNotifications = useCallback(async () => {
     const list = await notificationService.getRecentNotifications();
@@ -105,9 +106,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     []
   );
 
-  // Khởi tạo tải dữ liệu và lắng nghe SSE Real-time theo vòng đời token đăng nhập
+  // Khởi tạo tải dữ liệu và lắng nghe SSE Real-time theo vòng đời token đăng nhập (không ngắt kết nối khi chuyển trang nội bộ)
   useEffect(() => {
-    if (!authToken || location.pathname === '/login') {
+    if (!authToken || window.location.pathname === '/login') {
       setNotifications([]);
       return;
     }

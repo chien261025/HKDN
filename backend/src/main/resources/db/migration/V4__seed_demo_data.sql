@@ -32,12 +32,12 @@ INSERT INTO `wms_supplier` (`id`, `code`, `name`, `contact_phone`, `email`, `add
 (100, 'SUP-COCACOLA', 'Công ty TNHH Nước Giải Khát Coca-Cola Việt Nam', '02838961000', 'customerservice@coca-cola.com.vn', 'Xa lộ Hà Nội, P. Linh Trung, TP. Thủ Đức, TP.HCM', TRUE),
 (101, 'SUP-TH', 'Công ty Cổ phần Chuỗi Thực phẩm TH (TH True Milk)', '1800545440', 'sales@thmilk.vn', 'Nghĩa Đàn, Nghệ An (Chi nhánh kho: KCN Sóng Thần 1, Bình Dương)', TRUE),
 (102, 'SUP-APPLE', 'Công ty TNHH Apple Việt Nam', '18001127', 'channel_sales_vn@apple.com', 'Tòa nhà Deutsches Haus, 33 Lê Duẩn, Quận 1, TP.HCM', TRUE),
-(103, 'CUST-WINMART', 'Hệ thống Siêu thị WinMart Thảo Điền', '02871081368', 'NULL', 'NULL', TRUE),
-(104, 'CUST-COOPMART', 'Siêu thị Co.opmart Cống Quỳnh', '02838325238', 'NULL', 'NULL', TRUE),
-(105, 'CUST-FPTSHOP', 'Chuỗi bán lẻ FPT Shop TP.HCM', '18006601', 'NULL', 'NULL', TRUE),
-(106, 'CUST-LOTTEMART', 'Đại siêu thị Lotte Mart Quận 7', '02837753232', 'NULL', 'NULL', TRUE),
-(107, 'CUST-BACHHOAXANH', 'Hệ thống Siêu thị Bách Hóa Xanh', '19001908', 'NULL', 'NULL', TRUE),
-(108, 'CUST-DIENMAYXANH', 'Chuỗi Điện Máy Xanh Miền Đông', '18001061', 'NULL', 'NULL', TRUE),
+(103, 'CUST-WINMART', 'Hệ thống Siêu thị WinMart Thảo Điền', '02871081368', NULL, NULL, TRUE),
+(104, 'CUST-COOPMART', 'Siêu thị Co.opmart Cống Quỳnh', '02838325238', NULL, NULL, TRUE),
+(105, 'CUST-FPTSHOP', 'Chuỗi bán lẻ FPT Shop TP.HCM', '18006601', NULL, NULL, TRUE),
+(106, 'CUST-LOTTEMART', 'Đại siêu thị Lotte Mart Quận 7', '02837753232', NULL, NULL, TRUE),
+(107, 'CUST-BACHHOAXANH', 'Hệ thống Siêu thị Bách Hóa Xanh', '19001908', NULL, NULL, TRUE),
+(108, 'CUST-DIENMAYXANH', 'Chuỗi Điện Máy Xanh Miền Đông', '18001061', NULL, NULL, TRUE),
 (109, 'SUP-HOAPHAT', 'Công ty Cổ phần Nội Thất Hòa Phát', '02435558888', 'sales@hoaphat.com.vn', 'KCN Phố Nối A, Văn Lâm, Hưng Yên (Tổng kho Nam: Dĩ An, Bình Dương)', TRUE),
 (110, 'SUP-PHARMA', 'Công ty Cổ phần Dược phẩm TV.Pharm', '02838351234', 'info@tvpharm.com.vn', '27 Điện Biên Phủ, P. 15, Quận Bình Thạnh, TP.HCM', TRUE),
 (111, 'SUP-VIETTIEN', 'Tổng Công ty May Việt Tiến', '02838640800', 'viettien@viettien.com.vn', '7 Lê Minh Xuân, P. 7, Q. Tân Bình, TP.HCM', TRUE)
@@ -85,6 +85,23 @@ INSERT INTO `wms_product` (`id`, `sku`, `barcode`, `name`, `description`, `categ
 (14, 'SKU-MAGGI-700', '8936035007001', 'Nước tương Maggi Đậm Đặc chai 700ml', 'Nước tương Maggi đậm đặc công nghệ lên men tự nhiên từ hạt đậu nành chọn lọc, chai 700ml.', 7, 4, 'Chai', 7.50, 7.50, 28.00, 0.85, 'AMBIENT', 30, 60, 'https://images.unsplash.com/photo-1546554137-f86b9593a222?w=300&auto=format&fit=crop&q=80', FALSE),
 (15, 'SKU-CHINSU-500', '8935001701234', 'Nước mắm Chinsu Cá Hồi chai 500ml', 'Nước mắm Chinsu Cá Hồi hương thơm lừng vị đậm đà truyền thống, chai thủy tinh 500ml.', 7, 4, 'Chai', 7.00, 7.00, 26.00, 0.70, 'AMBIENT', 35, 75, 'https://images.unsplash.com/photo-1514733670139-4d87a1941d55?w=300&auto=format&fit=crop&q=80', TRUE)
 ON DUPLICATE KEY UPDATE `sku` = VALUES(`sku`), `barcode` = VALUES(`barcode`), `name` = VALUES(`name`), `description` = VALUES(`description`), `category_id` = VALUES(`category_id`), `supplier_id` = VALUES(`supplier_id`), `unit` = VALUES(`unit`), `length_cm` = VALUES(`length_cm`), `width_cm` = VALUES(`width_cm`), `height_cm` = VALUES(`height_cm`), `weight_kg` = VALUES(`weight_kg`), `storage_condition` = VALUES(`storage_condition`), `safety_stock` = VALUES(`safety_stock`), `reorder_point` = VALUES(`reorder_point`), `image_url` = VALUES(`image_url`), `is_active` = VALUES(`is_active`);
+
+-- Cập nhật giá nhập / giá bán demo cho 15 sản phẩm mặc định
+UPDATE `wms_product` SET `purchase_price` = 32000.00,    `selling_price` = 35000.00    WHERE `id` = 1  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 25000000.00, `selling_price` = 27990000.00 WHERE `id` = 2  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 125000.00,   `selling_price` = 150000.00   WHERE `id` = 3  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 22000.00,    `selling_price` = 32000.00    WHERE `id` = 4  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 385000.00,   `selling_price` = 430000.00   WHERE `id` = 5  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 195000.00,   `selling_price` = 225000.00   WHERE `id` = 6  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 85000.00,    `selling_price` = 105000.00   WHERE `id` = 7  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 52000.00,    `selling_price` = 68000.00    WHERE `id` = 8  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 165000.00,   `selling_price` = 198000.00   WHERE `id` = 9  AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 28500000.00, `selling_price` = 31990000.00 WHERE `id` = 10 AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 4800000.00,  `selling_price` = 5690000.00  WHERE `id` = 11 AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 155000.00,   `selling_price` = 185000.00   WHERE `id` = 12 AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 115000.00,   `selling_price` = 142000.00   WHERE `id` = 13 AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 28000.00,    `selling_price` = 36000.00    WHERE `id` = 14 AND `purchase_price` = 0;
+UPDATE `wms_product` SET `purchase_price` = 35000.00,    `selling_price` = 45000.00    WHERE `id` = 15 AND `purchase_price` = 0;
 
 -- 5. Lô hàng (Product Batches với đầy đủ Active, Near-Expiry FEFO & Quarantine)
 INSERT INTO `wms_product_batch` (`id`, `product_id`, `batch_number`, `manufacture_date`, `expiry_date`, `status`, `supplier_id`) VALUES

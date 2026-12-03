@@ -163,7 +163,8 @@ public class RedisLoginAttemptService {
     private void setLockLevel(String key, int level) {
         if (key == null || key.isBlank()) return;
         String levelKey = PREFIX_LEVEL + key;
-        redisTemplate.opsForValue().set(levelKey, String.valueOf(level), Duration.ofSeconds(SecurityConstants.INACTIVITY_EXPIRY_SECONDS * 2));
+        long ttlSeconds = Math.max((long) SecurityConstants.INACTIVITY_EXPIRY_SECONDS * 2, (long) SecurityConstants.LOCKOUT_MAX_SECONDS * 2);
+        redisTemplate.opsForValue().set(levelKey, String.valueOf(level), Duration.ofSeconds(ttlSeconds));
     }
 
     private int getRemainingAttempts(String key) {

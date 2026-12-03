@@ -202,35 +202,6 @@ export const CameraBarcodeScanner: React.FC<Props> = ({ onScanSuccess, onClose }
           </div>
         </form>
 
-        {/* Quick Reference Barcode Chips */}
-        <div className="pt-2 border-t border-slate-100 space-y-1.5">
-          <div className="flex items-center justify-between text-2xs font-extrabold text-slate-500 uppercase tracking-wider">
-            <span className="flex items-center gap-1 text-indigo-600">
-              <Barcode className="w-3.5 h-3.5 text-indigo-600" /> Mã Vạch Thao Tác Nhanh:
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {[
-              { label: 'Đơn PO-2026-234', code: 'PO-2026-234' },
-              { label: 'Đơn SO-2026-884', code: 'SO-2026-884' },
-              { label: 'Sữa Vinamilk 1L', code: 'SKU-MILK-100' },
-              { label: 'Trà xanh TH TEA', code: 'SKU-TEA-TH' },
-              { label: 'Ô Kệ B06 (Tầng 2)', code: 'WH01-ZB-B01-R01-S02-B06' },
-              { label: 'Ô Kệ A01 (Tầng 1)', code: 'WH01-ZA-A01-R01-S01-B01' },
-            ].map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => handleTriggerSuccess(item.code)}
-                className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 border border-slate-200 rounded-xl text-left text-2xs transition-all cursor-pointer flex flex-col"
-              >
-                <span className="font-bold text-slate-800 truncate">{item.label}</span>
-                <span className="font-mono text-slate-400 text-3xs truncate">{item.code}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Footer */}
         <div className="pt-2 border-t border-slate-100">
           <button

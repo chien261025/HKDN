@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Filter,
   Barcode,
+  AlertCircle,
 } from 'lucide-react';
 import { operatorService, InboundOrderDto, ProductDto } from '../../services/operatorService';
 import { soundEffects } from '../../utils/soundEffects';
@@ -91,6 +92,15 @@ export const InboundStagingTab: React.FC<InboundStagingTabProps> = ({
       (o) => o.orderCode.toLowerCase() === trimmed.toLowerCase()
     );
     if (matchedOrder) {
+      if (matchedOrder.status !== 'PENDING' && matchedOrder.status !== 'PARTIALLY_STOCKED') {
+        soundEffects.playErrorBuzz();
+        setNotice({
+          msg: `Đơn ${matchedOrder.orderCode} đang ở trạng thái "${matchedOrder.status}", không thể mở kiểm đếm QC mới.`,
+          type: 'error',
+        });
+        setQuickInput('');
+        return;
+      }
       soundEffects.playSuccessBeep();
       setNotice({
         msg: `Đã nhận diện đơn nhập ${matchedOrder.orderCode}. Đang mở bảng kiểm đếm...`,
@@ -180,6 +190,7 @@ export const InboundStagingTab: React.FC<InboundStagingTabProps> = ({
     return {
       id: String(qcOrder.id),
       poCode: qcOrder.orderCode,
+      warehouseId: qcOrder.warehouseId,
       supplierName: qcOrder.supplier?.name || (qcOrder as any).supplierName || `NCC #${qcOrder.supplierId || ''}`,
       items: (qcOrder.items ?? []).map((i) => {
         const p = products.find((prod) => prod.id === i.productId);
@@ -189,7 +200,7 @@ export const InboundStagingTab: React.FC<InboundStagingTabProps> = ({
           sku: p?.sku ?? String(i.productId),
           productName: p?.name ?? `#${i.productId}`,
           unit: p?.unit ?? 'cái',
-          status: 'PENDING' as const,
+          status: ((i.status as any) || 'PENDING'),
         };
       }),
     };
@@ -236,7 +247,11 @@ export const InboundStagingTab: React.FC<InboundStagingTabProps> = ({
               : 'bg-rose-50 border border-rose-200 text-rose-800'
             }`}
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          {notice.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          )}
           <span className="flex-1">{notice.msg}</span>
           <button
             onClick={() => setNotice(null)}
@@ -393,9 +408,11 @@ export const InboundStagingTab: React.FC<InboundStagingTabProps> = ({
                       <span className="font-bold text-slate-800">{supplierName}</span>
                     </div>
 
-                    <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1 italic">
-                      Ghi chú: {order.notes || 'Xe tải có bửng nâng, giao hàng đúng hẹn.'}
-                    </p>
+                    {order.notes && (
+                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1 italic">
+                        Ghi chú: {order.notes}
+                      </p>
+                    )}
                   </div>
 
                   <div className="text-right shrink-0">

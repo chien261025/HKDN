@@ -13,6 +13,12 @@ import lombok.*;
 public class ExportReportRequest {
 
     @NotBlank(message = "Loại báo cáo không được để trống")
-    @Schema(description = "Loại báo cáo (VD: INVENTORY_BALANCE, EXPIRING_SOON)", example = "INVENTORY_BALANCE")
+    @Schema(description = "Loại báo cáo (VD: RPT-LEDGER, RPT-INBOUND, RPT-EXPIRY, RPT-SLOTTING, RPT-FULFILLMENT)", example = "RPT-LEDGER")
     private String reportType;
+
+    @Schema(description = "Kỳ tháng báo cáo (YYYY-MM)", example = "2026-12")
+    private String month;
+
+    @Schema(description = "ID kho cần lọc (tùy chọn)")
+    private Long warehouseId;
 }

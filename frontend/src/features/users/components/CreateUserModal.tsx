@@ -10,21 +10,14 @@ import {
   Check,
   CheckCircle2,
   Lock,
-  Smartphone,
-  Eye,
-  EyeOff,
   User,
-  MapPin,
-  QrCode,
-  Laptop,
   ArrowRight,
   ArrowLeft,
-  Sparkles,
   Info
 } from 'lucide-react';
 import { UserAccount, UserRole } from '../types';
 import { userService } from '../services/userService';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { TempPasswordGenerator } from './TempPasswordGenerator';
 
 interface CreateUserModalProps {
@@ -42,7 +35,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
   existingUsers,
   isAdmin = true,
 }) => {
-  // Wizard Step (1: Thông tin & Vai trò, 2: Phân quyền kho & Bảo mật giá, 3: Thiết bị PDA & Mật khẩu)
+  // Wizard Step (1: Thông tin & Vai trò, 2: Phân quyền kho, 3: Mật khẩu & Thời hạn)
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
   // Step 1: Account Info & Role
@@ -63,54 +56,24 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
     cleanEmail && existingUsers?.some((u) => u.email.toLowerCase() === cleanEmail)
   );
 
-  // Step 2: Warehouse Access & Cost Price Security
-  const [warehouseList, setWarehouseList] = useState<{ id: number; code: string; name: string; desc: string }[]>(
-    DEFAULT_WAREHOUSES.map((w) => ({
-      id: Number(w.id),
-      code: w.code,
-      name: w.name,
-      desc: w.address || w.shortName || 'Chi nhánh kho',
-    }))
-  );
-  const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<number[]>([1]);
-  const [primaryWarehouseId, setPrimaryWarehouseId] = useState<number>(1);
-  const [canViewCostPrice, setCanViewCostPrice] = useState(false);
-  const [allowPdaAccess, setAllowPdaAccess] = useState(true);
-  const [canApproveOrders, setCanApproveOrders] = useState(false);
+  // Step 2: Warehouse Access
+  const [warehouseList, setWarehouseList] = useState<{ id: number; code: string; name: string; desc: string }[]>([]);
+  const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<number[]>([]);
+  const [primaryWarehouseId, setPrimaryWarehouseId] = useState<number>(0);
 
-  // Step 3: Device Trust, Time Tracking & Password
-  const [enableGps, setEnableGps] = useState(true);
-  const [enableQr, setEnableQr] = useState(true);
-  const [enablePdaScanner, setEnablePdaScanner] = useState(true);
-  const [requireDeviceApproval, setRequireDeviceApproval] = useState(true);
-  const [maxDevices, setMaxDevices] = useState('2');
+  // Step 3: Expiry & Password
   const [expiresAt, setExpiresAt] = useState('');
-  const [tempPassword, setTempPassword] = useState('123456');
+  const [tempPassword, setTempPassword] = useState('');
 
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Sync role defaults when role changes
   const handleRoleChange = (newRole: UserRole) => {
     if (!isAdmin && newRole !== 'ROLE_OPERATOR') {
       return;
     }
     setRole(newRole);
-    if (newRole === 'ROLE_ADMIN') {
-      setCanViewCostPrice(true);
-      setAllowPdaAccess(true);
-      setCanApproveOrders(true);
-    } else if (newRole === 'ROLE_WAREHOUSE_MANAGER') {
-      setCanViewCostPrice(true);
-      setAllowPdaAccess(true);
-      setCanApproveOrders(true);
-    } else {
-      // Operator: By default hide cost price for security
-      setCanViewCostPrice(false);
-      setAllowPdaAccess(true);
-      setCanApproveOrders(false);
-    }
   };
 
   useEffect(() => {
@@ -126,6 +89,8 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
               desc: w.address || w.shortName || 'Chi nhánh kho',
             }));
             setWarehouseList(mapped);
+            setSelectedWarehouseIds((prev) => (prev.length > 0 ? prev : [mapped[0].id]));
+            setPrimaryWarehouseId((prev) => (prev > 0 ? prev : mapped[0].id));
           }
         })
         .catch(() => {});
@@ -141,18 +106,10 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
     setEmail('');
     setPhone('');
     setRole('ROLE_OPERATOR');
-    setSelectedWarehouseIds([1]);
-    setPrimaryWarehouseId(1);
-    setCanViewCostPrice(false);
-    setAllowPdaAccess(true);
-    setCanApproveOrders(false);
-    setEnableGps(true);
-    setEnableQr(true);
-    setEnablePdaScanner(true);
-    setRequireDeviceApproval(true);
-    setMaxDevices('2');
+    setSelectedWarehouseIds(warehouseList[0] ? [warehouseList[0].id] : []);
+    setPrimaryWarehouseId(warehouseList[0] ? warehouseList[0].id : 0);
     setExpiresAt('');
-    setTempPassword('123456');
+    setTempPassword('');
     setErrorMessage(null);
   };
 
@@ -236,9 +193,10 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
     try {
       const createdUser = await userService.createUser({
         username: username.trim().toLowerCase(),
-        password: tempPassword || '123456',
+        password: tempPassword.trim(),
         fullName: fullName.trim(),
         email: email.trim() || `${username.trim().toLowerCase()}@smartwms.vn`,
+        phone: phone.trim() || undefined,
         role: role,
         assignedWarehouseIds: selectedWarehouseIds,
         primaryWarehouseId: primaryWarehouseId,
@@ -294,14 +252,11 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
                   {isAdmin ? 'Thêm Nhân Sự & Cấp Quyền Làm Việc' : 'Đề Xuất Tiếp Nhận Nhân Viên Kho Vận'}
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  {isAdmin ? 'Quy trình 3 bước' : 'Gửi IT Phê Duyệt'}
-                </span>
               </div>
               <p className="text-xs text-slate-500">
                 {isAdmin
-                  ? 'Khởi tạo thông tin, thiết lập chính sách giá vốn và kiểm soát thiết bị tin cậy'
-                  : 'Đăng ký thông tin thủ kho / nhân viên vận hành chi nhánh gửi Ban Quản Trị IT cấp tài khoản'}
+                  ? 'Thiết lập tài khoản, phân quyền kho và thiết bị truy cập'
+                  : 'Đăng ký thông tin nhân sự gửi Quản trị viên phê duyệt'}
               </p>
             </div>
           </div>
@@ -350,7 +305,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
             <div className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-extrabold bg-white/20">
               {currentStep > 2 ? <Check className="w-3.5 h-3.5" /> : '2'}
             </div>
-            <span>Kho & Bảo mật giá</span>
+            <span>Phân quyền kho</span>
           </button>
 
           <div className="h-0.5 flex-1 bg-slate-200 mx-1"></div>
@@ -369,7 +324,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
             <div className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-extrabold bg-white/20">
               3
             </div>
-            <span>Thiết bị PDA & Mật khẩu</span>
+            <span>Mật khẩu & Thời hạn</span>
           </button>
         </div>
 
@@ -476,7 +431,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                 </div>
               </div>
 
-              {/* Role Quick Selector Pills (Chuẩn phong cách vkho.vn & Enterprise SoD) */}
+              {/* Role Quick Selector Pills (Enterprise SoD) */}
               <div>
                 <label className="block text-slate-800 font-bold mb-2">
                   Chọn Vai Trò Tác Nghiệp: <span className="text-rose-500">*</span>
@@ -554,88 +509,9 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                 {!isAdmin && (
                   <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-[11px] font-medium flex items-center gap-2">
                     <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Theo nguyên tắc phân quyền, Quản lý kho chỉ được tiếp nhận Thủ kho / Nhân viên vận hành. Cấp quyền Trưởng kho và Quản trị viên do Quản trị hệ thống phê duyệt.</span>
+                    <span>Quản lý kho chỉ tạo được tài khoản Thủ kho.</span>
                   </div>
                 )}
-              </div>
-
-              {/* Visual Permissions Callout Box (Giống giao diện trực quan vkho.vn) */}
-              <div className="p-4 rounded-2xl border border-blue-200/80 bg-blue-50/40 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <Info className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span className="font-bold text-slate-900 text-xs">
-                    Tóm tắt quyền hạn của vai trò{' '}
-                    <span className="text-blue-700">
-                      {role === 'ROLE_OPERATOR'
-                        ? 'Thủ Kho / Vận Hành Thực Địa'
-                        : role === 'ROLE_WAREHOUSE_MANAGER'
-                        ? 'Trưởng Kho / Quản Lý Chi Nhánh'
-                        : 'Quản Trị Viên Hệ Thống'}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  {/* Được phép */}
-                  <div className="p-3 bg-white rounded-xl border border-emerald-200">
-                    <span className="font-bold text-emerald-800 flex items-center gap-1.5 mb-1.5">
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      Được phép thực hiện:
-                    </span>
-                    <ul className="space-y-1 text-slate-600 text-[11px]">
-                      {role === 'ROLE_OPERATOR' ? (
-                        <>
-                          <li>• Quét mã vạch tiếp nhận hàng tại khu kiểm hàng</li>
-                          <li>• Cất hàng vào vị trí ô kệ theo chỉ dẫn gợi ý</li>
-                          <li>• Quét nhặt hàng đơn xuất kho & gom kiện</li>
-                          <li>• Đếm hàng thực địa đợt kiểm kê bằng máy quét PDA</li>
-                        </>
-                      ) : role === 'ROLE_WAREHOUSE_MANAGER' ? (
-                        <>
-                          <li>• Quản lý toàn bộ đơn nhập và đơn xuất kho</li>
-                          <li>• Điều phối phân bổ ô kệ, tối ưu sức chứa chi nhánh</li>
-                          <li>• Xem thông tin giá vốn hàng hóa và giá trị tổng kho</li>
-                          <li>• Tạo và duyệt phiếu cân đối chênh lệch kiểm kê</li>
-                          <li>• Giám sát ca làm việc và thiết bị PDA nhân viên</li>
-                        </>
-                      ) : (
-                        <>
-                          <li>• Toàn quyền quản trị tài khoản, phân quyền và mật khẩu</li>
-                          <li>• Cấu hình sơ đồ kho, chi nhánh và danh mục sản phẩm</li>
-                          <li>• Phục hồi dữ liệu, xem toàn bộ nhật ký an ninh hệ thống</li>
-                        </>
-                      )}
-                    </ul>
-                  </div>
-
-                  {/* Hạn chế bảo mật */}
-                  <div className="p-3 bg-white rounded-xl border border-rose-200">
-                    <span className="font-bold text-rose-800 flex items-center gap-1.5 mb-1.5">
-                      <Lock className="w-3.5 h-3.5 text-rose-600" />
-                      Chính sách an ninh bảo mật:
-                    </span>
-                    <ul className="space-y-1 text-slate-600 text-[11px]">
-                      {role === 'ROLE_OPERATOR' ? (
-                        <>
-                          <li>• Che giấu toàn bộ giá vốn hàng hóa (hiển thị `***`)</li>
-                          <li>• Không xem doanh thu, lợi nhuận hoặc báo cáo tài chính</li>
-                          <li>• Không xoá phiếu chứng từ hoặc thay đổi sơ đồ kho</li>
-                          <li>• Không tự ý điều chỉnh số dư tồn kho bất thường</li>
-                        </>
-                      ) : role === 'ROLE_WAREHOUSE_MANAGER' ? (
-                        <>
-                          <li>• Giới hạn thao tác trong các kho được phân công</li>
-                          <li>• Không chỉnh sửa tài khoản Quản trị viên cấp cao</li>
-                        </>
-                      ) : (
-                        <>
-                          <li>• Tài khoản cấp cao nhất: Mọi thao tác đều ghi nhật ký</li>
-                          <li>• Khuyến nghị bật xác thực thiết bị tin cậy</li>
-                        </>
-                      )}
-                    </ul>
-                  </div>
-                </div>
               </div>
             </div>
           )}
@@ -701,176 +577,12 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                   })}
                 </div>
               </div>
-
-              {/* Enterprise Security Policies & Price Masking */}
-              <div className="space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                <label className="text-slate-800 font-bold flex items-center gap-1.5">
-                  <Shield className="w-4 h-4 text-indigo-600" />
-                  <span>Chính Sách Bảo Mật Dữ Liệu Doanh Nghiệp:</span>
-                </label>
-
-                {/* Price Masking Toggle */}
-                <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <div className="p-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 mt-0.5">
-                      {canViewCostPrice ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900 text-xs">Cho phép xem giá vốn & giá bán hàng hóa</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {canViewCostPrice
-                          ? 'Tài khoản được xem giá nhập thực tế và giá trị hàng hóa trên chứng từ.'
-                          : 'Hệ thống tự động che toàn bộ giá vốn bằng dấu *** khi tài khoản này đăng nhập.'}
-                      </div>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={canViewCostPrice}
-                      onChange={(e) => setCanViewCostPrice(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-
-                {/* PDA Scanner Access */}
-                <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <div className="p-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 mt-0.5">
-                      <Smartphone className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900 text-xs">Cho phép tác nghiệp trên thiết bị cầm tay PDA</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        Cấp quyền đăng nhập vào cổng vận hành thực địa quét mã vạch (/operator).
-                      </div>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={allowPdaAccess}
-                      onChange={(e) => setAllowPdaAccess(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-
-                {/* Order Approval Privilege */}
-                <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <div className="p-2 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 mt-0.5">
-                      <Shield className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900 text-xs">Quyền duyệt hoàn tất đơn nhập / xuất kho</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        Cho phép ký duyệt đơn hàng để ghi nhận vào sổ cái thẻ kho bất biến.
-                      </div>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={canApproveOrders}
-                      onChange={(e) => setCanApproveOrders(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-              </div>
             </div>
           )}
 
-          {/* ================= STEP 3: THIẾT BỊ PDA & MẬT KHẨU ================= */}
+          {/* ================= STEP 3: MẬT KHẨU & THỜI HẠN ================= */}
           {currentStep === 3 && (
             <div className="space-y-4 animate-in fade-in duration-150">
-              {/* Phương thức chấm công & Thiết bị (Chuẩn vkho.vn) */}
-              <div className="space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                <label className="text-slate-800 font-bold flex items-center gap-1.5">
-                  <Smartphone className="w-4 h-4 text-blue-600" />
-                  <span>Phương Thức Điểm Danh & Chấm Công Thực Địa:</span>
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-blue-600" />
-                      <span className="font-semibold text-slate-800 text-xs">Định vị GPS</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enableGps}
-                      onChange={(e) => setEnableGps(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <QrCode className="w-4 h-4 text-emerald-600" />
-                      <span className="font-semibold text-slate-800 text-xs">Quét mã QR</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enableQr}
-                      onChange={(e) => setEnableQr(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Laptop className="w-4 h-4 text-purple-600" />
-                      <span className="font-semibold text-slate-800 text-xs">Máy quét PDA</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enablePdaScanner}
-                      onChange={(e) => setEnablePdaScanner(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                {/* Trusted Device Approval Toggle */}
-                <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3 mt-2">
-                  <div>
-                    <div className="font-bold text-slate-900 text-xs">Yêu cầu duyệt thiết bị khi đăng nhập lần đầu</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      Thiết bị PDA mới cần Quản trị viên duyệt tại tab "Máy Quét PDA & Thiết Bị Tin Cậy"
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={requireDeviceApproval}
-                      onChange={(e) => setRequireDeviceApproval(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                  </label>
-                </div>
-
-                {/* Max Devices Allowed */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-slate-700 font-semibold text-xs">Số thiết bị tối đa cho phép:</span>
-                  <select
-                    value={maxDevices}
-                    onChange={(e) => setMaxDevices(e.target.value)}
-                    className="bg-white border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold focus:outline-none cursor-pointer"
-                  >
-                    <option value="1">1 thiết bị</option>
-                    <option value="2">2 thiết bị (Khuyến nghị)</option>
-                    <option value="3">3 thiết bị</option>
-                  </select>
-                </div>
-              </div>
-
               {/* Expiry Date for Seasonal Accounts */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                 <div className="flex items-center justify-between mb-1">
@@ -896,7 +608,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({
                   disabled={isSubmitting}
                 />
                 <span className="text-[11px] text-slate-400 mt-1 block">
-                  Khi đến ngày hết hạn, tài khoản sẽ tự động chuyển sang trạng thái tạm khóa để bảo vệ dữ liệu
+                  Tài khoản tự động khóa sau ngày này.
                 </span>
               </div>
 

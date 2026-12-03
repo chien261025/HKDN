@@ -21,7 +21,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BinLabelCard, BinLabelData } from './BinLabelCard';
 import { apiClient } from '../../../services/api';
 import { locationService } from '../../masterdata/services/locationService';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { WarehouseItem } from '../../masterdata/types';
 import { Pagination } from '../../../components/common';
 
@@ -32,7 +32,7 @@ export const BinLabelPrintSection: React.FC = () => {
   const targetBinParam = searchParams.get('bin');
 
   const [binsList, setBinsList] = useState<BinLabelData[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(
     () => (targetBinParam ? 'ALL' : warehouseService.getActiveWarehouseId() || 'ALL')
   );
@@ -292,8 +292,10 @@ export const BinLabelPrintSection: React.FC = () => {
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:border-blue-600 outline-none"
             >
               <option value="ALL">Tất cả phân khu</option>
-              <option value="ZONE_A">Khu A (Hàng Khô & Thiết bị)</option>
+              <option value="ZONE_A">Khu A (Hàng Khô &amp; Thiết bị)</option>
               <option value="ZONE_B">Khu B (Kho Lạnh / Mát 2-8°C)</option>
+              <option value="ZONE_C">Khu C (Hàng Giá Trị Cao &amp; An ninh)</option>
+              <option value="ZONE_QUA">Khu QUA (Cách Ly &amp; Chờ Xử Lý)</option>
             </select>
           </div>
 

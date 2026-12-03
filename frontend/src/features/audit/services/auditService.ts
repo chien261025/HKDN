@@ -50,7 +50,7 @@ function mapAuditSession(a: any): AuditSession {
           adjustmentQty: adj,
           balanceAfter: balAfter,
           unit: i.unit || 'Hộp',
-          countedBy: a.assignedOperatorName || a.createdByName || 'Thủ kho phụ trách',
+          countedBy: a.assignedOperatorName || a.createdByName || 'Chưa phân công',
           itemStatus: i.status,
           notes: i.counterNotes || '',
         };
@@ -97,11 +97,11 @@ function mapAuditSession(a: any): AuditSession {
     totalBins: total,
     countedBins: counted,
     discrepanciesCount: discCount,
-    assignedOperator: a.assignedOperatorName || a.createdByName || 'Thủ kho phụ trách',
+    assignedOperator: a.assignedOperatorName || a.createdByName || 'Chưa phân công',
     assignedOperatorId: a.assignedOperatorId || a.createdBy,
-    reconciledBy: a.approvedByName || (a.status === 'APPROVED' ? 'Trưởng kho / Kế toán' : undefined),
+    reconciledBy: a.approvedByName || undefined,
     adjustmentCode: a.adjustmentCode,
-    notes: a.notes || 'Phiên kiểm kê theo chuẩn Enterprise WMS',
+    notes: a.notes || '',
     items,
   };
 }

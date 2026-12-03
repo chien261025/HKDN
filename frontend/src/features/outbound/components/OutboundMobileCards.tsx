@@ -43,12 +43,14 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
         const isAllocated = order.status === 'ALLOCATED';
         const isPicking = order.status === 'PICKING';
         const isDispatched = order.status === 'DISPATCHED';
+        const isCancelled = order.status === 'CANCELLED';
         const totalRequested = order.items.reduce((sum, it) => sum + it.requestedQty, 0);
 
         let progressPercent = 20;
         if (isAllocated) progressPercent = 50;
         if (isPicking) progressPercent = 75;
         if (isDispatched) progressPercent = 100;
+        if (isCancelled) progressPercent = 0;
 
         return (
           <div key={order.id} className="bg-slate-50/60 rounded-xl p-3.5 border border-slate-200/80 space-y-3">
@@ -85,6 +87,11 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                   <CheckCircle2 className="w-3 h-3" /> ĐÃ XUẤT XƯỞNG
                 </span>
               )}
+              {isCancelled && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-300 shrink-0">
+                  ĐÃ HỦY ĐƠN
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200/60">
@@ -107,6 +114,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                   {isAllocated && '2. Đã giữ hàng'}
                   {isPicking && '3. Đang lấy hàng'}
                   {isDispatched && '4. Đã xuất xưởng'}
+                  {isCancelled && 'Đã hủy đơn'}
                 </span>
                 <span className="font-bold text-amber-700">{progressPercent}%</span>
               </div>
@@ -173,7 +181,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                 <Eye className="w-3.5 h-3.5 text-slate-500" />
                 <span>Chi Tiết</span>
               </button>
-              {(isPending || isAllocated) && (
+              {(isPending || isAllocated || isPicking) && (
                 <button
                   onClick={() => onCancelOrder(order.id)}
                   className="py-2 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold shadow-2xs transition-colors flex items-center justify-center gap-1 cursor-pointer"

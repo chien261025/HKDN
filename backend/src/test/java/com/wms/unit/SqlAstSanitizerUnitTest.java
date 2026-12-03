@@ -101,4 +101,13 @@ public class SqlAstSanitizerUnitTest {
 
         assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
     }
+
+    @Test
+    @DisplayName("Chan dung SetOperation UNION/INTERSECT khi goi truc tiep SqlAstSanitizer")
+    void testSanitize_BlocksSetOperations() {
+        String unionSql = "SELECT sku FROM v_stock_summary UNION SELECT batch_number FROM v_expiring_batches";
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                sanitizer.sanitizeAndValidateTables(unionSql, SqlAstSanitizer.defaultAllowedViews()));
+        assertEquals(ErrorCode.FORBIDDEN, ex.getErrorCode());
+    }
 }

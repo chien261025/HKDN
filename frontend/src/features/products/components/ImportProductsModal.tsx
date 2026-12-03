@@ -96,7 +96,7 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
       'Thương Hiệu',
       'Xuất Xứ',
       'Ngành Hàng (FOOD_BEVERAGE/ELECTRONICS/CHEMICAL/PHARMACEUTICAL/FASHION/GENERAL)',
-      'Vùng Lưu Kho (ZONE_A/ZONE_B/ZONE_C/ZONE_D)',
+      'Vùng Lưu Kho (ZONE_A/ZONE_B/ZONE_C)',
       'Phương Thức Quản Lý (FEFO_BATCH/SERIAL_IMEI/STANDARD)',
       'Trọng Lượng (kg)',
       'Giá Vốn (VNĐ)',
@@ -116,7 +116,7 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
         'Samsung',
         'Việt Nam',
         'ELECTRONICS',
-        'ZONE_D',
+        'ZONE_C',
         'SERIAL_IMEI',
         '0.22',
         '21500000',
@@ -275,8 +275,8 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
         }
 
         const supplierId = matchedSupplier?.id;
-        const supplierName = matchedSupplier?.name || rawSupplier || 'Nhà Cung Cấp Mặc Định';
-        const supplierCode = matchedSupplier?.code || 'SUP-GEN';
+        const supplierName = matchedSupplier?.name || rawSupplier || '';
+        const supplierCode = matchedSupplier?.code || '';
 
         // Kiểm tra SKU
         if (!sku) {
@@ -334,7 +334,7 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
           : 'GENERAL';
 
         // Chuẩn hóa Zone & Condition
-        const validZones: StorageZoneReq[] = ['ZONE_A', 'ZONE_B', 'ZONE_C', 'ZONE_D'];
+        const validZones: StorageZoneReq[] = ['ZONE_A', 'ZONE_B', 'ZONE_C'];
         const storageZone = validZones.includes(rawZone as StorageZoneReq)
           ? (rawZone as StorageZoneReq)
           : 'ZONE_A';
@@ -342,8 +342,6 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
           storageZone === 'ZONE_B'
             ? 'COOL'
             : storageZone === 'ZONE_C'
-            ? 'COLD'
-            : storageZone === 'ZONE_D'
             ? 'SECURE'
             : 'AMBIENT';
 
@@ -385,7 +383,7 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
             status: 'ACTIVE',
             isBatchManaged: trackingMethod === 'FEFO_BATCH',
             isExpiryManaged: trackingMethod === 'FEFO_BATCH',
-            shelfLifeDays: trackingMethod === 'FEFO_BATCH' ? (storageZone === 'ZONE_B' ? 45 : 365) : 0,
+            shelfLifeDays: undefined,
             outboundStrategy: trackingMethod === 'FEFO_BATCH' ? 'FEFO' : 'FIFO',
             businessStatus: 'ACTIVE',
           },
@@ -473,16 +471,11 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
 
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Step Guidance & Download Template */}
-          <div className="bg-gradient-to-r from-emerald-50/70 to-blue-50/70 p-4 rounded-2xl border border-emerald-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-emerald-600" />
-                <span>Hướng Dẫn Nhập Dữ Liệu:</span>
-              </div>
-              <p className="text-xs text-slate-600">
-                1. Tải file mẫu CSV &bull; 2. Nhập thông tin sản phẩm &bull; 3. Tải file lên để hệ thống đối soát và lưu vào kho.
-              </p>
+          {/* Download Template */}
+          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-700">
+              <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span className="font-semibold">Sử dụng biểu mẫu CSV (UTF-8) để nhập danh sách sản phẩm</span>
             </div>
 
             <button
@@ -500,7 +493,7 @@ export const ImportProductsModal: React.FC<ImportProductsModalProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs">
               <div className="flex items-center gap-2 text-slate-700">
                 <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-semibold">Nhà cung cấp mặc định (áp dụng khi dòng trong file để trống):</span>
+                <span className="font-semibold">Nhà cung cấp khi dòng để trống:</span>
               </div>
               <select
                 value={defaultSupplierId}

@@ -1,174 +1,115 @@
-# LỘ TRÌNH PHÁT TRIỂN & HƯỚNG DẪN TRIỂN KHAI DỰ ÁN SMART WMS
-> **Đề tài:** Hệ Thống Quản Lý Kho Thông Minh (Event-Driven Modular Monolith)  
-> **Dành cho:** Đội ngũ phát triển & kỹ sư vận hành  
-> **Mục tiêu:** Xây dựng hệ thống quản trị kho hoàn chỉnh theo chuẩn Enterprise
+# LỘ TRÌNH PHÁT TRIỂN & ĐỐI CHIẾU TRIỂN KHAI DỰ ÁN SMART WMS
+
+> **Hệ thống:** Hệ Thống Quản Lý Kho Hàng Thông Minh (**Modular Monolith** trên Spring Boot 3.5.0 & React 18)  
+> **Mục tiêu:** Tổng hợp lộ trình 5 giai đoạn phát triển thực tế của dự án, đối chiếu đúng các module/tệp nguồn đã hoàn thành, quy trình kiểm thử nghiệm thu và phân tách rõ phần chưa triển khai / hướng mở rộng tương lai.
 
 ---
 
-## TỔNG QUAN LỘ TRÌNH 5 GIAI ĐOẠN
+## TỔNG QUAN LỘ TRÌNH 5 GIAI ĐOẠN (ĐÃ HOÀN THÀNH)
 
-```
+```text
 [GIAI ĐOẠN 1: TUẦN 1-2] ──► [GIAI ĐOẠN 2: TUẦN 3-4] ──► [GIAI ĐOẠN 3: TUẦN 5-6] ──► [GIAI ĐOẠN 4: TUẦN 7-8] ──► [GIAI ĐOẠN 5: TUẦN 9-10]
-  Hạ Tầng Docker             Lõi Tồn Kho Chống Âm        Quy Trình Xuất FEFO         RabbitMQ Báo Cáo Lớn        Kiểm Thử Tổng Thể
-  Master Data Ô Kệ & SKU     Khóa Concurrency (20 Luồng) Lộ Trình Nhặt Hàng          Trợ Lý AI Safe Text-to-SQL  Tối Ưu Hiệu Năng
-  Đăng Nhập JWT RBAC         Quét Barcode Camera / USB   Sổ Cái Bất Biến & Kiểm Kê   Gợi Ý Hành Động Thanh Lý    Triển Khai Production
+  Hạ Tầng Docker             Lõi Tồn Kho Chống Âm        Xuất Kho FEFO & RTV        RabbitMQ Báo Cáo Excel     Kiểm Thử 63 Backend TC
+  Master Data 6 Cấp & SKU    Khóa Bi Quan (20 Luồng)     Lộ Trình 2D & Sổ Cái       Kora AI (Function Calling  155 Live E2E Scenarios
+  JWT, RBAC & Phiên FIFO     Nhập QC & Put-away S01      Kiểm Kê Mù 2 Vòng & SoD    + JSqlParser 4.9 AST)      Nghiệm Thu & Tài Liệu
 ```
 
 ---
 
-## GIAI ĐOẠN 1: THIẾT LẬP NỀN TẢNG, DOCKER & DỮ LIỆU SƠ ĐỒ KHO (TUẦN 1 - 2)
+## GIAI ĐOẠN 1: NỀN TẢNG DOCKER, BẢO MẬT & DANH MỤC KHO
 
-### 🎯 Mục tiêu giai đoạn:
-Khởi chạy thành công cơ sở dữ liệu và hàng đợi qua Docker, đăng nhập phân quyền JWT thành công và hiển thị được danh sách ô kệ trên giao diện.
+### Mục tiêu & Kết quả đạt được
+Khởi chạy đồng bộ hạ tầng Docker Compose, hoàn thiện hệ thống định danh/phân quyền đa kho và số hóa sơ đồ vị trí 6 cấp.
 
-### 📋 Việc cụ thể của bạn và đồng đội:
-
-#### 1. Khởi động hạ tầng Docker (Chạy 1 lần duy nhất):
-Mở terminal gõ:
-```bash
-docker compose up -d wms-mysql wms-redis wms-rabbitmq wms-minio
-```
-- Truy cập MySQL 8.0 qua DBeaver / Navicat tại port `3307` (db: `wms_db`, user: `wms_user`, pass: `wms_password`).
-- Kiểm tra các bảng đã được Flyway tự động tạo: `wms_location`, `wms_product`, `wms_inventory`...
-
-#### 2. Việc của Bạn 1 (Backend Lead):
-- **File cần làm việc:** `backend/src/main/java/com/wms/module/identity/` và `module/masterdata/`.
-- **Nhiệm vụ:**
-  - Hoàn thiện API đăng nhập `POST /api/v1/auth/login` (nhận `username/password`, trả về JWT Token).
-  - Hoàn thiện CRUD vị trí kệ: `GET /api/v1/masterdata/locations` (trả về danh sách ô kệ Zone A, Zone B).
-  - Hoàn thiện CRUD sản phẩm: `GET /api/v1/masterdata/products` (trả về danh sách SKU và Barcode).
-- **Kiểm tra:** Mở Swagger UI tại `http://localhost:8080/api/v1/swagger-ui/index.html` bấm test các API trên.
-
-#### 3. Việc của Bạn 2 (Frontend Lead):
-- **File cần làm việc:** `frontend/src/app/`, `features/auth/`, `features/masterdata/`.
-- **Nhiệm vụ:**
-  - Mở terminal: `cd frontend && npm run dev` để chạy web.
-  - Xây dựng màn hình Đăng nhập (`LoginPage.tsx`): Nhập tài khoản `manager01/123456`, lưu token vào Zustand.
-  - Xây dựng màn hình Sơ đồ kho (`LocationLayoutPage.tsx`): Vẽ các ô kệ trực quan theo từng dãy (Aisle), kệ (Rack), tầng (Shelf).
-- **Kiểm tra:** Đăng nhập thành công và thấy danh sách các ô kệ hiển thị trên giao diện.
+### Các thành phần đã triển khai
+1. **Hạ tầng Docker (`docker-compose.yml`):**
+   - Khởi chạy 5 container: `wms-mysql` (`MySQL 8.0`, cổng `3307`, DB `wms_db`, user `root`, pass `password123`), `wms-redis` (`Redis 7`), `wms-rabbitmq` (`RabbitMQ 3`), `wms-backend` (cổng `8080`, `context-path: /api/v1`) và `wms-frontend` (Nginx cổng `3000`, proxy `/api` → `:8080/api/v1`).
+   - Flyway tự động khởi tạo `31` bảng, views (`v_stock_summary`, `v_expiring_batches`), triggers (`trg_ledger_no_update`, `trg_ledger_no_delete`) và dữ liệu mẫu 4 chi nhánh kho (`WH01`–`WH04`) qua `V1`–`V4`.
+2. **Phân hệ Định danh & Bảo mật (`backend/src/main/java/com/wms/module/identity/`):**
+   - API đăng nhập `POST /api/v1/auth/login` (`AuthController.java`), JWT Stateless + Redis Blacklist (`RedisJwtBlacklistService.java`).
+   - Giới hạn tối đa **2 thiết bị đồng thời theo FIFO** (`UserSessionServiceImpl.java`), khóa Brute-Force lũy tiến theo tài khoản + IP + Device Fingerprint (`RedisLoginAttemptService.java`), khôi phục mật khẩu OTP (`ForgotPasswordController.java`) và Ma trận RBAC động + cô lập kho (`WarehouseAccessService.java`).
+3. **Danh mục gốc & Giao diện Web (`masterdata`, `frontend/src/features/`):**
+   - Frontend: `LoginPage.tsx`, `UsersManagementPage.tsx`, `LocationLayoutPage.tsx` (Sơ đồ kho 2D Floor Plan & Rack Elevation), `WarehousesManagementPage.tsx`, `ProductsPage.tsx` và `BarcodePrintingPage.tsx`.
+   - Swagger UI kiểm thử API tại `http://localhost:8080/api/v1/swagger-ui/index.html`.
 
 ---
 
-## GIAI ĐOẠN 2: LÕI TỒN KHO, CHỐNG ÂM KHO & QUÉT MÃ VẠCH (TUẦN 3 - 4)
+## GIAI ĐOẠN 2: LÕI TỒN KHO, CHỐNG ÂM KHO & NHẬP KHO PUT-AWAY
 
-### 🎯 Mục tiêu giai đoạn:
-Giải quyết bài toán kỹ thuật "ăn điểm" lớn nhất: **Pessimistic Locking chống âm kho khi nhiều người cùng thao tác**, chạy pass bài test đa luồng, và tích hợp quét Barcode qua Camera để cất hàng vào kệ.
+### Mục tiêu & Kết quả đạt được
+Xử lý bài toán tranh chấp đa luồng bằng **Pessimistic Locking (`SELECT ... FOR UPDATE`)**, kiểm định QC đầu vào và điều phối cất kệ thông minh.
 
-### 📋 Việc cụ thể của bạn và đồng đội:
-
-#### 1. Việc của Bạn 1 (Backend Lead):
-- **File cần làm việc:**
-  - `backend/src/main/java/com/wms/module/inventory/service/InventoryLockService.java`
-  - `backend/src/main/java/com/wms/module/inventory/repository/InventoryRepository.java`
-  - `backend/src/test/java/com/wms/concurrency/InventoryLockingTest.java`
-  - `backend/src/main/java/com/wms/module/order/service/InboundService.java`
-- **Nhiệm vụ:**
-  - Kiểm tra câu lệnh khóa bi quan `@Lock(LockModeType.PESSIMISTIC_WRITE)` (`SELECT FOR UPDATE`).
-  - Chạy bài kiểm thử Concurrency bằng lệnh:
-    ```bash
-    cd backend
-    mvn test -Dtest=InventoryLockingTest
-    ```
-    *(Đảm bảo hiển thị `BUILD SUCCESS`, 20 luồng tranh chấp 1 mặt hàng chỉ có 10 đơn vị thành công, không bị âm kho).*
-  - Hoàn thiện thuật toán gợi ý cất hàng (**Put-away Algorithm**) trong `InboundService.java` (hàng nặng tự động gợi ý vào tầng trệt `S01`).
-
-#### 2. Việc của Bạn 2 (Frontend Lead):
-- **File cần làm việc:**
-  - `frontend/src/components/scanner/CameraBarcodeScanner.tsx`
-  - `frontend/src/hooks/useBarcodeReader.ts`
-  - `frontend/src/features/inventory/pages/InventoryBalancePage.tsx`
-  - `frontend/src/features/inbound/pages/PutAwayDirectPage.tsx`
-- **Nhiệm vụ:**
-  - Tích hợp nút bật Camera trên giao diện để quét mã vạch sản phẩm và mã vạch ô kệ.
-  - Xây dựng màn hình Hướng dẫn cất hàng (`PutAwayDirectPage`):
-    - Quét mã sản phẩm $\rightarrow$ Hệ thống gợi ý ô kệ tối ưu.
-    - Nhân viên mang hàng đến ô đó quét mã vạch trên kệ để xác nhận hoàn tất cất hàng.
-  - Dựng bảng Tra cứu tồn kho thời gian thực (`InventoryBalancePage`): Xem tồn vật lý (`on_hand`) và tồn khả dụng (`available`).
+### Các thành phần đã triển khai
+1. **Lõi khóa tồn kho & Concurrency (`backend/src/main/java/com/wms/module/inventory/`):**
+   - `InventoryLockService.java` và `InventoryRepository.java` áp dụng `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
+   - Bài kiểm thử `backend/src/test/java/com/wms/concurrency/InventoryLockingTest.java` chứng minh 20 luồng tranh chấp đồng thời không gây âm kho (`on_hand_qty >= reserved_qty >= 0`).
+2. **Nhập kho QC & Put-away (`InboundService.java`, `StorageConditionUtil.java`):**
+   - Kiểm nhận QC (`receiveInboundOrder`): tách hàng đạt & hàng lỗi (`rejectedQty`), chặn lô đã hết hạn, kiểm soát dung sai vượt giao +10%, hỗ trợ đóng đơn không tồn (`CLOSED_NO_STOCK`) hoặc chốt thiếu (`SHORT_CLOSED`).
+   - Gợi ý ô kệ (`suggestOptimalPutAwayLocation`): ánh xạ `AMBIENT → ZONE_A`, `COOL/COLD → ZONE_B`, `SECURE → ZONE_C`, cấm cất hàng thương mại vào `ZONE_QUA`, ưu tiên tầng trệt `S01` cho hàng nặng (`> 100kg`), và chống cất trùng bằng `expectedStockedQty` (`409 CONCURRENCY_CONFLICT`).
+3. **Giao diện Web & PDA:**
+   - `frontend/src/components/scanner/CameraBarcodeScanner.tsx`, `frontend/src/features/inventory/pages/InventoryBalancePage.tsx`, `frontend/src/features/inbound/pages/InboundOrdersPage.tsx` và `frontend/src/features/operator/pages/OperatorPortalPage.tsx`.
 
 ---
 
-## GIAI ĐOẠN 3: XUẤT HÀNG FEFO, LỘ TRÌNH NHẶT & SỔ CÁI KIỂM KÊ (TUẦN 5 - 6)
+## GIAI ĐOẠN 3: XUẤT KHO FEFO, ĐIỀU CHUYỂN, SỔ CÁI & KIỂM KÊ MÙ (SoD)
 
-### 🎯 Mục tiêu giai đoạn:
-Xây dựng quy trình xuất kho chuẩn Logistics theo chiến lược **FEFO** (First Expired, First Out - hàng hết hạn trước xuất trước), sinh lộ trình đi nhặt hàng tối ưu giữa các kệ và quy trình kiểm kê đếm mù.
+### Mục tiêu & Kết quả đạt được
+Vận hành xuất kho ưu tiên hạn sử dụng gần nhất (**FEFO**), hỗ trợ xuất trả nhà cung cấp (`RTV-*`), điều chuyển nội bộ và kiểm kê mù phân tách nhiệm vụ (`SoD`).
 
-### 📋 Việc cụ thể của bạn và đồng đội:
-
-#### 1. Việc của Bạn 1 (Backend Lead):
-- **File cần làm việc:**
-  - `backend/src/main/java/com/wms/module/order/service/OutboundService.java`
-  - `backend/src/main/java/com/wms/module/inventory/entity/StockLedger.java`
-  - `backend/src/main/java/com/wms/module/inventory/service/StockAuditService.java`
-- **Nhiệm vụ:**
-  - Hoàn thiện thuật toán sinh Pick List theo FEFO trong `OutboundService.java`: Ưu tiên lô có `expiryDate ASC` gần nhất để giữ hàng trước.
-  - Ghi vết biến động kho bất biến vào bảng `wms_stock_ledger` (ai làm, lúc nào, số lượng trước/sau).
-  - Xây dựng cơ chế kiểm kê đếm mù (Blind count): Ẩn số lượng tồn máy khi tạo phiếu kiểm kê cho thủ kho đi đếm thực tế.
-
-#### 2. Việc của Bạn 2 (Frontend Lead):
-- **File cần làm việc:**
-  - `frontend/src/features/outbound/pages/OutboundOrdersPage.tsx`
-  - `frontend/src/features/outbound/pages/PickingProcessPage.tsx`
-  - `frontend/src/features/audit/pages/StockAuditPage.tsx`
-- **Nhiệm vụ:**
-  - Màn hình duyệt đơn xuất: Bấm nút "Duyệt đơn & Giữ hàng" $\rightarrow$ Hệ thống sinh danh sách ô kệ cần đi lấy.
-  - Màn hình Lộ trình nhặt hàng (`PickingProcessPage`): Hiển thị lộ trình bước 1 đi đến ô nào, bước 2 đến ô nào; quét mã xác nhận lấy hàng.
-  - Màn hình Kiểm kê kho (`StockAuditPage`): Nhập số đếm thực tế ngoài kho $\rightarrow$ Bấm nút "Cân đối kho" tự động điều chỉnh độ lệch.
+### Các thành phần đã triển khai
+1. **Xuất kho FEFO, Short-Pick & RTV (`OutboundService.java`):**
+   - Cấp phát FEFO bi quan (`allocateOutboundOrderFefo`) trên `wms_inventory` theo `idx_batch_fefo_active (product_id, expiry_date, status)`, hỗ trợ lấy thiếu (`Short-Pick`) và hoàn trả `reserved_qty` khi hủy đơn `ALLOCATED`/`PICKING` (kèm cảnh báo `PUTBACK`).
+   - Hỗ trợ luồng xuất trả hàng cách ly/hết hạn về nhà cung cấp (`RTV-*`).
+2. **Điều chuyển nội bộ & Sổ cái bất biến (`StockTransferService.java`, `StockLedger.java`):**
+   - Kiểm tra cùng kho, tải trọng tối đa và quy tắc cách ly `ZONE_QUA`; khóa theo thứ tự `location_id` tăng dần chống Deadlock.
+   - Mọi biến động ghi vào `wms_stock_ledger` (được bảo vệ bởi Trigger `trg_ledger_no_update` và `trg_ledger_no_delete`).
+3. **Kiểm kê mù 2 vòng & SoD (`InventoryAuditService.java`, `impl/InventoryAuditServiceImpl.java`):**
+   - Ẩn `systemQty`/`differenceQty` đối với `ROLE_OPERATOR` cho tới khi `APPROVED`; bắt buộc người đếm lại Vòng 2 khác Vòng 1 và chặn người tạo/đếm tự phê duyệt cân đối (`reconcile`).
+4. **Giao diện Frontend:**
+   - `frontend/src/features/outbound/pages/OutboundOrdersPage.tsx` (kèm `PickPathVisualizerModal.tsx`), `frontend/src/features/audit/pages/AuditManagementPage.tsx` và các tab PDA tại `frontend/src/features/operator/components/tabs/`.
 
 ---
 
-## GIAI ĐOẠN 4: BÁO CÁO NẶNG RABBITMQ & TRỢ LÝ AI SAFE TEXT-TO-SQL (TUẦN 7 - 8)
+## GIAI ĐOẠN 4: BÁO CÁO BẤT ĐỒNG BỘ RABBITMQ, SSE & TRỢ LÝ KORA AI
 
-### 🎯 Mục tiêu giai đoạn:
-Tạo 2 tính năng nổi bật cho hệ thống:
-1. **Hàng đợi RabbitMQ:** Xuất báo cáo dữ liệu lớn ngầm không làm đơ ứng dụng.
-2. **Trợ lý AI Smart Query:** Hỏi đáp số liệu kho tự nhiên, Text-to-SQL an toàn với JSqlParser và nút bấm hành động thông minh.
+### Mục tiêu & Kết quả đạt được
+Tách tác vụ xuất Excel nặng khỏi luồng HTTP bằng RabbitMQ, đẩy cảnh báo thời gian thực qua SSE và triển khai trợ lý Kora AI đa lớp bảo mật.
 
-### 📋 Việc cụ thể của bạn và đồng đội:
-
-#### 1. Việc của Bạn 1 (Backend Lead):
-- **File cần làm việc:**
-  - `backend/src/main/java/com/wms/module/reporting/mq/ReportTaskProducer.java`
-  - `backend/src/main/java/com/wms/module/reporting/mq/ReportTaskConsumer.java`
-  - `backend/src/main/java/com/wms/module/reporting/service/ExcelStreamingWorker.java`
-  - `backend/src/main/java/com/wms/module/smartquery/text2sql/SqlAstSanitizer.java`
-  - `backend/src/main/java/com/wms/module/smartquery/controller/SmartQueryController.java`
-- **Nhiệm vụ:**
-  - Đẩy task xuất file vào RabbitMQ; Worker dùng `SXSSFWorkbook` ghi file trực tiếp ra đĩa (giữ RAM < 50MB) và upload MinIO S3.
-  - Cài đặt bộ lọc cú pháp AST `SqlAstSanitizer.java` bằng **JSqlParser**: Chặn đứng `DROP/DELETE/UPDATE`, tự động tiêm `LIMIT 50`.
-  - Kết nối LLM API phân tích câu hỏi người dùng thành SQL an toàn hoặc Function Call.
-
-#### 2. Việc của Bạn 2 (Frontend Lead):
-- **File cần làm việc:**
-  - `frontend/src/features/smartquery/pages/SmartAssistantPage.tsx`
-  - `frontend/src/components/layout/NotificationBell.tsx`
-- **Nhiệm vụ:**
-  - Hoàn thiện giao diện Chatbot AI: Hỏi đáp: *"Mặt hàng nào sắp hết date trong 30 ngày tới?"*.
-  - Render bảng số liệu các lô cận date trực tiếp trong khung chat.
-  - Vẽ nút hành động màu cam: `[Tạo phiếu xuất thanh lý giảm giá 40%]`, người dùng bấm vào là tự động điền form xuất hàng!
-  - Tích hợp chuông thông báo rung lên khi Worker xuất xong file báo cáo từ RabbitMQ kèm link tải file.
+### Các thành phần đã triển khai
+1. **Xuất báo cáo Excel qua RabbitMQ (`module/reporting/`):**
+   - `ReportJobController.java` lưu `ReportJob` (`QUEUED`, `reportMonth`, `warehouseId`) và đẩy `ReportTaskMessage` (kèm quyền `includePrices`) qua `ReportTaskProducer.java` vào queue `wms.report.task.queue`.
+   - `ReportTaskConsumer.java` gọi `ExcelStreamingWorker.java` (`SXSSFWorkbook`), cập nhật `COMPLETED` và dọn tệp tạm ngay trong `finally`; tệp được sinh on-the-fly và kiểm tra quyền sở hữu khi tải tại `GET /api/v1/reports/jobs/{id}/download`.
+2. **Thông báo thời gian thực SSE (`module/notification/`, `NotificationContext.tsx`):**
+   - Duy trì luồng `/api/v1/notifications/stream` trên `AppHeader.tsx` & `NotificationContext.tsx`, lọc thông báo `blindProtected = true` khỏi Thủ kho và cô lập theo kho.
+3. **Trợ lý Kora AI (`module/smartquery/`, `frontend/src/features/smartquery/`):**
+   - Nhánh chẩn đoán sự cố (`GeminiDiagnosticService.java` + 4 công cụ Read-Only trong `WmsDiagnosticTools.java`).
+   - Nhánh Text-to-SQL (`AiChatService.java` + `SqlAstSanitizer.java` dùng JSqlParser `4.9`): chỉ cho phép `SELECT` từ `v_stock_summary` và `v_expiring_batches`, tự tiêm điều kiện `warehouse_code` và giới hạn `LIMIT` (mặc định `50`, tối đa `100`).
+   - Giao diện: `SmartAssistantPage.tsx` (`/smartquery`), `GeminiAssistantDrawer.tsx`, `AiDiagnosisCard.tsx` (xuất CSV kết quả truy vấn).
 
 ---
 
-## GIAI ĐOẠN 5: KIỂM THỬ TỔNG THỂ, TỐI ƯU HIỆU NĂNG & TRIỂN KHAI (TUẦN 9 - 10)
+## GIAI ĐOẠN 5: KIỂM THỬ TỔNG THỂ & NGHIỆM THU HỆ THỐNG
 
-### 🎯 Mục tiêu giai đoạn:
-Kiểm thử toàn diện end-to-end các luồng nghiệp vụ, tối ưu hóa câu truy vấn cơ sở dữ liệu và chuẩn bị môi trường production ổn định.
+### Quy trình kiểm thử thực tế đã thực thi
+1. **Kiểm thử Unit, Integration & Concurrency Backend (`63/63 Đạt`):**
+   ```powershell
+   make test
+   # Hoặc chạy trực tiếp:
+   docker compose -f compose.test.yml up --abort-on-container-exit --exit-code-from tests
+   ```
+   Bao gồm `WarehouseLifecycleTest.java`, `InventoryLockingTest.java`, `SqlAstSanitizerUnitTest.java`, `OutboundServiceUnitTest.java`, `InboundServiceUnitTest.java`, `InventoryLockServiceUnitTest.java`, `BusinessLogicRegressionUnitTest.java`, v.v.
+2. **Kiểm thử tích hợp API Live E2E (`155 TC + Smoke — 100% Đạt`):**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/e2e/run_all.ps1
+   ```
+3. **Kiểm thử giao diện trực tiếp Chrome (`1440×900`):** Toàn bộ 6 phân hệ đã được kiểm thử live và lưu `79` ảnh minh chứng tại `docs/test-reports/screenshots/group01..group06/` cùng báo cáo chi tiết tại [docs/test-reports/README.md](./docs/test-reports/README.md).
 
-### 📋 Việc cụ thể của đội ngũ kỹ thuật:
+---
 
-#### 1. Kiểm thử End-to-End & Tối ưu:
-- **Tầng Backend:** Chạy toàn bộ bộ test tích hợp `WarehouseLifecycleTest.java`, `InventoryLockingTest.java`, kiểm tra độ trễ API < 50ms.
-- **Tầng Frontend:** Kiểm tra responsive giao diện, tương thích thiết bị cầm tay PDA, camera scanner và hiển thị thời gian thực SSE.
+## PHÂN ĐỊNH PHẦN CHƯA TRIỂN KHAI & HƯỚNG PHÁT TRIỂN TƯƠNG LAI
 
-#### 2. Kịch bản Vận hành Thử nghiệm:
-1. Đăng nhập $\rightarrow$ Xem sơ đồ kho 2D Floor Plan.
-2. Quét mã vạch cất hàng đúng ô chỉ định (Multi-bin Putaway).
-3. Xuất hàng tự động gom lô cận date theo giải thuật FEFO.
-4. Chạy kiểm thử Concurrency đa luồng chống âm kho.
-5. Xuất báo cáo dữ liệu lớn ngầm qua RabbitMQ và truy vấn Trợ lý AI Smart Query.
-
-#### 3. Các câu hỏi kỹ thuật cốt lõi cần nắm:
-1. *Cơ chế giải quyết Race Condition bằng Khóa bi quan (Pessimistic Locking).*
-2. *Lá chắn an toàn AST (JSqlParser) ngăn chặn SQL Injection trong AI.*
-3. *Nguyên lý xử lý tác vụ nền bất đồng bộ với RabbitMQ & MinIO.*
-4. *Tính toàn vẹn bất biến của Sổ cái Thẻ kho (Stock Ledger).*
+- **Chưa triển khai hoàn thiện (mới chuẩn bị hạ tầng / một phần):**
+  - Worker/Poller xử lý bảng `wms_outbox_event` theo mẫu Transactional Outbox.
+  - Tách `DataSource` riêng cho tài khoản MySQL `ai_readonly` khi chạy Text-to-SQL và chuyển `OtpService` từ `ConcurrentHashMap` sang Redis TTL.
+- **Hướng phát triển tương lai:**
+  - Bổ sung Outbox Scheduler và Read-Only DataSource riêng cho AI để nâng cao khả năng chịu lỗi và mở rộng quy mô.

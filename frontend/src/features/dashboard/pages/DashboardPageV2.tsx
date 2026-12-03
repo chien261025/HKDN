@@ -43,7 +43,7 @@ import {
 import { inboundService } from '../../inbound/services/inboundService';
 import { InboundOrder } from '../../inbound/types';
 import { inventoryService } from '../../inventory/services/inventoryService';
-import { StockItem } from '../../labels/types';
+import { StockItem } from '../../inventory/types';
 import { locationService } from '../../masterdata/services/locationService';
 import { BinLocation } from '../../masterdata/types';
 import { outboundService } from '../../outbound/services/outboundService';
@@ -52,9 +52,10 @@ import { productService } from '../../products/services/productService';
 import { ProductItem } from '../../products/types';
 import { auditService } from '../../audit/services/auditService';
 import { AuditSession } from '../../audit/types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { WarehouseItem } from '../../masterdata/types';
 import { authService } from '../../auth/services/authService';
+import { canViewCostPrice } from '../../auth/utils/permissionUtils';
 import { userService } from '../../users/services/userService';
 import { UserAccount, AuditLogEntry } from '../../users/types';
 
@@ -114,16 +115,6 @@ export const formatCurrencyVnd = (value: number): { formatted: string; unit: str
     };
   }
   return { formatted: fmt(value), unit: '₫' };
-};
-
-const getEstimatedUnitPrice = (sku: string = '', category: string = ''): number => {
-  const s = sku.toUpperCase();
-  if (s.includes('SAMS') || s.includes('APPLE') || s.includes('PHONE') || category === 'ELECTRONICS') return 12500000;
-  if (s.includes('AIRPOD') || s.includes('WATCH')) return 3500000;
-  if (s.includes('BEER') || s.includes('HEINEKEN')) return 420000;
-  if (s.includes('OMO') || s.includes('COMFORT') || category === 'CHEMICAL') return 215000;
-  if (s.includes('COCA') || s.includes('MILK') || category === 'FOOD_BEVERAGE') return 32000;
-  return 150000;
 };
 
 export type PeriodFilter = 'TODAY' | '7_DAYS' | 'THIS_MONTH' | 'CUSTOM' | 'ALL';
@@ -220,6 +211,7 @@ export const DashboardPage: React.FC = () => {
   const session = authService.getCurrentSession();
   const isManager = session?.role === 'ROLE_WAREHOUSE_MANAGER' || session?.role === 'ROLE_MANAGER';
   const isAdmin = session?.role === 'ROLE_ADMIN';
+  const canSeePrice = canViewCostPrice(session);
   const [adminViewMode, setAdminViewMode] = useState<'SYSTEM' | 'OPERATIONS'>(() => {
     return isAdmin ? 'SYSTEM' : 'OPERATIONS';
   });
@@ -256,7 +248,7 @@ export const DashboardPage: React.FC = () => {
   const [activeWarehouse, setActiveWarehouse] = useState<string>(() => {
     return localStorage.getItem('smart_wms_active_warehouse') || 'ALL';
   });
-  const [warehousesList, setWarehousesList] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+  const [warehousesList, setWarehousesList] = useState<WarehouseItem[]>([]);
 
   // Bộ chọn kho riêng cho widget Zone
   const [zoneSelectedWarehouse, setZoneSelectedWarehouse] = useState<string>(() =>
@@ -331,12 +323,12 @@ export const DashboardPage: React.FC = () => {
         setError('Không thể kết nối đến máy chủ dữ liệu. Vui lòng thử lại.');
       } else {
         setData((prev) => ({
-          inbound: inbound.length > 0 ? inbound : prev.inbound,
-          outbound: outbound.length > 0 ? outbound : prev.outbound,
-          stock: stock.length > 0 ? stock : prev.stock,
-          locations: locations.length > 0 ? locations : prev.locations,
-          products: products.length > 0 ? products : prev.products,
-          audits: audits.length > 0 ? audits : prev.audits,
+          inbound: inboundRes.status === 'fulfilled' ? inbound : prev.inbound,
+          outbound: outboundRes.status === 'fulfilled' ? outbound : prev.outbound,
+          stock: stockRes.status === 'fulfilled' ? stock : prev.stock,
+          locations: locationsRes.status === 'fulfilled' ? locations : prev.locations,
+          products: productsRes.status === 'fulfilled' ? products : prev.products,
+          audits: auditsRes.status === 'fulfilled' ? audits : prev.audits,
         }));
       }
 
@@ -368,17 +360,7 @@ export const DashboardPage: React.FC = () => {
     const currentWhObj = warehousesList.find(
       (w) => w.code === activeWarehouse || String(w.id) === String(activeWarehouse)
     );
-    const targetWhId = currentWhObj
-      ? Number(currentWhObj.id)
-      : activeWarehouse === 'WH01'
-      ? 1
-      : activeWarehouse === 'WH02'
-      ? 2
-      : activeWarehouse === 'WH03'
-      ? 3
-      : activeWarehouse === 'WH04'
-      ? 4
-      : Number(activeWarehouse) || undefined;
+    const targetWhId = currentWhObj ? Number(currentWhObj.id) : (Number(activeWarehouse) || undefined);
 
     const effectiveStock = isAll
       ? data.stock
@@ -428,20 +410,15 @@ export const DashboardPage: React.FC = () => {
     );
 
     const totalStockUnits = effectiveStock.reduce((n, x) => n + (x.onHandQty || 0), 0);
-    const branchRatio = isAll ? 1.0 : targetWhId === 1 ? 0.65 : targetWhId === 2 ? 0.18 : targetWhId === 3 ? 0.10 : 0.07;
 
-    const calculatedStockValue = effectiveStock.reduce((sum, item) => {
-      const unitPrice = getEstimatedUnitPrice(item.sku);
-      return sum + (item.onHandQty || 0) * unitPrice;
-    }, 0);
-    const totalStockValue =
-      calculatedStockValue > 0
-        ? calculatedStockValue
-        : isAll
-        ? 2390000000
-        : effectiveStock.length > 0
-        ? Math.round(2390000000 * branchRatio)
-        : 0;
+    const calculatedStockValue = !canSeePrice
+      ? 0
+      : effectiveStock.reduce((sum, item) => {
+          const matchedProd = data.products.find((p) => p.sku === item.sku || Number(p.id) === Number(item.productId));
+          const unitPrice = Number(matchedProd?.purchasePrice || matchedProd?.sellingPrice || 0);
+          return sum + (item.onHandQty || 0) * unitPrice;
+        }, 0);
+    const totalStockValue = calculatedStockValue;
 
     // Đơn xuất SO đang mở theo kỳ lọc
     const openSos = periodOutbound.filter(
@@ -455,7 +432,7 @@ export const DashboardPage: React.FC = () => {
 
     // Đơn nhập PO đang mở theo kỳ lọc
     const openPos = periodInbound.filter(
-      (p) => p.status === 'PENDING' || p.status === 'RECEIVED'
+      (p) => p.status === 'PENDING' || p.status === 'RECEIVED' || p.status === 'PARTIALLY_STOCKED'
     );
     const uniquePoCodes = Array.from(new Set(openPos.map((p) => p.poCode || p.id)));
     const totalOpenPoCount = uniquePoCodes.length;
@@ -464,8 +441,8 @@ export const DashboardPage: React.FC = () => {
     const poPendingCount = Math.max(0, totalOpenPoCount - poReceivedCount);
 
     // Danh sách đơn gần đây hiển thị theo kỳ lọc
-    const recentInbound = (periodInbound.length > 0 ? periodInbound : effectiveInbound).slice(0, 4);
-    const recentOutbound = (periodOutbound.length > 0 ? periodOutbound : effectiveOutbound).slice(0, 4);
+    const recentInbound = periodInbound.slice(0, 4);
+    const recentOutbound = periodOutbound.slice(0, 4);
 
     // Tính toán số lượng vị trí và tỷ lệ lấp đầy trực tiếp từ dữ liệu thực tế locations
     const branchLocations = isAll
@@ -530,7 +507,7 @@ export const DashboardPage: React.FC = () => {
       {
         id: 'Zone A',
         name: 'Zone A',
-        fullName: 'Khu A: Hàng Khô & Thiết Bị Điện Tử',
+        fullName: 'Khu A: Hàng Khô & Tiêu Dùng Thường',
         total: zoneATotal,
         occupied: zoneAOccupied,
         desc: `${zoneAOccupied}/${zoneATotal} vị trí có hàng`,
@@ -540,7 +517,7 @@ export const DashboardPage: React.FC = () => {
       {
         id: 'Zone B',
         name: 'Zone B',
-        fullName: 'Khu B: Kho Mát & Đồ Uống (2 - 8°C)',
+        fullName: 'Khu B: Kho Mát & Thực Phẩm (2 - 8°C)',
         total: zoneBTotal,
         occupied: zoneBOccupied,
         desc: `${zoneBOccupied}/${zoneBTotal} vị trí có hàng`,
@@ -550,7 +527,7 @@ export const DashboardPage: React.FC = () => {
       {
         id: 'Zone C',
         name: 'Zone C',
-        fullName: 'Khu C: Hóa Mỹ Phẩm & Hàng Tiêu Dùng',
+        fullName: 'Khu C: Hàng Giá Trị Cao & Điện Tử',
         total: zoneCTotal,
         occupied: zoneCOccupied,
         desc: `${zoneCOccupied}/${zoneCTotal} vị trí có hàng`,
@@ -575,14 +552,25 @@ export const DashboardPage: React.FC = () => {
 
     const stockByProduct = new Map<number, number>();
     effectiveStock.forEach((s) => {
+      if (s.isExpired) return;
       const pId = Number(s.productId);
-      stockByProduct.set(pId, (stockByProduct.get(pId) || 0) + (s.onHandQty || 0));
+      const usableQty = s.availableQty != null ? s.availableQty : Math.max(0, (s.onHandQty || 0) - (s.reservedQty || 0));
+      stockByProduct.set(pId, (stockByProduct.get(pId) || 0) + usableQty);
     });
 
     let lowStockItems = 0;
     let zeroStockItems = 0;
-    if (isAll || totalStockUnits > 0) {
+    const branchProductIds = new Set<number>();
+    if (!isAll) {
+      effectiveStock.forEach((s: any) => { if (s.productId) branchProductIds.add(Number(s.productId)); });
+      effectiveInbound.forEach((po: any) => (po.items || []).forEach((it: any) => { if (it.productId) branchProductIds.add(Number(it.productId)); }));
+      effectiveOutbound.forEach((so: any) => (so.items || []).forEach((it: any) => { if (it.productId) branchProductIds.add(Number(it.productId)); }));
+    }
+    if (isAll || totalStockUnits > 0 || branchProductIds.size > 0) {
       data.products.forEach((p) => {
+        if (!isAll && branchProductIds.size > 0 && !branchProductIds.has(Number(p.id))) {
+          return;
+        }
         const pStock = stockByProduct.get(Number(p.id)) || 0;
         if (pStock === 0) zeroStockItems++;
         if (pStock <= p.safetyStock && pStock > 0) lowStockItems++;
@@ -633,7 +621,7 @@ export const DashboardPage: React.FC = () => {
     });
 
     // 2. Đơn nhập tại khu tiếp nhận chờ cất kệ
-    const stagingPos = periodInbound.filter((p: any) => p.status === 'RECEIVED' || p.status === 'ARRIVED');
+    const stagingPos = periodInbound.filter((p: any) => p.status === 'RECEIVED' || p.status === 'PARTIALLY_STOCKED');
     stagingPos.forEach((po) => {
       const itemCount = po.items?.length || 0;
       actionableTasks.push({
@@ -713,7 +701,7 @@ export const DashboardPage: React.FC = () => {
       totalActionableTasks,
       currentZoneWarehouseName,
     };
-  }, [data, activeWarehouse, zoneSelectedWarehouse, warehousesList, activePeriod, customStartDate, customEndDate]);
+  }, [data, activeWarehouse, zoneSelectedWarehouse, warehousesList, activePeriod, customStartDate, customEndDate, canSeePrice]);
 
   const displayedTasks = useMemo(() => {
     if (mainTaskFilterTab === 'SO') return summary.actionableTasks.filter((t) => t.type === 'SO_PICKING');
@@ -782,7 +770,7 @@ export const DashboardPage: React.FC = () => {
       (po.items || []).forEach((it: any) => {
         const qty = Number(it.stockedQty || it.receivedQty || it.expectedQty || 0);
         const prod = productBySku.get(String(it.sku || '').toUpperCase());
-        const price = Number(prod?.purchasePrice || prod?.sellingPrice || getEstimatedUnitPrice(it.sku, prod?.category));
+        const price = Number(it.unitPrice || prod?.purchasePrice || prod?.sellingPrice || 0);
         bucket.inVnd += qty * price;
       });
     });
@@ -796,7 +784,7 @@ export const DashboardPage: React.FC = () => {
       (so.items || []).forEach((it: any) => {
         const qty = Number(it.pickedQty || it.allocatedQty || it.requestedQty || 0);
         const prod = productBySku.get(String(it.sku || '').toUpperCase());
-        const price = Number(prod?.sellingPrice || prod?.purchasePrice || getEstimatedUnitPrice(it.sku, prod?.category));
+        const price = Number(it.unitPrice || prod?.sellingPrice || prod?.purchasePrice || 0);
         bucket.outVnd += qty * price;
       });
     });
@@ -806,8 +794,8 @@ export const DashboardPage: React.FC = () => {
       title: b.title,
       inValue: +(b.inVnd / 1_000_000).toFixed(1),
       outValue: +(b.outVnd / 1_000_000).toFixed(1),
-      inExact: `${fmt(Math.round(b.inVnd))} ₫`,
-      outExact: `${fmt(Math.round(b.outVnd))} ₫`,
+      inExact: canSeePrice ? `${fmt(Math.round(b.inVnd))} ₫` : '*** ₫',
+      outExact: canSeePrice ? `${fmt(Math.round(b.outVnd))} ₫` : '*** ₫',
     }));
 
     const peakMillion = rows.reduce((max, r) => Math.max(max, r.inValue, r.outValue), 0);
@@ -833,7 +821,7 @@ export const DashboardPage: React.FC = () => {
         const qty = Number(it.pickedQty || it.allocatedQty || it.requestedQty || 0);
         if (qty <= 0) return;
         const prod = productBySku.get(sku);
-        const unitPrice = Number(prod?.sellingPrice || prod?.purchasePrice || getEstimatedUnitPrice(sku, prod?.category));
+        const unitPrice = Number(it.unitPrice || prod?.sellingPrice || prod?.purchasePrice || 0);
         const existing = aggMap.get(sku);
         if (existing) {
           existing.qty += qty;
@@ -852,7 +840,7 @@ export const DashboardPage: React.FC = () => {
     const rawList = Array.from(aggMap.values());
     if (rawList.length === 0) return [];
 
-    if (topSortMode === 'VALUE') {
+    if (topSortMode === 'VALUE' && canSeePrice) {
       const sorted = [...rawList].sort((a, b) => b.qty * b.unitPrice - a.qty * a.unitPrice).slice(0, 5);
       const maxVal = Math.max(1, sorted[0].qty * sorted[0].unitPrice);
       return sorted.map((p, idx) => {
@@ -878,7 +866,9 @@ export const DashboardPage: React.FC = () => {
         ...p,
         color: palette[idx % palette.length],
         primaryMetric: `${fmt(p.qty)} ${p.unit}`,
-        secondaryMetric: `${(totalVal / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tr.đ`,
+        secondaryMetric: canSeePrice
+          ? `${(totalVal / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Tr.đ`
+          : '*** ₫',
         percent: Math.round(rawPercent),
         visualPercent: Math.min(100, Math.max(5, Math.round(rawPercent))),
       };
@@ -891,12 +881,12 @@ export const DashboardPage: React.FC = () => {
   const managerUsersCount = usersList.filter((u) => u.role === 'ROLE_MANAGER' || u.role === 'ROLE_WAREHOUSE_MANAGER').length;
   const operatorUsersCount = usersList.filter((u) => u.role === 'ROLE_OPERATOR').length;
   const lockedUsersCount = usersList.filter((u) => u.status === 'LOCKED').length;
-  const totalSystemCapacity = warehousesList.reduce((acc, w) => acc + (w.capacityPallets || 3000), 0);
+  const totalSystemCapacity = warehousesList.reduce((acc, w) => acc + (w.capacityPallets || 0), 0);
   const activeWarehousesCount = warehousesList.filter((w) => w.isActive !== false).length;
 
   return (
     <div className="w-full space-y-4 pb-12 text-[#0F172A] transition-all">
-      {/* 0. Chuyển đổi góc nhìn dành riêng cho Quản Trị Viên Tối Cao (Super Admin View Toggle) */}
+      {/* Chuyển đổi góc nhìn dành riêng cho Quản Trị Viên */}
       {isAdmin && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-white rounded-2xl p-4 md:px-6 border border-slate-200/90 shadow-2xs gap-4">
           <div className="flex items-center gap-3.5">
@@ -906,17 +896,13 @@ export const DashboardPage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="text-sm sm:text-base font-bold text-slate-900 block">
-                  Trung Tâm Quản Trị Hệ Thống & Kiểm Toán An Ninh
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  <Sparkles className="w-3 h-3 text-emerald-600" />
-                  Đặc Quyền Super Admin
+                  Quản Trị Hệ Thống
                 </span>
               </div>
               <span className="text-xs text-slate-500 font-medium">
                 {adminViewMode === 'SYSTEM'
-                  ? 'Góc nhìn Quản trị: Giám sát toàn bộ hạ tầng người dùng, ma trận phân quyền RBAC và cấu hình mạng lưới kho'
-                  : 'Góc nhìn Vận hành (Audit): Giám sát và kiểm toán toàn bộ số liệu xuất - nhập - tồn của tất cả chi nhánh kho'}
+                  ? 'Người dùng, phân quyền và cấu hình kho'
+                  : 'Tổng hợp xuất - nhập - tồn toàn hệ thống'}
               </span>
             </div>
           </div>
@@ -958,29 +944,17 @@ export const DashboardPage: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900">
-                    Tổng Quan Quản Trị & Kiểm Toán Hệ Thống
+                    Quản Trị Hệ Thống
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                    <Shield className="w-3.5 h-3.5" />
-                    Chuẩn ISO 27001 / SoD
-                  </span>
                 </div>
                 <p className="mt-1 text-sm sm:text-[15px] text-slate-600 font-medium">
-                  Kiểm soát hạ tầng nhân sự, mạng lưới kho toàn quốc, phân quyền RBAC và an ninh truy cập dữ liệu
+                  Nhân sự, chi nhánh kho và phân quyền truy cập
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-3 text-xs sm:text-[13px]">
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
                     <Clock className="h-4 w-4 text-slate-500" />
                     Cập nhật lúc {lastUpdatedTime}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Trạng thái máy chủ: Sẵn sàng 100%
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 font-semibold text-blue-800">
-                    <ShieldCheck className="h-4 w-4 text-blue-600" />
-                    Truy vấn chỉ đọc an toàn
                   </span>
                 </div>
               </div>
@@ -1139,8 +1113,8 @@ export const DashboardPage: React.FC = () => {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-bold text-slate-900 text-xs sm:text-sm block group-hover:text-indigo-600">Ma Trận RBAC</span>
-                <span className="text-[11px] text-slate-500">Cấu hình quyền hạt nhân</span>
+                <span className="font-bold text-slate-900 text-xs sm:text-sm block group-hover:text-indigo-600">Phân Quyền</span>
+                <span className="text-[11px] text-slate-500">Quyền theo vai trò</span>
               </div>
             </Link>
             <Link
@@ -1163,8 +1137,8 @@ export const DashboardPage: React.FC = () => {
                 <Search className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-bold text-slate-900 text-xs sm:text-sm block group-hover:text-emerald-600">Kiểm Toán SQL</span>
-                <span className="text-[11px] text-slate-500">Truy vấn AST an toàn</span>
+                <span className="font-bold text-slate-900 text-xs sm:text-sm block group-hover:text-emerald-600">Trợ Lý Kora AI</span>
+                <span className="text-[11px] text-slate-500">Tra cứu số liệu kho</span>
               </div>
             </Link>
           </div>
@@ -1295,21 +1269,6 @@ export const DashboardPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-4 animate-in fade-in duration-200">
-          {isAdmin && (
-            <div className="p-3 px-4 bg-blue-50/90 border border-blue-200 rounded-xl text-blue-900 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
-              <div className="flex items-center gap-2">
-                <PackageCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                <span>Chế độ Giám Sát & Điều Hành Toàn Mạng Lưới: Bạn đang theo dõi dữ liệu xuất - nhập - tồn của các chi nhánh kho.</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAdminViewMode('SYSTEM')}
-                className="text-xs text-blue-700 hover:text-blue-900 underline font-bold cursor-pointer shrink-0"
-              >
-                Trở về Quản Trị Hệ Thống ➔
-              </button>
-            </div>
-          )}
           {/* 1. Header: Bộ lọc và hành động nghiệp vụ */}
           <header className="rounded-xl border border-[#E2E8F0] bg-white p-6 sm:p-7 shadow-2xs">
             <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
@@ -1391,7 +1350,7 @@ export const DashboardPage: React.FC = () => {
             <button
               onClick={() => void handleSyncData()}
               disabled={loading}
-              title="Đồng bộ dữ liệu thời gian thực từ cơ sở dữ liệu WMS mà không cần tải lại trang"
+              title="Làm mới dữ liệu"
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 text-xs sm:text-sm font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
             >
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1527,7 +1486,7 @@ export const DashboardPage: React.FC = () => {
             </span>
           </div>
           <p className="mt-2 text-3xl font-extrabold tracking-tight text-[#0F172A] font-mono tabular-nums">
-            {loading ? '—' : `${formattedStock.formatted} ${formattedStock.unit}`}
+            {loading ? '—' : canSeePrice ? `${formattedStock.formatted} ${formattedStock.unit}` : '*** ₫'}
           </p>
           <p className="mt-1 text-[13px] text-slate-600 font-medium">
             {summary.totalStockUnits > 0 ? `${fmt(summary.totalStockUnits)} sản phẩm trong kho` : '0 sản phẩm trong kho'}
@@ -2058,16 +2017,18 @@ export const DashboardPage: React.FC = () => {
               >
                 Số lượng
               </button>
-              <button
-                onClick={() => setTopSortMode('VALUE')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                  topSortMode === 'VALUE'
-                    ? 'bg-white text-[#2563EB] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Giá trị VNĐ
-              </button>
+              {canSeePrice && (
+                <button
+                  onClick={() => setTopSortMode('VALUE')}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                    topSortMode === 'VALUE'
+                      ? 'bg-white text-[#2563EB] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Giá trị VNĐ
+                </button>
+              )}
             </div>
           </div>
 

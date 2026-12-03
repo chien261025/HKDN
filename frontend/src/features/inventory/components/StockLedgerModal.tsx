@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, FileText, CheckCircle2, ArrowRightLeft, ShieldCheck, RefreshCw } from 'lucide-react';
 import { inventoryService } from '../services/inventoryService';
-import { LedgerEntryData } from '../../labels/types';
+import { LedgerEntryData } from '../types';
+import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';
 
 export type { LedgerEntryData };
 
@@ -12,15 +13,7 @@ interface StockLedgerModalProps {
 }
 
 const getUom = (item: LedgerEntryData) => {
-  const name = (item.productName || '').toLowerCase();
-  const sku = (item.productSku || '').toLowerCase();
-  if (name.includes('sữa') || sku.includes('milk')) return 'Hộp';
-  if (name.includes('bia') || sku.includes('beer')) return 'Thùng';
-  if (name.includes('omo') || name.includes('nước giặt') || sku.includes('omo')) return 'Túi';
-  if (name.includes('điện thoại') || sku.includes('sams') || sku.includes('phone')) return 'Chiếc';
-  if (name.includes('dầu ăn')) return 'Chai';
-  if (name.includes('bánh')) return 'Gói';
-  return 'SP';
+  return item.unit && item.unit.trim() ? item.unit.trim() : 'SP';
 };
 
 export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClose }) => {
@@ -94,14 +87,14 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
           <div className="flex justify-between items-start text-xs leading-tight">
             <div>
               <p className="font-extrabold text-xs uppercase tracking-wide text-slate-900">
-                TỔNG KHO VẬN SMART LOGISTICS VIỆT NAM
+                {getWarehouseDisplayName(entry.warehouseId)}
               </p>
-              <p className="text-slate-600 text-[10px]">Kho Tổng Tân Bình - Lô A4, KCN Tân Bình, Tây Thạnh, Tân Phú, TP.HCM</p>
-              <p className="text-slate-600 text-[10px]">Hotline: 1900-8899 • Bộ phận Vận hành & Quản trị Kho WMS</p>
+              {getWarehouseDisplayAddress(entry.warehouseId) && (
+                <p className="text-slate-600 text-[10px]">{getWarehouseDisplayAddress(entry.warehouseId)}</p>
+              )}
             </div>
             <div className="text-right font-mono">
-              <p className="font-extrabold text-slate-900 text-xs">MẪU SỐ: 01-VT/WMS</p>
-              <p className="text-slate-500 text-[9px]">(Ban hành theo TT 200/2014/TT-BTC)</p>
+              <p className="font-extrabold text-slate-900 text-xs">PHIẾU THẺ KHO</p>
               <p className="text-indigo-800 font-bold text-[11px]">Mã GD: #{entry.id}</p>
             </div>
           </div>
@@ -268,22 +261,20 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
           {/* Ghi chú */}
           <div className="p-2.5 rounded-xl bg-slate-50 print:bg-white border border-slate-200 print:border-slate-300 text-xs">
             <span className="text-slate-700 font-bold block text-[11px]">Ghi chú nghiệp vụ:</span>
-            <p className="text-slate-800 mt-0.5 font-medium leading-relaxed">{entry.notes || 'Bút toán tự động ghi nhận vào sổ cái theo nguyên tắc Append-Only.'}</p>
+            <p className="text-slate-800 mt-0.5 font-medium leading-relaxed">{entry.notes || '—'}</p>
           </div>
 
-          {/* Dấu vết Bảo mật Bất biến & Chữ ký SHA-256 */}
-          <div className="p-2.5 rounded-xl bg-emerald-50/70 print:bg-white border border-emerald-200 print:border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <div>
-                <span className="font-bold text-emerald-900">Sổ Cái Bất Biến (Append-Only Immutable Ledger)</span>
-                <span className="block text-[11px] text-emerald-700">Chỉ đọc (Read-Only) — Nghiêm cấm chỉnh sửa hoặc xóa bỏ lịch sử</span>
+          {entry.hashSignature && (
+            <div className="p-2.5 rounded-xl bg-emerald-50/70 print:bg-white border border-emerald-200 print:border-slate-300 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="font-semibold text-emerald-900">Mã đối soát chứng từ</span>
+              </div>
+              <div className="font-mono text-[11px] bg-white px-2.5 py-1 rounded-lg border border-emerald-200 text-slate-700 select-all">
+                {entry.hashSignature}
               </div>
             </div>
-            <div className="font-mono text-[11px] bg-white px-2.5 py-1 rounded-lg border border-emerald-200 text-slate-700 select-all">
-              {entry.hashSignature || `SHA256:WMS-${entry.id}-${entry.referenceCode || 'LEDGER'}`}
-            </div>
-          </div>
+          )}
 
           {/* Chữ Ký 3 Bên Hợp Chuẩn Vận Hành (Chỉ hiển thị khi in ra giấy / PDF) */}
           <div className="hidden print:block pt-3 border-t-2 border-slate-900 print:pt-2 print:mt-2">
@@ -301,21 +292,13 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
               <div className="space-y-0.5">
                 <span className="text-[11px] font-bold text-slate-900 block uppercase tracking-wide">Thủ Kho / Giám Sát</span>
                 <span className="text-[9px] text-slate-500 block italic">(Ký, đóng dấu, ghi rõ họ tên)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="text-[11px] font-bold text-slate-900 border-t border-dashed border-slate-400 pt-1 w-32 sm:w-36">
-                    Quản Lý Kho WMS
-                  </span>
-                </div>
+                <div className="h-12 print:h-12" />
               </div>
 
               <div className="space-y-0.5">
                 <span className="text-[11px] font-bold text-slate-900 block uppercase tracking-wide">Người Nhận / Vận Chuyển</span>
                 <span className="text-[9px] text-slate-500 block italic">(Ký, ghi rõ họ tên)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="text-[11px] font-medium text-slate-400 border-t border-dashed border-slate-400 pt-1 w-32 sm:w-36">
-                    (Ký nhận)
-                  </span>
-                </div>
+                <div className="h-12 print:h-12" />
               </div>
             </div>
 

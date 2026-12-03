@@ -9,6 +9,7 @@ import { AuditSession, CreateAuditPayload } from '../types';
 import { auditService } from '../services/auditService';
 import { warehouseService } from '../../masterdata/services/warehouseService';
 import { useNotifications } from '../../notifications/context/NotificationContext';
+import { authService } from '../../auth/services/authService';
 
 export const AuditManagementPage: React.FC = () => {
   const { addToast } = useNotifications();
@@ -120,7 +121,7 @@ export const AuditManagementPage: React.FC = () => {
                 ...prev,
                 status: 'RECONCILED',
                 completedDate: new Date().toLocaleDateString('vi-VN'),
-                reconciledBy: 'Trần Trưởng Kho',
+                reconciledBy: authService.getCurrentSession()?.fullName || 'Quản lý kho',
               }
             : null
         );
@@ -136,7 +137,7 @@ export const AuditManagementPage: React.FC = () => {
       const msg = err.response?.data?.message || 'Không thể phê duyệt cân đối đợt kiểm kê.';
       addToast({
         type: 'warning',
-        title: 'Cảnh Báo Phân Tách Nhiệm Vụ (SoD)',
+        title: 'Không Thể Phê Duyệt',
         message: msg,
         duration: 9000,
       });

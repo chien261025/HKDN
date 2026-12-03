@@ -49,15 +49,31 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     private final UserRepository userRepository;
     private final com.wms.module.inventory.service.WarehouseStockService warehouseStockService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     @Override
     @Transactional(readOnly = true)
     public List<OutboundStockResponse> getClosingBalances(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
         return warehouseStockService.getClosingBalances(warehouseId, true);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<InventoryBalanceResponse> getAllBalances(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        Optional<Set<Long>> allowedOpt = (warehouseId == null && warehouseAccessService != null)
+                ? warehouseAccessService.getAllowedWarehouseIds()
+                : Optional.empty();
+        if (allowedOpt.isPresent() && allowedOpt.get().isEmpty()) {
+            return Collections.emptyList();
+        }
+
         List<Inventory> allInventory = inventoryRepository.findAll();
         if (allInventory.isEmpty()) {
             return Collections.emptyList();
@@ -84,7 +100,10 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     Location loc = locationMap.get(inv.getLocationId());
                     if (loc == null) return false;
                     Long whId = loc.getWarehouseId() != null ? loc.getWarehouseId() : 1L;
-                    return warehouseId == null || warehouseId.equals(whId);
+                    if (warehouseId != null && !warehouseId.equals(whId)) {
+                        return false;
+                    }
+                    return allowedOpt.isEmpty() || allowedOpt.get().contains(whId);
                 })
                 .map(inv -> {
             Product prod = productMap.get(inv.getProductId());
@@ -101,8 +120,9 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             LocalDate mfgDate = null;
             String batchNum = "BATCH-" + inv.getBatchId();
 
-            boolean isQuarantined = (batch != null && "QUARANTINE".equalsIgnoreCase(batch.getStatus()));
+            boolean isQuarantined = (batch != null && batch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(batch.getStatus()));
             boolean isLocationActive = (loc != null && Boolean.TRUE.equals(loc.getIsActive()));
+            boolean isQuarantineZone = (loc != null && loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA"));
 
             if (batch != null) {
                 batchNum = batch.getBatchNumber();
@@ -127,12 +147,10 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             int unavailable = 0;
             int available = 0;
 
-            if (isExpired || isQuarantined || !isLocationActive) {
-                // Khi lô quá hạn, bị cách ly hoặc kệ ngưng hoạt động:
-                // Toàn bộ tồn vật lý bị phong tỏa -> Khả dụng (ATP) bắt buộc = 0
-                // Số lượng giữ chỗ (nếu có tồn đọng) không được tính là cấp phát hợp lệ
+            if (isExpired || isQuarantined || !isLocationActive || isQuarantineZone) {
+                // Khi lô quá hạn, cách ly/thu hồi, ZONE_QUA hoặc kệ ngưng hoạt động:
+                // Toàn bộ tồn vật lý bị phong tỏa thương mại -> Khả dụng (ATP) bắt buộc = 0
                 unavailable = onHand;
-                reserved = 0;
                 available = 0;
             } else {
                 available = Math.max(0, onHand - reserved);
@@ -150,8 +168,9 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .sku(prod != null ? prod.getSku() : "SKU-" + inv.getProductId())
                     .barcode(prod != null ? prod.getBarcode() : "")
                     .productName(prod != null ? prod.getName() : "Sản Phẩm #" + inv.getProductId())
-                    .categoryName(cat != null ? cat.getName() : "Hàng tiêu dùng")
-                    .unit(prod != null ? prod.getUnit() : "Cái")
+                    .categoryName(cat != null ? cat.getName() : "Chưa phân loại")
+                    .unit(prod != null && prod.getUnit() != null ? prod.getUnit() : "")
+                    .storageCondition(prod != null && prod.getStorageCondition() != null ? prod.getStorageCondition() : "AMBIENT")
                     .locationId(inv.getLocationId())
                     .locationBarcode(loc != null ? loc.getBinBarcode() : "LOC-" + inv.getLocationId())
                     .zoneCode(loc != null ? loc.getZoneCode() : "")
@@ -161,6 +180,8 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .bin(loc != null ? loc.getBin() : "")
                     .batchId(inv.getBatchId())
                     .batchNumber(batchNum)
+                    .batchStatus(batch != null && batch.getStatus() != null ? batch.getStatus() : "ACTIVE")
+                    .quarantineReason(batch != null ? batch.getNotes() : null)
                     .manufactureDate(mfgDate)
                     .expiryDate(expDate)
                     .isExpiringSoon(isExpiringSoon)
@@ -185,8 +206,19 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional(readOnly = true)
     public List<StockLedgerResponse> getTargetedLedgers(Long warehouseId, Long productId, Long locationId, Long batchId, String transactionType, int limit) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        Optional<Set<Long>> allowedOpt = (warehouseId == null && warehouseAccessService != null)
+                ? warehouseAccessService.getAllowedWarehouseIds()
+                : Optional.empty();
+        if (allowedOpt.isPresent() && allowedOpt.get().isEmpty()) {
+            return Collections.emptyList();
+        }
+
         List<StockLedger> ledgers;
-        if (productId != null || locationId != null || batchId != null || transactionType != null) {
+        if (productId != null || locationId != null || batchId != null || transactionType != null
+                || warehouseId != null || allowedOpt.isPresent()) {
             ledgers = stockLedgerRepository.findTargetedLedgers(productId, locationId, batchId, transactionType);
         } else {
             ledgers = stockLedgerRepository.findTop50ByOrderByCreatedAtDesc();
@@ -207,9 +239,13 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
 
         return ledgers.stream()
                 .filter(l -> {
-                    if (warehouseId == null) return true;
                     Location loc = locationMap.get(l.getLocationId());
-                    return loc != null && warehouseId.equals(loc.getWarehouseId());
+                    if (loc == null) return warehouseId == null && allowedOpt.isEmpty();
+                    Long whId = loc.getWarehouseId() != null ? loc.getWarehouseId() : 1L;
+                    if (warehouseId != null && !warehouseId.equals(whId)) {
+                        return false;
+                    }
+                    return allowedOpt.isEmpty() || allowedOpt.get().contains(whId);
                 })
                 .limit(limit > 0 ? limit : 100)
                 .map(l -> mapToLedgerResponse(l, productMap, locationMap, batchMap, userMap))
@@ -219,6 +255,13 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional(readOnly = true)
     public List<StockLedgerResponse> getLedgersByReferenceCode(String referenceCode) {
+        Optional<Set<Long>> allowedOpt = warehouseAccessService != null
+                ? warehouseAccessService.getAllowedWarehouseIds()
+                : Optional.empty();
+        if (allowedOpt.isPresent() && allowedOpt.get().isEmpty()) {
+            return Collections.emptyList();
+        }
+
         List<StockLedger> ledgers = stockLedgerRepository.findByReferenceCodeOrderByCreatedAtDesc(referenceCode);
         if (ledgers.isEmpty()) return Collections.emptyList();
 
@@ -232,6 +275,11 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                 .collect(Collectors.toMap(User::getId, u -> u, (a, b) -> a));
 
         return ledgers.stream()
+                .filter(l -> {
+                    if (allowedOpt.isEmpty()) return true;
+                    Location loc = locationMap.get(l.getLocationId());
+                    return loc != null && loc.getWarehouseId() != null && allowedOpt.get().contains(loc.getWarehouseId());
+                })
                 .map(l -> mapToLedgerResponse(l, productMap, locationMap, batchMap, userMap))
                 .collect(Collectors.toList());
     }
@@ -256,6 +304,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                 .productId(l.getProductId())
                 .productSku(prod != null ? prod.getSku() : "SKU-" + l.getProductId())
                 .productName(prod != null ? prod.getName() : "Sản phẩm #" + l.getProductId())
+                .unit(prod != null && prod.getUnit() != null ? prod.getUnit() : "")
                 .batchId(l.getBatchId())
                 .batchNumber(batch != null ? batch.getBatchNumber() : "BATCH-" + l.getBatchId())
                 .expiryDate(batch != null ? batch.getExpiryDate() : null)
@@ -278,15 +327,22 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional(readOnly = true)
     public List<SafetyStockAlertResponse> getSafetyStockAlerts(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        var allowedOpt = warehouseAccessService != null ? warehouseAccessService.getAllowedWarehouseIds() : Optional.<Set<Long>>empty();
         List<Product> products = productRepository.findAll();
         List<Inventory> allInventory = inventoryRepository.findAll();
         Map<Long, Location> locationMap = locationRepository.findAll().stream()
                 .collect(Collectors.toMap(Location::getId, l -> l, (a, b) -> a));
+        Map<Long, ProductBatch> batchMap = productBatchRepository.findAll().stream()
+                .collect(Collectors.toMap(ProductBatch::getId, b -> b, (a, b) -> a));
         Map<Long, Category> categoryMap = categoryRepository.findAll().stream()
                 .collect(Collectors.toMap(Category::getId, c -> c, (a, b) -> a));
         Map<Long, Warehouse> warehouseMap = warehouseRepository.findAll().stream()
                 .collect(Collectors.toMap(Warehouse::getId, w -> w, (a, b) -> a));
 
+        LocalDate today = LocalDate.now();
         Map<Long, Integer> onHandMap = new HashMap<>();
         Map<Long, Integer> reservedMap = new HashMap<>();
         Map<Long, Integer> availableMap = new HashMap<>();
@@ -298,10 +354,20 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             if (warehouseId != null && !warehouseId.equals(whId)) {
                 continue;
             }
+            if (warehouseId == null && allowedOpt.isPresent() && !allowedOpt.get().contains(whId)) {
+                continue;
+            }
+
+            ProductBatch batch = inv.getBatchId() != null ? batchMap.get(inv.getBatchId()) : null;
+            boolean binActive = Boolean.TRUE.equals(loc.getIsActive());
+            boolean isQuaZone = loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
+            boolean batchUsable = batch != null && "ACTIVE".equalsIgnoreCase(batch.getStatus())
+                    && (batch.getExpiryDate() == null || !batch.getExpiryDate().isBefore(today));
+            int usableAvail = (binActive && !isQuaZone && batchUsable) ? inv.getAvailableQty() : 0;
 
             onHandMap.merge(inv.getProductId(), inv.getOnHandQty(), Integer::sum);
             reservedMap.merge(inv.getProductId(), inv.getReservedQty(), Integer::sum);
-            availableMap.merge(inv.getProductId(), inv.getAvailableQty(), Integer::sum);
+            availableMap.merge(inv.getProductId(), usableAvail, Integer::sum);
         }
 
         List<SafetyStockAlertResponse> alerts = new ArrayList<>();
@@ -310,7 +376,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                 : "Toàn bộ chi nhánh kho";
 
         for (Product product : products) {
-            if (product.getDeletedAt() != null) continue;
+            if (product.getDeletedAt() != null || !Boolean.TRUE.equals(product.getIsActive())) continue;
 
             int onHand = onHandMap.getOrDefault(product.getId(), 0);
             int reserved = reservedMap.getOrDefault(product.getId(), 0);
@@ -350,7 +416,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .sku(product.getSku())
                     .barcode(product.getBarcode())
                     .productName(product.getName())
-                    .categoryName(cat != null ? cat.getName() : "Hàng tiêu dùng")
+                    .categoryName(cat != null ? cat.getName() : "Chưa phân loại")
                     .unit(product.getUnit())
                     .currentOnHand(onHand)
                     .currentReserved(reserved)
@@ -375,6 +441,10 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional(readOnly = true)
     public List<ExpiringBatchAlertResponse> getExpiringBatchAlerts(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        var allowedOpt = warehouseAccessService != null ? warehouseAccessService.getAllowedWarehouseIds() : Optional.<Set<Long>>empty();
         List<Inventory> allInventory = inventoryRepository.findAll();
         if (allInventory.isEmpty()) {
             return Collections.emptyList();
@@ -405,6 +475,9 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             if (warehouseId != null && !warehouseId.equals(whId)) {
                 continue;
             }
+            if (warehouseId == null && allowedOpt.isPresent() && !allowedOpt.get().contains(whId)) {
+                continue;
+            }
 
             ProductBatch batch = batchMap.get(inv.getBatchId());
             if (batch == null || batch.getExpiryDate() == null) {
@@ -412,9 +485,9 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             }
 
             long daysRemaining = java.time.temporal.ChronoUnit.DAYS.between(today, batch.getExpiryDate());
-            // Cảnh báo nếu đã quá hạn, cách ly, hoặc còn dưới 45 ngày
-            boolean isQuarantined = "QUARANTINE".equals(batch.getStatus());
-            if (daysRemaining > 45 && !isQuarantined) {
+            // Cảnh báo nếu đã quá hạn, không ở trạng thái ACTIVE (QUARANTINE/EXPIRED), hoặc còn dưới 45 ngày
+            boolean isBatchInactive = batch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(batch.getStatus());
+            if (daysRemaining > 45 && !isBatchInactive) {
                 continue;
             }
 
@@ -425,13 +498,17 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             Category cat = prod.getCategoryId() != null ? categoryMap.get(prod.getCategoryId()) : null;
             Warehouse wh = warehouseMap.get(whId);
 
+            boolean isQuaZone = loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
+            boolean isUsable = Boolean.TRUE.equals(loc.getIsActive()) && !isQuaZone && !isBatchInactive && daysRemaining >= 0;
+            int usableAvailable = isUsable ? inv.getAvailableQty() : 0;
+
             String alertLevel;
             String message;
 
-            if (isQuarantined) {
+            if (isBatchInactive) {
                 alertLevel = "EXPIRED";
-                message = String.format("Lô %s của mặt hàng %s đang bị CÁCH LY! Nghiêm cấm cấp phát xuất kho.",
-                        batch.getBatchNumber(), prod.getName());
+                message = String.format("Lô %s của mặt hàng %s đang ở trạng thái %s! Nghiêm cấm cấp phát xuất kho.",
+                        batch.getBatchNumber(), prod.getName(), batch.getStatus());
             } else if (daysRemaining < 0) {
                 alertLevel = "EXPIRED";
                 message = String.format("Lô %s của mặt hàng %s đã QUÁ HẠN %d ngày! Cần lập tức cách ly ô kệ %s.",
@@ -456,7 +533,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .productId(prod.getId())
                     .sku(prod.getSku())
                     .productName(prod.getName())
-                    .categoryName(cat != null ? cat.getName() : "Hàng tiêu dùng")
+                    .categoryName(cat != null ? cat.getName() : "Chưa phân loại")
                     .unit(prod.getUnit())
                     .batchId(batch.getId())
                     .batchNumber(batch.getBatchNumber())
@@ -468,7 +545,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .locationBarcode(loc.getBinBarcode())
                     .onHandQty(inv.getOnHandQty())
                     .reservedQty(inv.getReservedQty())
-                    .availableQty(inv.getAvailableQty())
+                    .availableQty(usableAvailable)
                     .alertLevel(alertLevel)
                     .message(message)
                     .build());
@@ -481,6 +558,12 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional(readOnly = true)
     public List<SlowMovingStockAlertResponse> getSlowMovingStockAlerts(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
+        var allowedOpt = warehouseAccessService != null ? warehouseAccessService.getAllowedWarehouseIds() : Optional.<Set<Long>>empty();
+        boolean showPrices = warehouseAccessService == null || warehouseAccessService.canViewPrices();
+
         List<Inventory> allInventory = inventoryRepository.findAll();
         if (allInventory.isEmpty()) {
             return Collections.emptyList();
@@ -497,16 +580,22 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
         Map<Long, Warehouse> warehouseMap = warehouseRepository.findAll().stream()
                 .collect(Collectors.toMap(Warehouse::getId, w -> w, (a, b) -> a));
 
-        // Lấy thời điểm giao dịch xuất hàng (OUTBOUND) hoặc nhập mới (INBOUND) gần nhất
-        // QUAN TRỌNG: Loại trừ giao dịch điều chuyển kệ (TRANSFER) để không làm mất cảnh báo của lô 90 ngày!
-        List<StockLedger> allLedgers = stockLedgerRepository.findAll();
+        // Lấy thời điểm giao dịch xuất hàng (OUTBOUND) hoặc nhập mới (INBOUND) gần nhất theo từng kho (Aggregate SQL tránh full-table scan)
+        List<Object[]> movementRows = stockLedgerRepository.findLastInboundOrOutboundMovement();
         Map<String, Instant> lastMovementMap = new HashMap<>();
-        for (StockLedger ledger : allLedgers) {
-            if ("OUTBOUND".equals(ledger.getTransactionType()) || "INBOUND".equals(ledger.getTransactionType())) {
-                String key = ledger.getProductId() + "_" + ledger.getBatchId();
+        if (movementRows != null) {
+            for (Object[] row : movementRows) {
+                Long mLocId = row[0] instanceof Number n ? n.longValue() : null;
+                Long mProdId = row[1] instanceof Number n ? n.longValue() : null;
+                Long mBatchId = row[2] instanceof Number n ? n.longValue() : null;
+                Instant mCreatedAt = row[3] instanceof Instant inst ? inst : null;
+                if (mProdId == null || mBatchId == null || mCreatedAt == null) continue;
+                Location lLoc = mLocId != null ? locationMap.get(mLocId) : null;
+                Long ledgerWhId = (lLoc != null && lLoc.getWarehouseId() != null) ? lLoc.getWarehouseId() : 1L;
+                String key = ledgerWhId + "_" + mProdId + "_" + mBatchId;
                 Instant current = lastMovementMap.get(key);
-                if (current == null || (ledger.getCreatedAt() != null && ledger.getCreatedAt().isAfter(current))) {
-                    lastMovementMap.put(key, ledger.getCreatedAt());
+                if (current == null || mCreatedAt.isAfter(current)) {
+                    lastMovementMap.put(key, mCreatedAt);
                 }
             }
         }
@@ -526,6 +615,9 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             if (warehouseId != null && !warehouseId.equals(whId)) {
                 continue;
             }
+            if (warehouseId == null && allowedOpt.isPresent() && !allowedOpt.get().contains(whId)) {
+                continue;
+            }
 
             Product prod = productMap.get(inv.getProductId());
             if (prod == null || prod.getDeletedAt() != null) {
@@ -533,7 +625,7 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             }
 
             ProductBatch batch = batchMap.get(inv.getBatchId());
-            String key = inv.getProductId() + "_" + inv.getBatchId();
+            String key = whId + "_" + inv.getProductId() + "_" + inv.getBatchId();
             Instant lastMove = lastMovementMap.get(key);
             if (lastMove == null && batch != null && batch.getManufactureDate() != null) {
                 lastMove = batch.getManufactureDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
@@ -548,16 +640,20 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
             long daysInStock = java.time.temporal.ChronoUnit.DAYS.between(
                     lastMove.atZone(java.time.ZoneId.systemDefault()).toLocalDate(), today);
 
-            // Xét ngưỡng chậm luân chuyển >= 45 ngày
             if (daysInStock < 45) {
                 continue;
             }
 
+            boolean isQuaZone = loc.getZoneCode() != null && loc.getZoneCode().toUpperCase(Locale.ROOT).contains("QUA");
+            boolean batchUsable = batch == null || ("ACTIVE".equalsIgnoreCase(batch.getStatus())
+                    && (batch.getExpiryDate() == null || !batch.getExpiryDate().isBefore(today)));
+            int usableAvailable = (Boolean.TRUE.equals(loc.getIsActive()) && !isQuaZone && batchUsable) ? inv.getAvailableQty() : 0;
+
             Category cat = prod.getCategoryId() != null ? categoryMap.get(prod.getCategoryId()) : null;
             Warehouse wh = warehouseMap.get(whId);
 
-            BigDecimal purchasePrice = prod.getPurchasePrice() != null ? prod.getPurchasePrice() : BigDecimal.ZERO;
-            BigDecimal holdingValue = purchasePrice.multiply(BigDecimal.valueOf(inv.getOnHandQty()));
+            BigDecimal purchasePrice = showPrices ? (prod.getPurchasePrice() != null ? prod.getPurchasePrice() : BigDecimal.ZERO) : null;
+            BigDecimal holdingValue = showPrices && purchasePrice != null ? purchasePrice.multiply(BigDecimal.valueOf(inv.getOnHandQty())) : null;
 
             String alertLevel;
             String message;
@@ -581,14 +677,14 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
                     .productId(prod.getId())
                     .sku(prod.getSku())
                     .productName(prod.getName())
-                    .categoryName(cat != null ? cat.getName() : "Hàng tiêu dùng")
+                    .categoryName(cat != null ? cat.getName() : "Chưa phân loại")
                     .unit(prod.getUnit())
                     .batchId(batch != null ? batch.getId() : inv.getBatchId())
                     .batchNumber(batch != null ? batch.getBatchNumber() : "BATCH-" + inv.getBatchId())
                     .locationId(inv.getLocationId())
                     .locationBarcode(loc.getBinBarcode())
                     .onHandQty(inv.getOnHandQty())
-                    .availableQty(inv.getAvailableQty())
+                    .availableQty(usableAvailable)
                     .purchasePrice(purchasePrice)
                     .holdingValue(holdingValue)
                     .daysInStock(daysInStock)
@@ -606,9 +702,42 @@ public class InventoryQueryServiceImpl implements InventoryQueryService {
     @Override
     @Transactional
     public void quarantineBatch(Long batchId, String reason) {
-        ProductBatch batch = productBatchRepository.findById(batchId)
+        ProductBatch batch = productBatchRepository.findByIdForUpdate(batchId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy lô hàng: " + batchId));
+        List<Inventory> batchStocks = inventoryRepository.findAll().stream()
+                .filter(inv -> batchId.equals(inv.getBatchId()) && (inv.getOnHandQty() != null && inv.getOnHandQty() > 0))
+                .toList();
+        // Khóa từng dòng tồn của lô để tránh race condition giữ chỗ SO song song với lệnh cách ly
+        List<Inventory> lockedStocks = new ArrayList<>();
+        for (Inventory inv : batchStocks) {
+            inventoryRepository.findByProductLocationAndBatchForUpdate(inv.getProductId(), inv.getLocationId(), inv.getBatchId())
+                    .ifPresent(lockedStocks::add);
+        }
+        if (warehouseAccessService != null && !warehouseAccessService.isAdmin() && !lockedStocks.isEmpty()) {
+            Set<Long> allowed = warehouseAccessService.getAllowedWarehouseIds().orElse(Set.of());
+            Map<Long, Location> locMap = locationRepository.findAll().stream()
+                    .collect(Collectors.toMap(Location::getId, l -> l, (a, b) -> a));
+            boolean hasAllowedStock = lockedStocks.stream().anyMatch(inv -> {
+                Location loc = locMap.get(inv.getLocationId());
+                return loc != null && loc.getWarehouseId() != null && allowed.contains(loc.getWarehouseId());
+            });
+            if (!hasAllowedStock) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Bạn không có quyền cách ly lô hàng thuộc chi nhánh kho khác!");
+            }
+        }
+        int totalReserved = lockedStocks.stream()
+                .mapToInt(inv -> inv.getReservedQty() != null ? inv.getReservedQty() : 0)
+                .sum();
+        if (totalReserved > 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    String.format("Lô hàng %s đang có %d đơn vị được giữ chỗ cho đơn xuất kho. Vui lòng hủy/cập nhật phân bổ trước khi cách ly!",
+                            batch.getBatchNumber(), totalReserved));
+        }
         batch.setStatus("QUARANTINE");
+        if (reason != null && !reason.isBlank()) {
+            String trimmed = reason.trim();
+            batch.setNotes(trimmed.length() > 255 ? trimmed.substring(0, 255) : trimmed);
+        }
         batch.setUpdatedAt(Instant.now());
         productBatchRepository.save(batch);
     }

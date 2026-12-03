@@ -12,7 +12,6 @@ import {
   Package,
   ShieldCheck,
   Truck,
-  Wrench,
 } from 'lucide-react';
 import { AiDiagnosisResponse, DiagnosisEvidence } from '../types';
 import { SmartMarkdownText } from './SmartMarkdownText';
@@ -107,9 +106,8 @@ export const AiDiagnosisCard: React.FC<AiDiagnosisCardProps> = ({
   onNavigate,
   compact = false,
 }) => {
-  const [showTools, setShowTools] = useState(false);
   const [showAllEvidences, setShowAllEvidences] = useState(false);
-  const { breakdown, evidences, recommendations, toolLogs, actions } = diagnosis;
+  const { breakdown, evidences, recommendations, actions } = diagnosis;
   const visibleEvidences = showAllEvidences ? evidences : (evidences || []).slice(0, compact ? 3 : 5);
 
   return (
@@ -244,7 +242,7 @@ export const AiDiagnosisCard: React.FC<AiDiagnosisCardProps> = ({
             />
             <span>
               {breakdown.consistent
-                ? 'Khớp chuẩn dữ liệu tồn kho MySQL (Vật lý = Giữ chỗ + Khóa + Khả dụng).'
+                ? 'Dữ liệu tồn kho đồng bộ (Vật lý = Giữ chỗ + Khóa + Khả dụng).'
                 : 'Phát hiện chênh lệch số liệu giữa vị trí lưu trữ và tổng hợp tồn kho.'}
             </span>
           </div>
@@ -363,43 +361,6 @@ export const AiDiagnosisCard: React.FC<AiDiagnosisCardProps> = ({
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           ))}
-        </div>
-      )}
-
-      {toolLogs && toolLogs.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowTools((prev) => !prev)}
-            className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Wrench className="w-3.5 h-3.5 text-blue-600" />
-              Đã kiểm tra qua {toolLogs.length} Read-Only Tools
-            </span>
-            {showTools ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-          {showTools && (
-            <div className="px-3 pb-2.5 space-y-1.5 border-t border-slate-200 pt-2">
-              {toolLogs.map((log, idx) => (
-                <div
-                  key={`${log.toolName}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono bg-white px-2.5 py-1.5 rounded-lg border border-slate-200"
-                >
-                  <div className="truncate">
-                    <span className="font-semibold text-blue-700">{log.toolName}</span>
-                    <span className="text-slate-500 ml-1.5">({log.argsSummary})</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                      {log.status}
-                    </span>
-                    <span className="text-slate-400">{log.durationMs}ms</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </div>

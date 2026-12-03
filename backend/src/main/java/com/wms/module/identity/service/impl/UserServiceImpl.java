@@ -39,17 +39,38 @@ public class UserServiceImpl implements UserService {
     private final UserSessionService userSessionService;
     private final UserMapper userMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     @Override
     @Transactional(readOnly = true)
     public List<UserResponse> getAllUsers() {
         List<User> users = userRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
         List<Long> userIds = users.stream().map(User::getId).toList();
-        List<UserWarehouseAccess> allAccesses = userWarehouseAccessRepository.findByUserIdIn(userIds);
+        List<UserWarehouseAccess> allAccesses = userIds.isEmpty() ? Collections.emptyList() : userWarehouseAccessRepository.findByUserIdIn(userIds);
         Map<Long, List<UserWarehouseAccess>> accessByUserId = allAccesses.stream()
                 .collect(Collectors.groupingBy(UserWarehouseAccess::getUserId));
+        Map<Long, UserSession> latestSessionByUserId = userIds.isEmpty()
+                ? Collections.emptyMap()
+                : sessionRepository.findLatestSessionsByUserIds(userIds).stream()
+                        .collect(Collectors.toMap(s -> s.getUser().getId(), s -> s, (first, dup) -> first));
+
+        Optional<Set<Long>> allowedOpt = warehouseAccessService != null
+                ? warehouseAccessService.getAllowedWarehouseIds()
+                : Optional.empty();
+        if (allowedOpt.isPresent()) {
+            Set<Long> allowedWh = allowedOpt.get();
+            users = users.stream()
+                    .filter(u -> accessByUserId.getOrDefault(u.getId(), Collections.emptyList()).stream()
+                            .anyMatch(a -> a.getWarehouse() != null && allowedWh.contains(a.getWarehouse().getId())))
+                    .toList();
+        }
 
         return users.stream()
-                .map(u -> userMapper.toResponse(u, accessByUserId.getOrDefault(u.getId(), Collections.emptyList())))
+                .map(u -> userMapper.toResponse(
+                        u,
+                        accessByUserId.getOrDefault(u.getId(), Collections.emptyList()),
+                        latestSessionByUserId.get(u.getId())))
                 .collect(Collectors.toList());
     }
 
@@ -59,7 +80,20 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy người dùng với ID: " + id));
         List<UserWarehouseAccess> accesses = userWarehouseAccessRepository.findByUserId(user.getId());
-        return userMapper.toResponse(user, accesses);
+        if (warehouseAccessService != null) {
+            Optional<Set<Long>> allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+            if (allowedOpt.isPresent()) {
+                Set<Long> allowedWh = allowedOpt.get();
+                boolean sharesWarehouse = accesses.stream()
+                        .anyMatch(a -> a.getWarehouse() != null && allowedWh.contains(a.getWarehouse().getId()));
+                if (!sharesWarehouse) {
+                    throw new BusinessException(ErrorCode.FORBIDDEN, "Bạn không có quyền xem tài khoản thuộc chi nhánh kho khác!");
+                }
+            }
+        }
+        UserSession latestSession = sessionRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+                .orElse(null);
+        return userMapper.toResponse(user, accesses, latestSession);
     }
 
     @Override
@@ -89,6 +123,7 @@ public class UserServiceImpl implements UserService {
                 .passwordHash(passwordEncoder.encode(request.getPassword().trim()))
                 .fullName(request.getFullName().trim())
                 .email(cleanEmail)
+                .phone(request.getPhone() != null && !request.getPhone().isBlank() ? request.getPhone().trim() : null)
                 .roles(new HashSet<>(Set.of(role)))
                 .isActive(true)
                 .expiresAt(request.getExpiresAt())
@@ -151,12 +186,14 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể khóa tài khoản Quản trị viên tối cao (root admin)!");
         }
 
-        // Kiểm tra an toàn: Không được khóa Quản trị viên duy nhất còn lại
+        String currentActor = SecurityUtils.getCurrentUsername().orElse(null);
+        if (Boolean.FALSE.equals(isActive) && currentActor != null && currentActor.equalsIgnoreCase(user.getUsername())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể tự khóa tài khoản đang đăng nhập của chính mình!");
+        }
+
+        // Kiểm tra an toàn: Không được khóa Quản trị viên duy nhất còn lại (đang active & chưa hết hạn)
         if (Boolean.FALSE.equals(isActive) && isUserAdmin(user)) {
-            long activeAdminCount = userRepository.findAll().stream()
-                    .filter(u -> Boolean.TRUE.equals(u.getIsActive()) && isUserAdmin(u) && !u.getId().equals(user.getId()))
-                    .count();
-            if (activeAdminCount == 0) {
+            if (countOtherActiveNonExpiredAdmins(user.getId()) == 0) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "Hệ thống phải duy trì ít nhất 1 Quản trị viên (Admin) đang hoạt động!");
             }
         }
@@ -186,10 +223,30 @@ public class UserServiceImpl implements UserService {
         }
 
         List<User> targetUsers = userRepository.findAllById(request.getUserIds());
+        String currentActor = SecurityUtils.getCurrentUsername().orElse(null);
+        if (Boolean.FALSE.equals(request.getIsActive())) {
+            Set<Long> lockIds = targetUsers.stream()
+                    .filter(u -> !"admin".equalsIgnoreCase(u.getUsername())
+                            && (currentActor == null || !currentActor.equalsIgnoreCase(u.getUsername())))
+                    .map(User::getId)
+                    .collect(Collectors.toSet());
+            Instant now = Instant.now();
+            long remainingActiveAdmins = userRepository.findAll().stream()
+                    .filter(u -> Boolean.TRUE.equals(u.getIsActive())
+                            && (u.getExpiresAt() == null || u.getExpiresAt().isAfter(now))
+                            && isUserAdmin(u)
+                            && !lockIds.contains(u.getId()))
+                    .count();
+            if (remainingActiveAdmins == 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "Hệ thống phải duy trì ít nhất 1 Quản trị viên (Admin) đang hoạt động!");
+            }
+        }
         int affectedCount = 0;
         for (User u : targetUsers) {
-            // Không bao giờ khóa tài khoản admin tối cao
-            if ("admin".equalsIgnoreCase(u.getUsername()) && Boolean.FALSE.equals(request.getIsActive())) {
+            // Không bao giờ khóa tài khoản admin tối cao hoặc tự khóa chính mình
+            if (Boolean.FALSE.equals(request.getIsActive())
+                    && ("admin".equalsIgnoreCase(u.getUsername())
+                        || (currentActor != null && currentActor.equalsIgnoreCase(u.getUsername())))) {
                 continue;
             }
             u.setIsActive(request.getIsActive());
@@ -220,6 +277,16 @@ public class UserServiceImpl implements UserService {
         }
 
         String roleName = userMapper.normalizeRoleName(newRole);
+        String currentActor = SecurityUtils.getCurrentUsername().orElse(null);
+        if (isUserAdmin(user) && !"ROLE_ADMIN".equalsIgnoreCase(roleName)) {
+            if (currentActor != null && currentActor.equalsIgnoreCase(user.getUsername())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể tự hạ vai trò quản trị của chính mình!");
+            }
+            if (countOtherActiveNonExpiredAdmins(user.getId()) == 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "Hệ thống phải duy trì ít nhất 1 Quản trị viên (Admin) đang hoạt động!");
+            }
+        }
+
         Role role = roleRepository.findByName(roleName).orElseGet(() ->
                 roleRepository.save(Role.builder()
                         .name(roleName)
@@ -231,6 +298,10 @@ public class UserServiceImpl implements UserService {
         user.setRoles(new HashSet<>(Set.of(role)));
         user.setUpdatedAt(Instant.now());
         User updated = userRepository.save(user);
+
+        if (!roleName.equalsIgnoreCase(oldRole)) {
+            userSessionService.revokeAllSessions(user.getId(), "USER_ROLE_CHANGED");
+        }
 
         saveAuditLog("ROLE_CHANGE", "USER", user.getId().toString(), user.getUsername(),
                 "Thay đổi vai trò từ " + oldRole + " sang " + roleName);
@@ -250,7 +321,10 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể cấp lại mật khẩu cho Quản trị viên tối cao. Vui lòng đổi mật khẩu tại trang Hồ sơ cá nhân!");
         }
 
-        String targetPassword = (newPassword != null && !newPassword.isBlank()) ? newPassword.trim() : "123456";
+        if (newPassword == null || newPassword.isBlank() || newPassword.trim().length() < 6) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Vui lòng nhập mật khẩu mới có độ dài tối thiểu 6 ký tự!");
+        }
+        String targetPassword = newPassword.trim();
         user.setPasswordHash(passwordEncoder.encode(targetPassword));
         user.setMustChangePassword(mustChangePassword);
         user.setUpdatedAt(Instant.now());
@@ -310,30 +384,56 @@ public class UserServiceImpl implements UserService {
 
         user.setFullName(request.getFullName().trim());
         user.setEmail(cleanEmail);
+        if (request.getPhone() != null) {
+            user.setPhone(request.getPhone().isBlank() ? null : request.getPhone().trim());
+        }
 
+        Instant oldExpiresAt = user.getExpiresAt();
         if ("admin".equalsIgnoreCase(user.getUsername())) {
             user.setExpiresAt(null);
         } else {
             user.setExpiresAt(request.getExpiresAt());
         }
 
+        boolean privilegesChanged = !Objects.equals(oldExpiresAt, user.getExpiresAt());
         if (request.getRole() != null && !request.getRole().isBlank()) {
             if ("admin".equalsIgnoreCase(user.getUsername()) && !"ROLE_ADMIN".equalsIgnoreCase(request.getRole())) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể hạ quyền Quản trị viên tối cao (root admin)!");
             }
             String roleName = userMapper.normalizeRoleName(request.getRole());
+            String currentActor = SecurityUtils.getCurrentUsername().orElse(null);
+            if (isUserAdmin(user) && !"ROLE_ADMIN".equalsIgnoreCase(roleName)) {
+                if (currentActor != null && currentActor.equalsIgnoreCase(user.getUsername())) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể tự hạ vai trò quản trị của chính mình!");
+                }
+                if (countOtherActiveNonExpiredAdmins(user.getId()) == 0) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "Hệ thống phải duy trì ít nhất 1 Quản trị viên (Admin) đang hoạt động!");
+                }
+            }
+            String oldRole = user.getRoles() != null && !user.getRoles().isEmpty() ? user.getRoles().iterator().next().getName() : "";
+            if (!roleName.equalsIgnoreCase(oldRole)) {
+                privilegesChanged = true;
+            }
             Role role = roleRepository.findByName(roleName).orElseGet(() ->
                     roleRepository.save(Role.builder().name(roleName).description(userMapper.getRoleDescription(roleName)).build()));
             user.setRoles(new HashSet<>(Set.of(role)));
         }
 
         // Multi-warehouse access update
+        List<UserWarehouseAccess> existingAccesses = userWarehouseAccessRepository.findByUserId(user.getId());
         List<UserWarehouseAccess> accesses = new ArrayList<>();
         if (request.getAssignedWarehouseIds() != null && !request.getAssignedWarehouseIds().isEmpty()) {
+            Set<Long> oldWhIds = existingAccesses.stream()
+                    .filter(a -> a.getWarehouse() != null)
+                    .map(a -> a.getWarehouse().getId())
+                    .collect(Collectors.toSet());
+            Set<Long> uniqueWhIds = new LinkedHashSet<>(request.getAssignedWarehouseIds());
+            if (!oldWhIds.equals(uniqueWhIds)) {
+                privilegesChanged = true;
+            }
             userWarehouseAccessRepository.deleteByUserId(user.getId());
             userWarehouseAccessRepository.flush();
 
-            Set<Long> uniqueWhIds = new LinkedHashSet<>(request.getAssignedWarehouseIds());
             Long primaryId = request.getPrimaryWarehouseId() != null
                     ? request.getPrimaryWarehouseId() : uniqueWhIds.iterator().next();
 
@@ -354,11 +454,15 @@ public class UserServiceImpl implements UserService {
                 accesses = userWarehouseAccessRepository.saveAllAndFlush(toSave);
             }
         } else {
-            accesses = userWarehouseAccessRepository.findByUserId(user.getId());
+            accesses = existingAccesses;
         }
 
         user.setUpdatedAt(Instant.now());
         User saved = userRepository.save(user);
+
+        if (privilegesChanged) {
+            userSessionService.revokeAllSessions(user.getId(), "USER_PRIVILEGES_CHANGED");
+        }
 
         saveAuditLog("USER_UPDATE", "USER", user.getId().toString(), user.getUsername(),
                 "Cập nhật thông tin tài khoản: " + user.getFullName() + ", Email: " + user.getEmail());
@@ -438,11 +542,21 @@ public class UserServiceImpl implements UserService {
                 .name(p.getName())
                 .module(p.getModule())
                 .description(p.getDescription())
-                .adminAllowed(adminPermIds.contains(p.getId()))
+                .adminAllowed(true)
                 .managerAllowed(managerPermIds.contains(p.getId()))
                 .operatorAllowed(operatorPermIds.contains(p.getId()))
                 .build())
                 .collect(Collectors.toList());
+    }
+
+    private long countOtherActiveNonExpiredAdmins(Long excludeUserId) {
+        Instant now = Instant.now();
+        return userRepository.findAll().stream()
+                .filter(u -> !u.getId().equals(excludeUserId)
+                        && Boolean.TRUE.equals(u.getIsActive())
+                        && (u.getExpiresAt() == null || u.getExpiresAt().isAfter(now))
+                        && isUserAdmin(u))
+                .count();
     }
 
     @Override
@@ -479,7 +593,12 @@ public class UserServiceImpl implements UserService {
 
     private void saveAuditLog(String action, String targetType, String targetId, String targetName, String details) {
         try {
-            String currentActor = SecurityUtils.getCurrentUsername().orElse("admin");
+            String currentActor = SecurityUtils.getCurrentUsername().orElse("system");
+            String clientIp = "127.0.0.1";
+            var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                clientIp = com.wms.module.identity.util.DeviceDetectorUtil.extractClientIp(sra.getRequest());
+            }
             AuditLog auditLog = AuditLog.builder()
                     .action(action)
                     .actorUsername(currentActor)
@@ -487,7 +606,7 @@ public class UserServiceImpl implements UserService {
                     .targetId(targetId)
                     .targetName(targetName)
                     .details(details)
-                    .ipAddress("192.168.1.100")
+                    .ipAddress(clientIp)
                     .createdAt(Instant.now())
                     .build();
             auditLogRepository.save(auditLog);

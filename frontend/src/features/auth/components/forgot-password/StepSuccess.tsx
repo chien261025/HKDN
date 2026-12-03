@@ -7,6 +7,7 @@ interface StepSuccessProps {
 }
 
 export const StepSuccess: React.FC<StepSuccessProps> = ({ identifier, onFinish }) => {
+  const displayAccount = identifier.includes('@') ? identifier : `@${identifier}`;
   return (
     <div className="text-center py-4 space-y-4 animate-in fade-in">
       <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
@@ -15,7 +16,7 @@ export const StepSuccess: React.FC<StepSuccessProps> = ({ identifier, onFinish }
       <div>
         <h4 className="text-lg font-bold text-slate-900">Khôi Phục Mật Khẩu Thành Công</h4>
         <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-          Mật khẩu của tài khoản <span className="text-indigo-700 font-bold">@{identifier}</span> đã được
+          Mật khẩu của tài khoản <span className="text-indigo-700 font-bold">{displayAccount}</span> đã được
           cập nhật thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.
         </p>
       </div>

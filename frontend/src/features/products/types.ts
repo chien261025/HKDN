@@ -7,8 +7,8 @@ export type ProductCategory =
   | 'PHARMACEUTICAL'
   | 'FASHION';
 
-export type StorageZoneReq = 'ZONE_A' | 'ZONE_B' | 'ZONE_C' | 'ZONE_D' | 'UNASSIGNED'; 
-// ZONE_A: Khô & Điện tử (Ambient Dry), ZONE_B: Kho Mát (Cool 2-8°C), ZONE_C: Kho Đông (-18°C), ZONE_D: Hàng Giá Trị Cao (Secure High Value)
+export type StorageZoneReq = 'ZONE_A' | 'ZONE_B' | 'ZONE_C' | 'ZONE_QUA' | 'UNASSIGNED';
+// ZONE_A: Khô thường (AMBIENT), ZONE_B: Kho Mát (COOL/COLD 2-8°C), ZONE_C: Hàng Giá Trị Cao (SECURE), ZONE_QUA: Khu Cách Ly (QUARANTINE/EXPIRED)
 
 export type StorageConditionType = 'AMBIENT' | 'COOL' | 'COLD' | 'SECURE';
 

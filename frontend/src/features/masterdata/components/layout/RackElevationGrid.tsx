@@ -169,7 +169,7 @@ export const RackElevationGrid: React.FC<RackElevationGridProps> = ({
                                 <div className="flex items-center justify-between text-xs font-mono text-slate-500">
                                   <span>SKU: <b className="text-slate-700">{bin.sku}</b></span>
                                   <span className="text-emerald-700 font-bold font-mono text-sm">
-                                    {bin.qty} cái
+                                    {bin.qty} {(bin as any).unit || ''}
                                   </span>
                                 </div>
                               </div>

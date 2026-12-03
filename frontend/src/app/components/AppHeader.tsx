@@ -19,7 +19,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthSession } from '../../features/auth/types';
 import { NotificationCenterDropdown } from '../../features/notifications/components/NotificationCenterDropdown';
-import { warehouseService, DEFAULT_WAREHOUSES, filterWarehousesForCurrentUser } from '../../features/masterdata/services/warehouseService';
+import { warehouseService, filterWarehousesForCurrentUser } from '../../features/masterdata/services/warehouseService';
 import { warehouseShiftService } from '../../features/masterdata/services/warehouseShiftService';
 
 interface AppHeaderProps {
@@ -43,7 +43,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const navigate = useNavigate();
   const [warehouseList, setWarehouseList] = useState<any[]>([
     { id: 'ALL', code: 'ALL', name: 'Toàn bộ chi nhánh kho', shortName: 'Toàn bộ kho' },
-    ...DEFAULT_WAREHOUSES.map((w) => ({ id: w.code, code: w.code, name: w.name, shortName: w.shortName || w.name })),
   ]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>(() => {
     return localStorage.getItem('smart_wms_active_warehouse') || 'ALL';
@@ -170,9 +169,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   // Safe UTF-8 display for Vietnamese full names & role titles
   const rawName = session.fullName;
   const roleStr = String(session.role || '');
-  const safeName = (!rawName || rawName.includes('?'))
-    ? (roleStr === 'ROLE_ADMIN' ? 'Nguyễn Quản Trị' : roleStr === 'ROLE_OPERATOR' ? 'Lê Thủ Kho' : 'Trần Trưởng Kho')
-    : rawName;
+  const safeName = (!rawName || rawName.includes('?')) ? (session.username || 'Nhân viên') : rawName;
   const nameParts = safeName.trim().split(/\s+/).filter(Boolean);
   const initials = nameParts.length >= 2
     ? (nameParts[nameParts.length - 2][0] + nameParts[nameParts.length - 1][0]).toUpperCase()

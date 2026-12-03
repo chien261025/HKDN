@@ -39,8 +39,8 @@ public class ApiRateLimitingFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String uri = request.getRequestURI();
 
-        // Bỏ qua rate limit cho Swagger docs và WebSocket handshake
-        if (uri.startsWith("/swagger-ui") || uri.startsWith("/v3/api-docs") || uri.startsWith("/ws")) {
+        // Bỏ qua rate limit cho Swagger docs
+        if (uri.startsWith("/swagger-ui") || uri.startsWith("/v3/api-docs")) {
             filterChain.doFilter(request, response);
             return;
         }

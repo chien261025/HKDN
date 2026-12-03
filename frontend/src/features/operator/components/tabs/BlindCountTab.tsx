@@ -42,7 +42,7 @@ export const BlindCountTab: React.FC<BlindCountTabProps> = ({
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
 
   const [countedQty, setCountedQty] = useState('');
-  const [notes, setNotes] = useState('Đếm thực tế kiểm kê nhanh qua PDA');
+  const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
@@ -177,6 +177,7 @@ export const BlindCountTab: React.FC<BlindCountTabProps> = ({
         type: 'success',
       });
       setCountedQty('');
+      setNotes('');
 
       // Tải lại dữ liệu đợt kiểm kê để cập nhật trạng thái
       const refreshedAudits = await operatorService.getAuditSessions();
@@ -379,7 +380,7 @@ export const BlindCountTab: React.FC<BlindCountTabProps> = ({
                             {item.productName}
                           </p>
                           <p className="text-2xs text-slate-400 font-mono">
-                            SKU: {item.sku} • ĐVT: {item.unit}
+                            SKU: {item.sku} • Lô: <span className="text-indigo-700 font-bold">{item.batchNumber || '—'}</span> • ĐVT: {item.unit}
                           </p>
                         </div>
                       </div>
@@ -450,7 +451,7 @@ export const BlindCountTab: React.FC<BlindCountTabProps> = ({
                         {activeItem.productName}
                       </p>
                       <p className="text-2xs text-slate-500 font-mono">
-                        Mã SKU: {activeItem.sku} | Quy cách: {activeItem.unit}
+                        Mã SKU: {activeItem.sku} | Lô: <strong className="text-indigo-700">{activeItem.batchNumber || '—'}</strong>{activeItem.expiryDate ? ` (HSD: ${activeItem.expiryDate})` : ''} | ĐVT: {activeItem.unit}
                       </p>
                     </div>
                   </div>
@@ -530,12 +531,14 @@ export const BlindCountTab: React.FC<BlindCountTabProps> = ({
                 {/* Nút Submit */}
                 <button
                   type="submit"
-                  disabled={submitting || countedQty === ''}
+                  disabled={submitting || countedQty === '' || currentAudit?.status === 'COMPLETED' || currentAudit?.status === 'APPROVED'}
                   className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-sm shadow-md shadow-emerald-200 transition-all active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ClipboardCheck className="w-4 h-4" />
                   <span>
-                    {submitting
+                    {currentAudit?.status === 'COMPLETED' || currentAudit?.status === 'APPROVED'
+                      ? 'Đợt Kiểm Kê Đã Chốt Số Liệu'
+                      : submitting
                       ? 'Đang Ghi Nhận Kiểm Đếm...'
                       : activeItem.countedQty != null
                       ? 'Cập Nhật Lại Số Lượng Đếm'

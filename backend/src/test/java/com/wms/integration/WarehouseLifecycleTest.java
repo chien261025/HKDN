@@ -79,7 +79,7 @@ class WarehouseLifecycleTest {
         placement.put("expectedStockedQty", 50);
         rejected(post("/orders/inbound/putaway"), placement);
         placement.put("quantity", 25);
-        assertEquals("STOCKED", send(post("/orders/inbound/putaway"), placement).get("status").asText());
+        assertEquals("PARTIALLY_STOCKED", send(post("/orders/inbound/putaway"), placement).get("status").asText());
         stock(product, 75, 0);
 
         var so = send(post("/orders/outbound"), Map.of("orderCode", "SO-" + key, "warehouseId", 1,

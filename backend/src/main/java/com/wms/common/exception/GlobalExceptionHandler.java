@@ -3,6 +3,7 @@ package com.wms.common.exception;
 import com.wms.common.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -34,6 +35,14 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("Xung đột khóa dữ liệu tồn kho do có nhiều thao tác xử lý đồng thời. Vui lòng thử lại!"));
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.warn("[DATA_INTEGRITY_VIOLATION] {}", ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Dữ liệu vi phạm ràng buộc toàn vẹn (trùng mã định danh hoặc đang được chứng từ tham chiếu). Vui lòng kiểm tra lại!"));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidationException(MethodArgumentNotValidException ex) {
         String errorMsg = ex.getBindingResult().getFieldErrors().stream()
@@ -44,6 +53,15 @@ public class GlobalExceptionHandler {
         }
         log.warn("[VALIDATION_ERROR] {}", errorMsg);
         return ResponseEntity.badRequest().body(ApiResponse.error(errorMsg));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException ex) {
+        log.warn("[ILLEGAL_ARGUMENT] {}", ex.getMessage());
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Tham số yêu cầu không hợp lệ";
+        return ResponseEntity.badRequest().body(ApiResponse.error(msg));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

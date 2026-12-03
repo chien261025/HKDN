@@ -9,8 +9,8 @@ export const locationService = {
       const res = await apiClient.get('/masterdata/locations/occupancy');
       if (res.data?.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
         const mapped = res.data.data.map((l: any) => {
-          const whCode = l.warehouseCode || (l.barcode?.startsWith('WH02') ? 'WH02' : l.barcode?.startsWith('WH03') ? 'WH03' : l.barcode?.startsWith('WH04') ? 'WH04' : 'WH01');
-          const whId = l.warehouseId || (whCode === 'WH02' ? 2 : whCode === 'WH03' ? 3 : whCode === 'WH04' ? 4 : 1);
+          const whCode = l.warehouseCode || (l.barcode && l.barcode.includes('-') ? l.barcode.split('-')[0] : '');
+          const whId = l.warehouseId;
           return {
             id: l.id,
             warehouseId: whId,
@@ -37,7 +37,7 @@ export const locationService = {
             isExpired: Boolean(l.isExpired),
             batch: l.batch || undefined,
             expiry: l.expiry || undefined,
-            temperature: l.temperature || '24.0°C',
+            temperature: l.temperature || '—',
           };
         });
         memoryLocationsCache = mapped;

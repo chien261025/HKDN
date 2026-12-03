@@ -56,14 +56,27 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
     private final UserRepository userRepository;
     private final WarehouseRepository warehouseRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     @Override
     @Transactional(readOnly = true)
     public List<InventoryAuditResponse> getAllAudits(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
         List<InventoryAudit> audits = inventoryAuditRepository.findAll();
         if (warehouseId != null) {
             audits = audits.stream()
                     .filter(a -> warehouseId.equals(a.getWarehouseId()))
                     .collect(Collectors.toList());
+        } else if (warehouseAccessService != null) {
+            var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+            if (allowedOpt.isPresent()) {
+                audits = audits.stream()
+                        .filter(a -> allowedOpt.get().contains(a.getWarehouseId()))
+                        .collect(Collectors.toList());
+            }
         }
         if (audits.isEmpty()) {
             return Collections.emptyList();
@@ -76,6 +89,9 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
     public InventoryAuditResponse getAuditById(Long id) {
         InventoryAudit audit = inventoryAuditRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đợt kiểm kê: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(audit.getWarehouseId());
+        }
         return toResponse(audit);
     }
 
@@ -83,6 +99,9 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
     @Transactional(readOnly = true)
     public AuditScopePreviewResponse previewScope(AuditScopePreviewRequest request) {
         Long warehouseId = request.getWarehouseId() != null ? request.getWarehouseId() : 1L;
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
         Warehouse wh = warehouseRepository.findById(warehouseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Kho không tồn tại: " + warehouseId));
 
@@ -144,6 +163,9 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
     @Override
     public InventoryAuditResponse createAudit(CreateAuditRequest request) {
         Long warehouseId = request.getWarehouseId() != null ? request.getWarehouseId() : 1L;
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
         Warehouse wh = warehouseRepository.findById(warehouseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy kho hàng: " + warehouseId));
 
@@ -158,8 +180,9 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             title = String.format("Kiểm kê %s %s - %s", typeLabel, scopeType, LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
 
+        String auditSuffix = UUID.randomUUID().toString().substring(0, 4).toUpperCase(Locale.ROOT);
         InventoryAudit audit = InventoryAudit.builder()
-                .auditCode("AUD-" + (System.currentTimeMillis() % 1000000))
+                .auditCode("AUD-" + (System.currentTimeMillis() % 1000000) + "-" + auditSuffix)
                 .title(title)
                 .warehouseId(warehouseId)
                 .auditType(auditType)
@@ -170,7 +193,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                 .includeEmptyBins(request.getIncludeEmptyBins() != null ? request.getIncludeEmptyBins() : false)
                 .status("IN_PROGRESS")
                 .createdBy(currentUserId)
-                .assignedOperatorId(request.getAssignedOperatorId() != null ? request.getAssignedOperatorId() : currentUserId)
+                .assignedOperatorId(request.getAssignedOperatorId())
                 .notes(request.getNotes())
                 .createdAt(Instant.now())
                 .build();
@@ -191,14 +214,15 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                             scopeType, scopeValue, wh.getName()));
         }
 
+        boolean includeEmpty = Boolean.TRUE.equals(audit.getIncludeEmptyBins());
         for (Inventory inv : targetedInventories) {
-            if (inv.getOnHandQty() != null && inv.getOnHandQty() > 0) {
+            if (includeEmpty || (inv.getOnHandQty() != null && inv.getOnHandQty() > 0)) {
                 InventoryAuditItem item = InventoryAuditItem.builder()
                         .audit(audit)
                         .locationId(inv.getLocationId())
                         .productId(inv.getProductId())
                         .batchId(inv.getBatchId())
-                        .systemQty(inv.getOnHandQty())
+                        .systemQty(inv.getOnHandQty() != null ? inv.getOnHandQty() : 0)
                         .status("PENDING")
                         .isVerified(false)
                         .build();
@@ -215,6 +239,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .title("Đợt Kiểm Kê Mới: " + saved.getAuditCode())
                     .message(String.format("Đã chốt số dư snapshot %d vị trí ô kệ cho đợt kiểm kê %s", saved.getItems().size(), saved.getTitle()))
                     .referenceCode(saved.getAuditCode())
+                    .warehouseId(saved.getWarehouseId())
                     .link("/audit")
                     .build());
         }
@@ -250,8 +275,11 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng kiểm đếm thực tế không được là số âm!");
         }
 
-        InventoryAudit audit = inventoryAuditRepository.findById(auditId)
+        InventoryAudit audit = inventoryAuditRepository.findForUpdate(auditId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đợt kiểm kê: " + auditId));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(audit.getWarehouseId());
+        }
 
         if (!"IN_PROGRESS".equals(audit.getStatus())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Phiên kiểm kê không ở trạng thái đang đếm!");
@@ -279,12 +307,19 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
         requireAuditLocation(audit, targetItem.getLocationId());
 
         Long currentUserId = SecurityUtils.getCurrentUserIdOrDefault(userRepository, 1L);
+        if (audit.getAssignedOperatorId() == null) {
+            audit.setAssignedOperatorId(currentUserId);
+        }
         int safeCounted = countedQty;
 
         // Lưu vết lịch sử đếm nhiều vòng
         if (targetItem.getCountedQty() == null) {
             targetItem.setFirstCountQty(safeCounted);
+            targetItem.setCountedBy(currentUserId);
         } else {
+            if (targetItem.getCountedBy() == null) {
+                targetItem.setCountedBy(currentUserId);
+            }
             targetItem.setSecondCountQty(safeCounted);
             targetItem.setRecountedBy(currentUserId);
         }
@@ -303,12 +338,18 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             targetItem.setIsVerified(false);
             int diff = safeCounted - (targetItem.getSystemQty() != null ? targetItem.getSystemQty() : 0);
             if (notificationService != null) {
+                boolean blind = Boolean.TRUE.equals(audit.getIsBlindCount());
+                String notifMsg = blind
+                        ? "Ghi nhận chênh lệch cần xác minh độc lập tại phiên kiểm mù " + audit.getAuditCode() + "."
+                        : "Phát hiện chênh lệch " + (diff > 0 ? "+" : "") + diff + " sản phẩm tại vị trí ô kệ!";
                 notificationService.broadcast(NotificationMessage.builder()
                         .type("AUDIT_DISCREPANCY")
                         .severity("WARNING")
                         .title("Cảnh Báo Lệch Tồn: " + audit.getAuditCode())
-                        .message("Phát hiện chênh lệch " + (diff > 0 ? "+" : "") + diff + " sản phẩm tại vị trí ô kệ!")
+                        .message(notifMsg)
                         .referenceCode(audit.getAuditCode())
+                        .warehouseId(audit.getWarehouseId())
+                        .blindProtected(blind)
                         .link("/audit")
                         .build());
             }
@@ -325,6 +366,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                         .title("Đợt Kiểm Kê Hoàn Tất Kiểm Đếm: " + audit.getAuditCode())
                         .message("Đã hoàn tất đếm toàn bộ ô kệ. Sẵn sàng đối soát và phê duyệt cân đối.")
                         .referenceCode(audit.getAuditCode())
+                        .warehouseId(audit.getWarehouseId())
                         .link("/audit")
                         .build());
             }
@@ -340,11 +382,14 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng đếm lại không được là số âm!");
         }
 
-        InventoryAudit audit = inventoryAuditRepository.findById(auditId)
+        InventoryAudit audit = inventoryAuditRepository.findForUpdate(auditId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đợt kiểm kê: " + auditId));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(audit.getWarehouseId());
+        }
 
-        if ("APPROVED".equals(audit.getStatus())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đợt kiểm kê đã được duyệt cân đối, không thể đếm lại!");
+        if ("APPROVED".equals(audit.getStatus()) || "CANCELLED".equals(audit.getStatus()) || "REJECTED".equals(audit.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đợt kiểm kê đã kết thúc hoặc bị hủy, không thể đếm lại!");
         }
 
         InventoryAuditItem targetItem = audit.getItems().stream()
@@ -352,7 +397,16 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy dòng kiểm kê: " + itemId));
 
+        if (targetItem.getCountedQty() == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Vị trí này chưa được đếm Vòng 1, không thể thực hiện đếm lại Vòng 2!");
+        }
+
         Long currentUserId = SecurityUtils.getCurrentUserIdOrDefault(userRepository, 1L);
+        if (targetItem.getCountedBy() != null && targetItem.getCountedBy().equals(currentUserId)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Vi phạm Phân tách nhiệm vụ (SoD): Người đếm Vòng 1 không thể tự thực hiện đếm lại Vòng 2 trên cùng dòng hàng!");
+        }
+
         targetItem.setSecondCountQty(recountQty);
         targetItem.setCountedQty(recountQty);
         targetItem.setRecountedBy(currentUserId);
@@ -368,18 +422,44 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             targetItem.setStatus("DISCREPANCY");
         }
 
+        boolean allCounted = audit.getItems().stream().allMatch(i -> i.getCountedQty() != null);
+        if (allCounted && "IN_PROGRESS".equals(audit.getStatus())) {
+            audit.setStatus("COMPLETED");
+            audit.setCompletedAt(Instant.now());
+        }
+
+        InventoryAudit saved = inventoryAuditRepository.save(audit);
+        return toResponse(saved);
+    }
+
+    @Override
+    public InventoryAuditResponse cancelAudit(Long id, String reason) {
+        InventoryAudit audit = inventoryAuditRepository.findForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đợt kiểm kê: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(audit.getWarehouseId());
+        }
+        if ("APPROVED".equals(audit.getStatus()) || "CANCELLED".equals(audit.getStatus()) || "REJECTED".equals(audit.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đợt kiểm kê đã kết thúc hoặc bị hủy trước đó!");
+        }
+        audit.setStatus("CANCELLED");
+        String note = reason != null && !reason.isBlank() ? reason.trim() : "Hủy đợt kiểm kê";
+        audit.setNotes(audit.getNotes() != null && !audit.getNotes().isBlank() ? audit.getNotes() + " | [Hủy]: " + note : "[Hủy]: " + note);
         InventoryAudit saved = inventoryAuditRepository.save(audit);
         return toResponse(saved);
     }
 
     @Override
     public InventoryAuditResponse reconcileAudit(Long id) {
-        InventoryAudit audit = inventoryAuditRepository.findById(id)
+        InventoryAudit audit = inventoryAuditRepository.findForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đợt kiểm kê: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(audit.getWarehouseId());
+        }
 
-        // 1. Kiểm tra tính lũy biến: không được duyệt lại đợt đã duyệt
-        if ("APPROVED".equals(audit.getStatus())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đợt kiểm kê này đã được phê duyệt và cân đối trước đó!");
+        // 1. Kiểm tra tính lũy biến: không được duyệt lại đợt đã duyệt/hủy
+        if ("APPROVED".equals(audit.getStatus()) || "CANCELLED".equals(audit.getStatus()) || "REJECTED".equals(audit.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đợt kiểm kê này đã kết thúc hoặc đã được phê duyệt cân đối trước đó!");
         }
 
         // 2. Kiểm tra gate nghiêm ngặt: toàn bộ ô kệ phải được đếm xong
@@ -393,21 +473,19 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
 
         Long currentUserId = SecurityUtils.getCurrentUserIdOrDefault(userRepository, 1L);
 
-        // 3. P0: Kiểm soát phân tách nhiệm vụ (Separation of Duties - SoD)
-        // Người kiểm đếm (assignedOperator hoặc người tạo) không được tự phê duyệt cân đối kho
+        // 3. P0: Kiểm soát phân tách nhiệm vụ (Separation of Duties - SoD) luôn luôn bắt buộc
+        // Người kiểm đếm vòng 1 (countedBy), người đếm lại (recountedBy), người được phân công hoặc người tạo không được tự phê duyệt
         Long counterId = audit.getAssignedOperatorId() != null ? audit.getAssignedOperatorId() : audit.getCreatedBy();
-        boolean isSodRequired = Boolean.TRUE.equals(audit.getIsIndependentVerificationRequired());
+        boolean isFirstCounterSameUser = audit.getItems() != null
+                && audit.getItems().stream().anyMatch(it -> currentUserId.equals(it.getCountedBy()));
+        boolean isRecounterSameUser = audit.getItems() != null
+                && audit.getItems().stream().anyMatch(it -> currentUserId.equals(it.getRecountedBy()));
 
-        if (isSodRequired && counterId != null && counterId.equals(currentUserId)) {
-            // Kiểm tra xem user hiện tại có phải là Admin với quyền Override không
-            User currUser = userRepository.findById(currentUserId).orElse(null);
-            boolean isAdmin = currUser != null && currUser.getRoles() != null && currUser.getRoles().stream()
-                    .anyMatch(r -> "ADMIN".equalsIgnoreCase(r.getName()) || "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
-            if (!isAdmin) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        String.format("Vi phạm nguyên tắc Phân tách nhiệm vụ (Separation of Duties): Bạn là người trực tiếp thực hiện kiểm đếm (ID: %d). " +
-                                "Cần có Quản lý kho hoặc Kế toán kho khác tiến hành phê duyệt độc lập!", counterId));
-            }
+        if ((counterId != null && counterId.equals(currentUserId))
+                || isFirstCounterSameUser || isRecounterSameUser) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    String.format("Vi phạm nguyên tắc Phân tách nhiệm vụ (Separation of Duties): Tài khoản (ID: %d) đã tham gia kiểm đếm/đếm lại phiên này. " +
+                            "Cần có Người có thẩm quyền khác tiến hành phê duyệt độc lập!", currentUserId));
         }
 
         // 4. Kiểm tra có dòng nào phát sinh sai lệch thực tế không
@@ -435,6 +513,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                         .title("Kiểm Kê Khớp Tuyệt Đối: " + audit.getAuditCode())
                         .message("Toàn bộ số lượng kiểm đếm khớp 100% với số dư hệ thống. Đợt kiểm kê hoàn tất không phát sinh điều chỉnh.")
                         .referenceCode(audit.getAuditCode())
+                        .warehouseId(audit.getWarehouseId())
                         .link("/audit")
                         .build());
             }
@@ -461,26 +540,45 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
         for (InventoryAuditItem item : audit.getItems()) {
             requireAuditLocation(audit, item.getLocationId());
             if (item.getCountedQty() != null && !item.getCountedQty().equals(item.getSystemQty())) {
-                int diff = item.getCountedQty() - item.getSystemQty();
+                int snapshotQty = item.getSystemQty() != null ? item.getSystemQty() : 0;
+                int diff = item.getCountedQty() - snapshotQty;
 
                 // Pessimistic write lock đảm bảo tính toàn vẹn tồn kho
                 Inventory inv = inventoryRepository.findByProductLocationAndBatchForUpdate(
                         item.getProductId(), item.getLocationId(), item.getBatchId()
                 ).orElse(null);
 
-                int after = item.getCountedQty();
+                int after;
                 int ledgerDiff = diff;
                 if (inv != null) {
-                    ledgerDiff = after - inv.getOnHandQty();
-                    if (after < inv.getReservedQty()) {
+                    int currentOnHand = inv.getOnHandQty() != null ? inv.getOnHandQty() : 0;
+                    if (currentOnHand != snapshotQty) {
+                        throw new BusinessException(ErrorCode.CONCURRENCY_CONFLICT,
+                                String.format("Tồn kho tại vị trí #%d (SP #%d) đã biến động từ %d thành %d sau thời điểm chốt snapshot kiểm kê. Vui lòng kiểm đếm lại hoặc tạo đợt kiểm kê mới!",
+                                        item.getLocationId(), item.getProductId(), snapshotQty, currentOnHand));
+                    }
+                    int reserved = inv.getReservedQty() != null ? inv.getReservedQty() : 0;
+                    after = currentOnHand + diff;
+                    if (after < 0) {
+                        throw new BusinessException(ErrorCode.BAD_REQUEST,
+                                String.format("Điều chỉnh %d khiến tồn kho hiện tại (%d) tại vị trí #%d bị âm!",
+                                        diff, currentOnHand, item.getLocationId()));
+                    }
+                    if (after < reserved) {
                         throw new BusinessException(ErrorCode.BAD_REQUEST,
                                 String.format("Điều chỉnh giảm khiến tồn thực tế (%d) thấp hơn số đang giữ chỗ (%d) tại vị trí #%d!",
-                                        after, inv.getReservedQty(), item.getLocationId()));
+                                        after, reserved, item.getLocationId()));
                     }
                     inv.setOnHandQty(after);
                     inv.setLastUpdatedAt(Instant.now());
                     inventoryRepository.saveAndFlush(inv);
                 } else {
+                    if (item.getCountedQty() <= 0) {
+                        throw new BusinessException(ErrorCode.BAD_REQUEST,
+                                "Không thể ghi nhận tồn kho phát hiện âm/bằng 0 tại vị trí trống #" + item.getLocationId());
+                    }
+                    after = item.getCountedQty();
+                    ledgerDiff = after;
                     // Dòng hàng mới phát hiện (Unexpected Stock) tại ô kệ trống
                     inv = Inventory.builder()
                             .locationId(item.getLocationId())
@@ -536,6 +634,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .title("Cân Đối Kho Thành Công: " + adjCode)
                     .message("Đã sinh phiếu điều chỉnh tồn kho và tự động ghi sổ cái bất biến.")
                     .referenceCode(adjCode)
+                    .warehouseId(audit.getWarehouseId())
                     .link("/audit")
                     .build());
         }
@@ -551,32 +650,49 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             String scopeType,
             String scopeValue
     ) {
-        if ("ALL".equalsIgnoreCase(scopeType) || scopeValue.isBlank()) {
+        if ("ALL".equalsIgnoreCase(scopeType)) {
             return inventories;
+        }
+        if (scopeValue == null || scopeValue.isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Vui lòng chọn ít nhất một giá trị phạm vi kiểm kê cho loại '" + scopeType + "'!");
         }
 
         String val = scopeValue.trim();
-        switch (scopeType.toUpperCase()) {
+        Set<String> tokens = Arrays.stream(val.split(","))
+                .map(s -> s.trim().toUpperCase(Locale.ROOT))
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toSet());
+        if (tokens.isEmpty()) {
+            return inventories;
+        }
+        switch (scopeType.toUpperCase(Locale.ROOT)) {
             case "ZONE":
                 return inventories.stream()
                         .filter(inv -> {
                             Location loc = locMap.get(inv.getLocationId());
-                            return loc != null && (loc.getZoneCode().equalsIgnoreCase(val) || val.contains(loc.getZoneCode()));
+                            return loc != null && loc.getZoneCode() != null
+                                    && tokens.contains(loc.getZoneCode().trim().toUpperCase(Locale.ROOT));
                         })
                         .collect(Collectors.toList());
             case "BIN":
                 return inventories.stream()
                         .filter(inv -> {
                             Location loc = locMap.get(inv.getLocationId());
-                            return loc != null && (loc.getBinBarcode().equalsIgnoreCase(val) || val.contains(loc.getBinBarcode()));
+                            return loc != null && loc.getBinBarcode() != null
+                                    && tokens.contains(loc.getBinBarcode().trim().toUpperCase(Locale.ROOT));
                         })
                         .collect(Collectors.toList());
             case "SKU":
                 return inventories.stream()
                         .filter(inv -> {
                             Product prod = prodMap.get(inv.getProductId());
-                            return prod != null && (prod.getSku().equalsIgnoreCase(val) || val.contains(prod.getSku())
-                                    || (prod.getBarcode() != null && prod.getBarcode().equalsIgnoreCase(val)));
+                            if (prod == null) return false;
+                            boolean matchSku = prod.getSku() != null
+                                    && tokens.contains(prod.getSku().trim().toUpperCase(Locale.ROOT));
+                            boolean matchBarcode = prod.getBarcode() != null
+                                    && tokens.contains(prod.getBarcode().trim().toUpperCase(Locale.ROOT));
+                            return matchSku || matchBarcode;
                         })
                         .collect(Collectors.toList());
             default:
@@ -615,7 +731,9 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
             User approvedUser = userMap.get(audit.getApprovedBy());
             Warehouse wh = warehouseMap.get(audit.getWarehouseId());
 
-            boolean isBlindCountActive = Boolean.TRUE.equals(audit.getIsBlindCount()) && "IN_PROGRESS".equals(audit.getStatus());
+            boolean isBlindEnabled = Boolean.TRUE.equals(audit.getIsBlindCount());
+            boolean isOperator = warehouseAccessService != null && warehouseAccessService.isOperatorOnly();
+            boolean hideAllForOperator = isBlindEnabled && isOperator && !"APPROVED".equals(audit.getStatus());
 
             List<InventoryAuditItemResponse> itemResponses = new ArrayList<>();
             int totalBins = 0;
@@ -632,21 +750,25 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     User recountedUser = item.getRecountedBy() != null ? userMap.get(item.getRecountedBy()) : null;
 
                     Integer countedQty = item.getCountedQty();
-                    Integer diff = (countedQty != null && item.getSystemQty() != null)
+                    Integer rawDiff = (countedQty != null && item.getSystemQty() != null)
                             ? (countedQty - item.getSystemQty())
                             : null;
 
                     if (countedQty != null) {
                         countedBins++;
-                        if (diff != null && diff != 0) {
+                        if (rawDiff != null && rawDiff != 0) {
                             discrepanciesCount++;
                         }
                     }
 
-                    // P0: Ẩn systemQty nếu đang trong chế độ kiểm kê mù và chưa đếm xong
-                    Integer displayedSystemQty = isBlindCountActive && countedQty == null ? null : item.getSystemQty();
-                    Integer adjustmentQty = (countedQty != null && item.getSystemQty() != null) ? (countedQty - item.getSystemQty()) : 0;
-                    Integer balanceAfter = countedQty != null ? countedQty : item.getSystemQty();
+                    // P0 Blind Count Guard:
+                    // - Với Thủ kho (ROLE_OPERATOR): luôn ẩn systemQty/diff/adjustment kể cả sau khi đếm xong (trừ khi đã APPROVED).
+                    // - Với Quản lý/Admin: ẩn khi ô đó chưa được đếm (countedQty == null) trong chế độ Blind Count.
+                    boolean hideItemSystem = hideAllForOperator || (isBlindEnabled && countedQty == null);
+                    Integer displayedSystemQty = hideItemSystem ? null : item.getSystemQty();
+                    Integer displayedDiff = hideItemSystem ? null : rawDiff;
+                    Integer adjustmentQty = hideItemSystem ? 0 : (rawDiff != null ? rawDiff : 0);
+                    Integer balanceAfter = hideItemSystem ? countedQty : (countedQty != null ? countedQty : item.getSystemQty());
 
                     itemResponses.add(InventoryAuditItemResponse.builder()
                             .id(item.getId())
@@ -662,21 +784,21 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                             .sku(prod != null ? prod.getSku() : "SKU-" + item.getProductId())
                             .barcode(prod != null ? prod.getBarcode() : "")
                             .productName(prod != null ? prod.getName() : "Sản phẩm #" + item.getProductId())
-                            .categoryName(cat != null ? cat.getName() : "Hàng tiêu dùng")
-                            .unit(prod != null ? prod.getUnit() : "Cái")
+                            .categoryName(cat != null ? cat.getName() : "Chưa phân loại")
+                            .unit(prod != null && prod.getUnit() != null ? prod.getUnit() : "")
                             .batchId(item.getBatchId())
                             .batchNumber(batch != null ? batch.getBatchNumber() : (item.getBatchId() != null ? "BATCH-" + item.getBatchId() : "N/A"))
                             .expiryDate(batch != null ? batch.getExpiryDate() : null)
                             .systemQty(displayedSystemQty)
                             .countedQty(countedQty)
-                            .differenceQty(diff)
+                            .differenceQty(displayedDiff)
                             .firstCountQty(item.getFirstCountQty())
                             .secondCountQty(item.getSecondCountQty())
                             .isVerified(item.getIsVerified())
                             .recountedByName(recountedUser != null ? recountedUser.getFullName() : null)
                             .adjustmentQty(adjustmentQty)
                             .balanceAfter(balanceAfter)
-                            .status(item.getStatus())
+                            .status(hideAllForOperator && countedQty != null ? "COUNTED" : item.getStatus())
                             .counterNotes(item.getCounterNotes())
                             .countedAt(item.getCountedAt())
                             .build());
@@ -699,7 +821,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .createdBy(audit.getCreatedBy())
                     .createdByName(createdUser != null ? createdUser.getFullName() : "Nhân viên #" + audit.getCreatedBy())
                     .assignedOperatorId(audit.getAssignedOperatorId())
-                    .assignedOperatorName(assignedUser != null ? assignedUser.getFullName() : (createdUser != null ? createdUser.getFullName() : "Thủ kho PDA"))
+                    .assignedOperatorName(assignedUser != null ? assignedUser.getFullName() : (createdUser != null ? createdUser.getFullName() : "Chưa phân công"))
                     .approvedBy(audit.getApprovedBy())
                     .approvedByName(approvedUser != null ? approvedUser.getFullName() : (audit.getApprovedBy() != null ? "Quản lý #" + audit.getApprovedBy() : null))
                     .adjustmentCode(audit.getAdjustmentCode())
@@ -708,7 +830,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .completedAt(audit.getCompletedAt())
                     .totalBins(totalBins)
                     .countedBins(countedBins)
-                    .discrepanciesCount(discrepanciesCount)
+                    .discrepanciesCount(hideAllForOperator ? 0 : discrepanciesCount)
                     .items(itemResponses)
                     .build();
         }).collect(Collectors.toList());

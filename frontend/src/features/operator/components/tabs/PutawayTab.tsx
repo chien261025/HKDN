@@ -41,7 +41,7 @@ export const PutawayTab: React.FC<PutawayTabProps> = ({
             const name = prod?.name || `Sản phẩm #${item.productId}`;
             const unit = prod?.unit || 'kiện';
 
-            const zone = ({ COOL: 'ZONE_B', COLD: 'ZONE_C', SECURE: 'ZONE_D', AMBIENT: 'ZONE_A' } as Record<string, string>)[prod?.storageCondition ?? ''] ?? '';
+            const zone = ({ COOL: 'ZONE_B', COLD: 'ZONE_B', SECURE: 'ZONE_C', QUARANTINE: 'ZONE_QUA', EXPIRED: 'ZONE_QUA', AMBIENT: 'ZONE_A' } as Record<string, string>)[prod?.storageCondition ?? ''] ?? '';
             const itemQty = item.remainingQty;
             if (itemQty <= 0) continue;
             const totalWeight = itemQty * (prod?.weightKg ?? 0);
@@ -95,12 +95,11 @@ export const PutawayTab: React.FC<PutawayTabProps> = ({
     setFeedback(null);
     try {
       if (!task.preferredZone) throw new Error('Thiếu phân khu lưu trữ trong danh mục sản phẩm.');
-      // Chuẩn hóa tải trọng kiểm tra: 1 ô kệ hoặc pallet tiêu chuẩn chứa tối đa 500kg
-      const targetWeight = Math.min(task.weightKg || 500, 500);
-      const loc = await operatorService.suggestPutawayLocation(task.warehouseId, task.preferredZone, targetWeight);
-      soundEffects.playSuccessBeep();
-      // Mặc định đề xuất cất đợt 1 pallet / 1 ô (tối đa 50-200 hoặc toàn bộ nếu nhỏ)
       const defaultPlaced = task.qty > 50 ? 50 : task.qty;
+      const unitWeight = task.qty > 0 && task.weightKg > 0 ? task.weightKg / task.qty : 1;
+      const batchWeight = Math.max(0.01, Math.round(unitWeight * defaultPlaced * 100) / 100);
+      const loc = await operatorService.suggestPutawayLocation(task.warehouseId, task.preferredZone, batchWeight);
+      soundEffects.playSuccessBeep();
       setPlacedQty(defaultPlaced);
       setActiveTask({
         ...task,
@@ -136,11 +135,15 @@ export const PutawayTab: React.FC<PutawayTabProps> = ({
     if (!activeTask) return;
     setLoading(true);
     try {
-      const targetWeight = Math.min(activeTask.weightKg || 500, 500);
+      const unitWeight = activeTask.qty > 0 && activeTask.weightKg > 0 ? activeTask.weightKg / activeTask.qty : 1;
+      const qtyForWeight = placedQty > 0 ? Math.min(placedQty, activeTask.qty) : activeTask.qty;
+      const targetWeight = Math.max(0.01, Math.round(unitWeight * qtyForWeight * 100) / 100);
+      const excludeIds = activeTask.suggestedLocation?.id ? [activeTask.suggestedLocation.id] : [];
       const loc = await operatorService.suggestPutawayLocation(
         activeTask.warehouseId,
         activeTask.preferredZone,
-        targetWeight
+        targetWeight,
+        excludeIds
       );
       setActiveTask((prev) => prev ? { ...prev, suggestedLocation: loc } : null);
       soundEffects.playSuccessBeep();
@@ -212,7 +215,7 @@ export const PutawayTab: React.FC<PutawayTabProps> = ({
         ...activeTask,
         qty: remainingQty,
         stockedQty: activeTask.stockedQty + quantityToPlace,
-        weightKg: Math.round((activeTask.weightKg / activeTask.qty) * remainingQty),
+        weightKg: Math.round(((activeTask.weightKg / activeTask.qty) * remainingQty) * 100) / 100,
         status: 'PENDING',
         suggestedLocation: undefined,
       };

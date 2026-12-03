@@ -33,7 +33,7 @@ export const LockUserModal: React.FC<LockUserModalProps> = ({
 
   if (!isOpen || !user) return null;
 
-  const isLocking = user.status === 'ACTIVE';
+  const isLocking = Boolean(user.isActive);
   const isRootAdmin = user.username.toLowerCase() === 'admin';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -149,7 +149,7 @@ export const LockUserModal: React.FC<LockUserModalProps> = ({
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Vui lòng nhập lý do cụ thể (VD: Nhân viên nghỉ thai sản, luân chuyển sang phòng ban khác, vi phạm quy định bàn giao ca...)"
+                    placeholder="Nhập lý do khóa tài khoản..."
                     value={customReason}
                     onChange={(e) => {
                       setCustomReason(e.target.value);
@@ -158,9 +158,6 @@ export const LockUserModal: React.FC<LockUserModalProps> = ({
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 text-xs text-slate-800 placeholder-slate-400 font-normal"
                     autoFocus
                   />
-                  <span className="text-[11px] text-slate-400 block">
-                    Lý do này sẽ được ghi vào nhật ký kiểm toán an ninh để tra cứu đối soát sau này
-                  </span>
                 </div>
               )}
 
@@ -172,24 +169,12 @@ export const LockUserModal: React.FC<LockUserModalProps> = ({
                   className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 cursor-pointer"
                 />
                 <span className="text-xs font-medium text-slate-800">
-                  Đăng xuất và thu hồi phiên làm việc trên tất cả thiết bị
+                  Thu hồi phiên đăng nhập trên tất cả thiết bị
                 </span>
               </label>
-
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>
-                  Tài khoản sau khi bị khóa sẽ không thể đăng nhập vào ứng dụng và thiết bị PDA cho đến khi được mở khóa.
-                </span>
-              </div>
             </>
           ) : (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>
-                Tài khoản sẽ được mở khóa và có thể đăng nhập bình thường vào hệ thống.
-              </span>
-            </div>
+            <p className="text-xs text-slate-600 font-medium">Mở khóa tài khoản này để nhân viên đăng nhập trở lại?</p>
           )}
 
           {/* Actions */}

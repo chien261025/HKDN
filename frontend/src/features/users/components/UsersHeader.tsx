@@ -43,15 +43,11 @@ export const UsersHeader: React.FC<UsersHeaderProps> = ({
               <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                 {isAdmin ? 'Quản Lý Tài Khoản & Phân Quyền' : 'Đội Ngũ Nhân Sự Kho Vận'}
               </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Sparkles className="w-3 h-3" />
-                {isAdmin ? 'Chuẩn Doanh Nghiệp' : 'Quản Lý Kho Chi Nhánh'}
-              </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 font-normal mt-0.5">
               {isAdmin
-                ? 'Quản trị danh sách nhân sự toàn hệ thống, cấu hình vai trò phân quyền và kiểm soát thiết bị làm việc'
-                : 'Theo dõi danh sách thủ kho, nhân viên nhặt hàng và phân công ca trực kho bãi'}
+                ? 'Quản lý tài khoản, phân quyền và phiên thiết bị.'
+                : 'Danh sách thủ kho và nhân viên vận hành theo chi nhánh.'}
             </p>
           </div>
         </div>

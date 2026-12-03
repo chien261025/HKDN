@@ -34,8 +34,8 @@ public class WarehouseController {
     }
 
     @PostMapping
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
-    @Operation(summary = "Khai báo chi nhánh kho mới", description = "Thêm kho mới vào hệ thống chuỗi cung ứng")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Khai báo chi nhánh kho mới", description = "Thêm kho mới vào hệ thống chuỗi cung ứng (chỉ Quản trị viên)")
     public ApiResponse<Warehouse> createWarehouse(@RequestBody Warehouse warehouse) {
         return ApiResponse.success("Khai báo kho mới thành công!", warehouseService.createWarehouse(warehouse));
     }

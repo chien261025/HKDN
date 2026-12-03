@@ -22,6 +22,9 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     @GetMapping("/recent")
     @Operation(summary = "Lấy danh sách thông báo gần đây", description = "Trả về tối đa 50 thông báo gần nhất để hiển thị trong Notification Center")
     public ApiResponse<List<NotificationMessage>> getRecentNotifications() {
@@ -56,8 +59,22 @@ public class NotificationController {
     }
 
     @PostMapping("/test")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
     @Operation(summary = "Phát thông báo thử nghiệm (Demo)", description = "Bắn thử thông báo để test hiển thị Toast và chuông báo trên giao diện")
     public ApiResponse<NotificationMessage> sendTestNotification(@RequestBody NotificationMessage message) {
+        if (warehouseAccessService != null && !warehouseAccessService.isAdmin()) {
+            if (message.getWarehouseId() == null) {
+                java.util.Set<Long> allowed = warehouseAccessService.getAllowedWarehouseIds().orElse(java.util.Set.of());
+                if (allowed.isEmpty()) {
+                    throw new com.wms.common.exception.BusinessException(
+                            com.wms.common.exception.ErrorCode.FORBIDDEN,
+                            "Bạn không được phân công kho nào để phát thông báo!");
+                }
+                message.setWarehouseId(allowed.iterator().next());
+            } else {
+                warehouseAccessService.requireWarehouseAccess(message.getWarehouseId());
+            }
+        }
         if (message.getTitle() == null) {
             message.setTitle("Cảnh báo thử nghiệm từ hệ thống");
         }

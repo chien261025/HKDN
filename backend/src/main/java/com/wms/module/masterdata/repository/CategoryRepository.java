@@ -13,5 +13,6 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     Optional<Category> findByCodeIgnoreCase(String code);
     List<Category> findByParentId(Long parentId);
     long countByParentIdAndDeletedAtIsNull(Long parentId);
+    long countByParentIdAndDeletedAtIsNullAndIsActiveTrue(Long parentId);
     List<Category> findAllByOrderByCreatedAtDesc();
 }

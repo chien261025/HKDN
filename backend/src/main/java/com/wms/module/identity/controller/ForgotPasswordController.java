@@ -50,15 +50,20 @@ public class ForgotPasswordController {
 
         if (userOpt.isEmpty()) {
             log.warn("[FORGOT_PASSWORD] Yêu cầu gửi OTP cho tài khoản không tồn tại: {}", identifier);
-            // Phòng chống User Enumeration Attack: Luôn trả về thông điệp thành công trung tính
             return ApiResponse.success("Nếu thông tin khớp với tài khoản trong hệ thống, mã OTP đã được gửi đến email đăng ký.",
                     Map.of("emailSent", true, "expiresInSeconds", 180));
         }
 
         User user = userOpt.get();
+        if (Boolean.FALSE.equals(user.getIsActive())
+                || (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now()))) {
+            log.warn("[FORGOT_PASSWORD] Yêu cầu OTP bị bỏ qua cho tài khoản bị khóa/hết hạn: {}", user.getUsername());
+            return ApiResponse.success("Nếu thông tin khớp với tài khoản trong hệ thống, mã OTP đã được gửi đến email đăng ký.",
+                    Map.of("emailSent", true, "expiresInSeconds", 180));
+        }
         String otp = otpService.generateOtp(user.getUsername());
         boolean sent = emailService.sendOtpEmail(user.getEmail(), otp);
-        return ApiResponse.success(sent ? "Mã OTP đã được gửi đến email đăng ký!" : "Đã tạo mã xác thực thành công!",
+        return ApiResponse.success("Nếu thông tin khớp với tài khoản trong hệ thống, mã OTP đã được gửi đến email đăng ký.",
                 Map.of("email", maskEmail(user.getEmail()), "emailSent", sent, "expiresInSeconds", 180));
     }
 
@@ -90,11 +95,16 @@ public class ForgotPasswordController {
                 .or(() -> userRepository.findByEmail(idOrEmail))
                 .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "Mã OTP không chính xác hoặc đã hết hạn!"));
 
+        if (Boolean.FALSE.equals(user.getIsActive())
+                || (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now()))) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Tài khoản đang bị khóa hoặc đã hết hạn sử dụng.");
+        }
         if (request.getOtpCode() == null || !otpService.verifyAndConsumeOtp(user.getUsername(), request.getOtpCode().trim())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Mã OTP không chính xác hoặc đã hết hạn!");
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword().trim()));
+        user.setMustChangePassword(false);
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
 

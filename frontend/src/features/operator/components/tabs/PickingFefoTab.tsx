@@ -43,8 +43,10 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
             (item.allocations || []).forEach((alloc: any) => {
               if (alloc.status !== 'CANCELLED') {
                 allSteps.push({
+                  orderItemId: item.id,
+                  pickAllocationId: alloc.id,
                   productId: alloc.productId || item.productId,
-                  productSku: alloc.productSku || item.productSku || ('SKU-' + item.productId),
+                  productSku: alloc.sku || alloc.productSku || item.sku || item.productSku || ('SKU-' + item.productId),
                   productName: alloc.productName || item.productName || 'Sản phẩm',
                   locationId: alloc.locationId,
                   binBarcode: alloc.locationBarcode,
@@ -53,9 +55,9 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
                   batchNumber: alloc.batchNumber,
                   expiryDate: alloc.expiryDate,
                   daysUntilExpiry: alloc.daysRemaining,
-                  pickQty: alloc.allocatedQty,
+                  pickQty: alloc.pickedQty > 0 ? alloc.pickedQty : alloc.allocatedQty,
                   stepOrder: allSteps.length + 1,
-                  picked: alloc.status === 'PICKED',
+                  picked: alloc.status === 'PICKED' || alloc.status === 'PICKING',
                 });
               }
             });
@@ -117,6 +119,20 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
     loadData();
   }, [loadData]);
 
+  const persistPickingState = async (order: OutboundOrderDto, steps: PickListItemResponseDto[]) => {
+    const pickItems = steps
+      .filter((s) => s.orderItemId != null)
+      .map((s) => ({
+        orderItemId: s.orderItemId!,
+        pickAllocationId: s.pickAllocationId,
+        pickedQty: s.picked ? s.pickQty : 0,
+      }));
+    if (pickItems.length === 0) return;
+    const updatedOrder = await operatorService.confirmPicking(order.id, { items: pickItems });
+    setSelectedOrder(updatedOrder);
+    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
+  };
+
   useEffect(() => {
     if (scannedCode) {
       const code = scannedCode;
@@ -131,13 +147,15 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
 
       if (matchedIdx !== -1) {
         soundEffects.playSuccessBeep();
-        const updated = [...pickSteps];
-        updated[matchedIdx].picked = true;
+        const updated = pickSteps.map((s, idx) => (idx === matchedIdx ? { ...s, picked: true } : s));
         setPickSteps(updated);
         setNotice({
           msg: `Đã quét khớp ô ${code} và xác nhận lấy ${updated[matchedIdx].pickQty} sản phẩm.`,
           type: 'success',
         });
+        if (selectedOrder && updated.every((s) => s.picked)) {
+          persistPickingState(selectedOrder, updated).catch(() => {});
+        }
       } else {
         soundEffects.playErrorBuzz();
         setNotice({
@@ -146,17 +164,25 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
         });
       }
     }
-  }, [scannedCode, pickSteps, onClearScannedCode]);
+  }, [scannedCode, pickSteps, selectedOrder, onClearScannedCode]);
 
-  const handleConfirmStep = (index: number) => {
+  const handleConfirmStep = async (index: number) => {
     soundEffects.playSuccessBeep();
-    const updated = [...pickSteps];
-    updated[index].picked = true;
+    const updated = pickSteps.map((s, idx) => (idx === index ? { ...s, picked: true } : s));
     setPickSteps(updated);
     setNotice({
       msg: `Đã nhặt xong ${updated[index].pickQty} cái tại ô ${updated[index].binBarcode} (Lô ${updated[index].batchNumber})!`,
       type: 'success',
     });
+    if (selectedOrder && updated.every((s) => s.picked)) {
+      try {
+        await persistPickingState(selectedOrder, updated);
+      } catch (err: any) {
+        soundEffects.playErrorBuzz();
+        setNotice({ msg: 'Lỗi lưu trạng thái lấy hàng: ' + (err.response?.data?.message || err.message), type: 'error' });
+        return;
+      }
+    }
     setTimeout(() => setNotice(null), 3000);
   };
 
@@ -165,6 +191,9 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
     setDispatching(true);
     setNotice(null);
     try {
+      if (selectedOrder.status === 'ALLOCATED' && pickSteps.some((s) => s.orderItemId != null)) {
+        await persistPickingState(selectedOrder, pickSteps);
+      }
       await operatorService.confirmDispatchOrder(selectedOrder.id);
       soundEffects.playCompleteChime();
       setSelectedOrder({ ...selectedOrder, status: 'DISPATCHED' });

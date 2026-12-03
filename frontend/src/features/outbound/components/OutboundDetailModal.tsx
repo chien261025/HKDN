@@ -126,8 +126,14 @@ export const OutboundDetailModal: React.FC<OutboundDetailModalProps> = ({ order,
                                 <span className="font-black text-emerald-700 text-sm">
                                   {alloc.qtyAllocated} {item.unit}
                                 </span>
-                                <span className="ml-2 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300">
-                                  ĐÃ KHÓA GIỮ
+                                <span className={`ml-2 text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                  order.status === 'DISPATCHED'
+                                    ? 'text-emerald-800 bg-emerald-50 border-emerald-300'
+                                    : order.status === 'CANCELLED'
+                                      ? 'text-slate-600 bg-slate-100 border-slate-300'
+                                      : 'text-indigo-800 bg-indigo-50 border-indigo-300'
+                                }`}>
+                                  {order.status === 'DISPATCHED' ? 'ĐÃ XUẤT KHO' : order.status === 'CANCELLED' ? 'ĐÃ HỦY' : 'ĐÃ KHÓA GIỮ'}
                                 </span>
                               </div>
                             </div>

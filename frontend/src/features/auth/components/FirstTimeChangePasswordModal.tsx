@@ -94,15 +94,9 @@ export const FirstTimeChangePasswordModal: React.FC<FirstTimeChangePasswordModal
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-sm">
-          {/* Notice Banner */}
-          <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-start gap-2.5">
-            <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold text-amber-950">Yêu cầu bảo mật lần đầu</div>
-              <div className="mt-0.5 text-amber-800 leading-relaxed font-medium">
-                Bạn đang sử dụng mật khẩu tạm do Quản trị viên cấp. Vui lòng đặt mật khẩu cá nhân mới để kích hoạt và bắt đầu làm việc.
-              </div>
-            </div>
+          <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-center gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+            <span className="font-medium">Vui lòng đặt mật khẩu cá nhân mới để tiếp tục.</span>
           </div>
 
           {errorMsg && (

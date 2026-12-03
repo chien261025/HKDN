@@ -20,6 +20,7 @@ public class InventoryBalanceResponse {
     private String productName;
     private String categoryName;
     private String unit;
+    private String storageCondition;
 
     private Long warehouseId;
     private String warehouseName;
@@ -34,6 +35,8 @@ public class InventoryBalanceResponse {
 
     private Long batchId;
     private String batchNumber;
+    private String batchStatus;
+    private String quarantineReason;
     private LocalDate manufactureDate;
     private LocalDate expiryDate;
     private Boolean isExpiringSoon;

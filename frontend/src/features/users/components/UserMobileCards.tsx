@@ -66,11 +66,6 @@ export const UserMobileCards: React.FC<UserMobileCardsProps> = ({
                     >
                       {u.fullName}
                     </button>
-                    {u.isTestAccount && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-1.5 py-0.2 rounded-full">
-                        🧪 Test Lab
-                      </span>
-                    )}
                     {u.isExpired ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded-full">
                         Đã hết hạn
@@ -82,7 +77,7 @@ export const UserMobileCards: React.FC<UserMobileCardsProps> = ({
                     ) : null}
                   </div>
                   <div className="font-mono text-xs text-slate-500">
-                    @{u.username} • {u.phone}
+                    @{u.username} • {u.phone || '—'}
                   </div>
                 </div>
               </div>
@@ -132,13 +127,15 @@ export const UserMobileCards: React.FC<UserMobileCardsProps> = ({
                   <span>Chi tiết</span>
                 </button>
               )}
-              <button
-                onClick={() => onViewSecurityLog(u)}
-                title="Lịch sử an ninh"
-                className="p-2 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg transition-colors border border-sky-200 cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4" />
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => onViewSecurityLog(u)}
+                  title="Lịch sử an ninh"
+                  className="p-2 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg transition-colors border border-sky-200 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                </button>
+              )}
 
               {isAdmin && (
                 <>
@@ -172,14 +169,14 @@ export const UserMobileCards: React.FC<UserMobileCardsProps> = ({
                   ) : (
                     <button
                       onClick={() => onToggleStatus(u)}
-                      title={u.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                      title={u.isActive ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
                       className={`p-2 rounded-lg transition-colors border cursor-pointer ${
-                        u.status === 'ACTIVE'
+                        u.isActive
                           ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
                           : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
                       }`}
                     >
-                      {u.status === 'ACTIVE' ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                      {u.isActive ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
                     </button>
                   )}
                 </>

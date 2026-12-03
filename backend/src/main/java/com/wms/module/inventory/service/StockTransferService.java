@@ -39,6 +39,9 @@ public class StockTransferService {
     private final com.wms.module.notification.service.NotificationService notificationService;
     private final com.wms.module.identity.repository.UserRepository userRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
+
     /**
      * Thực hiện điều chuyển tồn kho giữa 2 ô kệ với Khóa bi quan và ghi sổ cái bất biến
      */
@@ -53,11 +56,19 @@ public class StockTransferService {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Ô đích phải khác ô nguồn!");
         }
 
-        Location fromLoc = locationRepository.findById(request.getFromLocationId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ nguồn: " + request.getFromLocationId()));
+        // Khóa bi quan 2 ô kệ theo thứ tự ID tăng dần chống Race Condition tải trọng & deadlock
+        Long firstLocId = Math.min(request.getFromLocationId(), request.getToLocationId());
+        Long secondLocId = Math.max(request.getFromLocationId(), request.getToLocationId());
+        Location firstLocked = locationRepository.findByIdForUpdate(firstLocId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ: " + firstLocId));
+        Location secondLocked = locationRepository.findByIdForUpdate(secondLocId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ: " + secondLocId));
+        Location fromLoc = firstLocId.equals(request.getFromLocationId()) ? firstLocked : secondLocked;
+        Location toLoc = firstLocId.equals(request.getToLocationId()) ? firstLocked : secondLocked;
 
-        Location toLoc = locationRepository.findById(request.getToLocationId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy ô kệ đích: " + request.getToLocationId()));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(fromLoc.getWarehouseId());
+        }
 
         if (!Boolean.TRUE.equals(fromLoc.getIsActive())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Ô kệ nguồn " + fromLoc.getBinBarcode() + " đang bị khóa hoặc ngưng hoạt động!");
@@ -79,11 +90,11 @@ public class StockTransferService {
         ProductBatch batch = productBatchRepository.findById(request.getBatchId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy lô hàng: " + request.getBatchId()));
 
-        // --- RÀNG BUỘC NGHIỆP VỤ WMS ENTERPRISE (SAP EWM / MANHATTAN WMS) ---
-        // 1. Kiểm tra trạng thái Lô Hết Hạn (Expired Batch Rules)
+        // --- RÀNG BUỘC NGHIỆP VỤ WMS ENTERPRISE ---
+        // 1. Kiểm tra trạng thái Lô Hết Hạn hoặc Cách ly (Expired / Quarantine Batch Rules)
         java.time.LocalDate today = java.time.LocalDate.now();
-        boolean isBatchExpired = (batch.getExpiryDate() != null && batch.getExpiryDate().isBefore(today))
-                || "EXPIRED".equalsIgnoreCase(batch.getStatus());
+        boolean isBatchBlocked = (batch.getExpiryDate() != null && batch.getExpiryDate().isBefore(today))
+                || !"ACTIVE".equalsIgnoreCase(batch.getStatus());
 
         boolean isToLocQuarantine = "ZONE_QUA".equalsIgnoreCase(toLoc.getZoneCode())
                 || (toLoc.getBinBarcode() != null && (
@@ -91,30 +102,16 @@ public class StockTransferService {
                     toLoc.getBinBarcode().contains("SCRAP") ||
                     toLoc.getBinBarcode().contains("DISPOSAL")));
 
-        if (isBatchExpired && !isToLocQuarantine) {
+        if (isBatchBlocked && !isToLocQuarantine) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    String.format("Lô hàng %s đã hết hạn sử dụng (%s)! Vi phạm quy tắc an toàn kho: Không được phép điều chuyển hàng hết hạn sang ô lưu trữ thương mại (%s). Hàng hết hạn chỉ được phép chuyển vào Phân Khu Cách Ly (ZONE_QUA) để chờ kiểm định hoặc xử lý tiêu hủy!",
-                            batch.getBatchNumber(), batch.getExpiryDate(), toLoc.getBinBarcode()));
+                    String.format("Lô hàng %s đang ở trạng thái %s hoặc đã hết hạn (%s)! Không được phép điều chuyển sang ô lưu trữ thương mại (%s). Chỉ được chuyển vào Phân Khu Cách Ly (ZONE_QUA)!",
+                            batch.getBatchNumber(), batch.getStatus(), batch.getExpiryDate(), toLoc.getBinBarcode()));
         }
 
         // 2. Kiểm tra Tương Thích Điều Kiện Bảo Quản Zone (Storage Condition Compatibility)
         if (!isToLocQuarantine) {
-            String storageCond = product.getStorageCondition() != null ? product.getStorageCondition().toUpperCase() : "AMBIENT";
-            String targetZone = toLoc.getZoneCode() != null ? toLoc.getZoneCode().toUpperCase() : "";
-
-            // Hàng kho mát / lạnh (COOL / COLD) bắt buộc phải nằm ở Zone B (ZONE_B)
-            if (("COOL".equals(storageCond) || "COLD".equals(storageCond)) && !targetZone.contains("ZONE_B")) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        String.format("Vi phạm điều kiện bảo quản thực phẩm lạnh/mát! Sản phẩm '%s' (%s) yêu cầu điều kiện bảo quản %s (2°C - 8°C tại Khu B). Không được phép điều chuyển sang ô kệ %s thuộc khu vực %s!",
-                                product.getName(), product.getSku(), storageCond, toLoc.getBinBarcode(), toLoc.getZoneCode()));
-            }
-
-            // Hàng công nghệ giá trị cao (SECURE) yêu cầu bảo quản tại khu vực an ninh cao Zone C (ZONE_C)
-            if ("SECURE".equals(storageCond) && !targetZone.contains("ZONE_C")) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        String.format("Vi phạm quy tắc an ninh kho! Sản phẩm giá trị cao '%s' (%s) bắt buộc phải lưu trữ tại Khu Vực An Ninh Cao Zone C (ZONE_C). Không được phép chuyển sang khu vực %s!",
-                                product.getName(), product.getSku(), toLoc.getZoneCode()));
-            }
+            com.wms.common.util.StorageConditionUtil.validateBinCompatibility(
+                    product.getName(), product.getSku(), product.getStorageCondition(), toLoc.getZoneCode(), toLoc.getBinBarcode());
         }
 
         // Kiểm tra sức chứa tối đa của ô kệ đích (Bin Capacity Validation - TR04)
@@ -122,8 +119,8 @@ public class StockTransferService {
             java.math.BigDecimal prodWeight = product.getWeightKg() != null ? product.getWeightKg() : java.math.BigDecimal.ONE;
             java.math.BigDecimal transferWeight = prodWeight.multiply(java.math.BigDecimal.valueOf(request.getQuantity()));
 
-            java.math.BigDecimal currentWeight = inventoryRepository.findAll().stream()
-                    .filter(i -> request.getToLocationId().equals(i.getLocationId()) && i.getOnHandQty() != null && i.getOnHandQty() > 0)
+            java.math.BigDecimal currentWeight = inventoryRepository.findByLocationId(request.getToLocationId()).stream()
+                    .filter(i -> i.getOnHandQty() != null && i.getOnHandQty() > 0)
                     .map(i -> {
                         Product p = productRepository.findById(i.getProductId()).orElse(null);
                         java.math.BigDecimal w = (p != null && p.getWeightKg() != null) ? p.getWeightKg() : java.math.BigDecimal.ONE;
@@ -138,12 +135,26 @@ public class StockTransferService {
             }
         }
 
-        // 2. Khóa dòng dữ liệu tồn kho tại ô nguồn (Pessimistic Lock - SELECT FOR UPDATE)
-        Inventory sourceInv = inventoryRepository.findByProductLocationAndBatchForUpdate(
-                request.getProductId(), request.getFromLocationId(), request.getBatchId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
-                        String.format("Không tìm thấy hàng tại ô nguồn %s cho sản phẩm %s (Lô %s)",
-                                fromLoc.getBinBarcode(), product.getSku(), batch.getBatchNumber())));
+        // 2. Khóa dòng dữ liệu tồn kho theo thứ tự LocationId tăng dần để tránh Deadlock khi chuyển chéo A->B / B->A
+        Inventory sourceInv;
+        Inventory targetInv;
+        if (request.getFromLocationId() < request.getToLocationId()) {
+            sourceInv = inventoryRepository.findByProductLocationAndBatchForUpdate(
+                    request.getProductId(), request.getFromLocationId(), request.getBatchId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
+                            String.format("Không tìm thấy hàng tại ô nguồn %s cho sản phẩm %s (Lô %s)",
+                                    fromLoc.getBinBarcode(), product.getSku(), batch.getBatchNumber())));
+            targetInv = inventoryRepository.findByProductLocationAndBatchForUpdate(
+                    request.getProductId(), request.getToLocationId(), request.getBatchId()).orElse(null);
+        } else {
+            targetInv = inventoryRepository.findByProductLocationAndBatchForUpdate(
+                    request.getProductId(), request.getToLocationId(), request.getBatchId()).orElse(null);
+            sourceInv = inventoryRepository.findByProductLocationAndBatchForUpdate(
+                    request.getProductId(), request.getFromLocationId(), request.getBatchId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
+                            String.format("Không tìm thấy hàng tại ô nguồn %s cho sản phẩm %s (Lô %s)",
+                                    fromLoc.getBinBarcode(), product.getSku(), batch.getBatchNumber())));
+        }
 
         // 3. Kiểm tra số lượng khả dụng
         if (sourceInv.getAvailableQty() < request.getQuantity()) {
@@ -157,11 +168,7 @@ public class StockTransferService {
         sourceInv.setOnHandQty(sourceInv.getOnHandQty() - request.getQuantity());
         inventoryRepository.save(sourceInv);
 
-        // 5. Cộng tồn kho tại ô đích (tìm hoặc tạo mới record tồn kho)
-        Inventory targetInv = inventoryRepository.findByProductIdAndLocationIdAndBatchId(
-                request.getProductId(), request.getToLocationId(), request.getBatchId())
-                .orElse(null);
-
+        // 5. Cộng tồn kho tại ô đích
         Long warehouseId = fromLoc.getWarehouseId() != null ? fromLoc.getWarehouseId() : 1L;
 
         if (targetInv == null) {
@@ -178,11 +185,11 @@ public class StockTransferService {
         inventoryRepository.save(targetInv);
 
         // BẮT BUỘC: Ép Hibernate flush các câu lệnh UPDATE/INSERT wms_inventory xuống CSDL ngay lập tức!
-        // Tránh lỗi trigger CSDL trg_validate_stock_ledger_balance đối soát lệch số dư do Hibernate hoãn flush
         inventoryRepository.flush();
 
-        // 6. Tạo mã phiếu và lưu bản ghi StockTransfer
-        String transferCode = "TRF-" + (System.currentTimeMillis() % 1000000);
+        // 6. Tạo mã phiếu chống trùng (timestamp + UUID 4 ký tự)
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        String transferCode = "TRF-" + (System.currentTimeMillis() % 1000000) + "-" + suffix;
         String notes = request.getNotes() != null && !request.getNotes().isBlank()
                 ? request.getNotes()
                 : String.format("Điều chuyển từ ô %s sang ô %s", fromLoc.getBinBarcode(), toLoc.getBinBarcode());
@@ -241,13 +248,15 @@ public class StockTransferService {
         log.info("Dieu chuyen ton kho thanh cong! Ma phieu: {}", transferCode);
 
         if (notificationService != null) {
+            String unitLabel = product.getUnit() != null && !product.getUnit().isBlank() ? product.getUnit() : "đơn vị";
             notificationService.broadcast(com.wms.module.notification.dto.NotificationMessage.builder()
                     .type("STOCK_TRANSFER")
                     .title("Điều Chuyển Ô Kệ " + transferCode)
-                    .message(String.format("Đã chuyển %d cái %s từ ô %s sang ô %s.",
-                            request.getQuantity(), product.getName(), fromLoc.getBinBarcode(), toLoc.getBinBarcode()))
+                    .message(String.format("Đã chuyển %d %s %s từ ô %s sang ô %s.",
+                            request.getQuantity(), unitLabel, product.getName(), fromLoc.getBinBarcode(), toLoc.getBinBarcode()))
                     .severity("INFO")
                     .referenceCode(transferCode)
+                    .warehouseId(savedTransfer.getWarehouseId())
                     .link("/inventory")
                     .build());
         }
@@ -257,23 +266,58 @@ public class StockTransferService {
     }
 
     /**
-     * Lấy toàn bộ lịch sử các đợt điều chuyển trong kho
+     * Lấy toàn bộ lịch sử các đợt điều chuyển trong kho (tùy chọn lọc theo chi nhánh kho)
      */
     @Transactional(readOnly = true)
     public List<StockTransferResponse> getAllTransfers() {
+        return getAllTransfers(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StockTransferResponse> getAllTransfers(Long warehouseId) {
+        if (warehouseId != null && warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(warehouseId);
+        }
         List<StockTransfer> transfers = stockTransferRepository.findAllByOrderByCreatedAtDesc();
+        if (warehouseId != null) {
+            transfers = transfers.stream().filter(t -> warehouseId.equals(t.getWarehouseId())).toList();
+        } else if (warehouseAccessService != null) {
+            var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
+            if (allowedOpt.isPresent()) {
+                transfers = transfers.stream().filter(t -> allowedOpt.get().contains(t.getWarehouseId())).toList();
+            }
+        }
+        if (transfers.isEmpty()) {
+            return List.of();
+        }
+
+        java.util.Set<Long> locIds = new java.util.HashSet<>();
+        java.util.Set<Long> prodIds = new java.util.HashSet<>();
+        java.util.Set<Long> batchIds = new java.util.HashSet<>();
+        for (StockTransfer t : transfers) {
+            if (t.getFromLocationId() != null) locIds.add(t.getFromLocationId());
+            if (t.getToLocationId() != null) locIds.add(t.getToLocationId());
+            if (t.getProductId() != null) prodIds.add(t.getProductId());
+            if (t.getBatchId() != null) batchIds.add(t.getBatchId());
+        }
+        java.util.Map<Long, Location> locMap = locationRepository.findAllById(locIds).stream()
+                .collect(Collectors.toMap(Location::getId, l -> l, (a, b) -> a));
+        java.util.Map<Long, Product> prodMap = productRepository.findAllById(prodIds).stream()
+                .collect(Collectors.toMap(Product::getId, p -> p, (a, b) -> a));
+        java.util.Map<Long, ProductBatch> batchMap = productBatchRepository.findAllById(batchIds).stream()
+                .collect(Collectors.toMap(ProductBatch::getId, b -> b, (a, b) -> a));
 
         return transfers.stream().map(t -> {
-            String fromBarcode = locationRepository.findById(t.getFromLocationId())
-                    .map(Location::getBinBarcode).orElse("LOC-" + t.getFromLocationId());
-            String toBarcode = locationRepository.findById(t.getToLocationId())
-                    .map(Location::getBinBarcode).orElse("LOC-" + t.getToLocationId());
-            String sku = productRepository.findById(t.getProductId())
-                    .map(Product::getSku).orElse("SKU-" + t.getProductId());
-            String name = productRepository.findById(t.getProductId())
-                    .map(Product::getName).orElse("Sản phẩm #" + t.getProductId());
-            String batchNum = productBatchRepository.findById(t.getBatchId())
-                    .map(ProductBatch::getBatchNumber).orElse("BATCH-" + t.getBatchId());
+            Location fromLoc = locMap.get(t.getFromLocationId());
+            Location toLoc = locMap.get(t.getToLocationId());
+            Product prod = prodMap.get(t.getProductId());
+            ProductBatch batch = batchMap.get(t.getBatchId());
+
+            String fromBarcode = fromLoc != null ? fromLoc.getBinBarcode() : "LOC-" + t.getFromLocationId();
+            String toBarcode = toLoc != null ? toLoc.getBinBarcode() : "LOC-" + t.getToLocationId();
+            String sku = prod != null ? prod.getSku() : "SKU-" + t.getProductId();
+            String name = prod != null ? prod.getName() : "Sản phẩm #" + t.getProductId();
+            String batchNum = batch != null ? batch.getBatchNumber() : "BATCH-" + t.getBatchId();
 
             return mapToResponse(t, fromBarcode, toBarcode, sku, name, batchNum);
         }).collect(Collectors.toList());

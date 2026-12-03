@@ -22,7 +22,9 @@ public class NotificationMessage {
     private String severity; // INFO, SUCCESS, WARNING, ERROR
     private String referenceCode;
     private String link;
-    
+    private Long warehouseId;
+    private Boolean blindProtected;
+
     @Builder.Default
     private Instant timestamp = Instant.now();
     

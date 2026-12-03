@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Loader2, AlertTriangle, CheckCircle2, AlertCircle, X, RefreshCw, Users, Smartphone, ShieldCheck } from 'lucide-react';
 import { UsersHeader, UserKpiFilter } from '../components/UsersHeader';
 import { UserListTable } from '../components/UserListTable';
@@ -22,6 +23,7 @@ interface ToastState {
 export const UsersManagementPage: React.FC = () => {
   const session = authService.getCurrentSession();
   const isAdmin = session?.role === 'ROLE_ADMIN';
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +70,15 @@ export const UsersManagementPage: React.FC = () => {
     fetchUsers();
   }, []);
 
+  useEffect(() => {
+    if (isAdmin && searchParams.get('create') === 'true') {
+      setIsCreateModalOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('create');
+      setSearchParams(next, { replace: true });
+    }
+  }, [isAdmin, searchParams, setSearchParams]);
+
   const handleAddUser = (newUser: UserAccount) => {
     setUsers((prev) => [newUser, ...prev]);
     setToast({
@@ -96,7 +107,7 @@ export const UsersManagementPage: React.FC = () => {
   const handleConfirmToggleLock = async (userId: string, reason: string, forceLogout: boolean) => {
     const target = users.find((u) => u.id === userId);
     if (!target) return;
-    const nextActive = target.status !== 'ACTIVE';
+    const nextActive = !target.isActive;
 
     const updated = await userService.updateUserStatus(userId, nextActive);
     if (forceLogout && !nextActive) {
@@ -107,17 +118,19 @@ export const UsersManagementPage: React.FC = () => {
       }
     }
 
+    const actorLabel = session?.fullName ? `${session.fullName} (@${session.username})` : 'Quản trị viên';
     if (!nextActive) {
-      setStoredLockInfo(userId, reason);
+      setStoredLockInfo(userId, reason, actorLabel);
     } else {
       removeStoredLockInfo(userId);
     }
 
     const updatedAccountFields = {
+      isActive: updated.isActive,
       status: updated.status,
       lockReason: !nextActive ? reason : undefined,
       lockedAt: !nextActive ? new Date().toLocaleString('vi-VN') : undefined,
-      lockedBy: !nextActive ? 'Nguyễn Quản Trị (@admin)' : undefined,
+      lockedBy: !nextActive ? actorLabel : undefined,
     };
 
     setUsers((prev) =>
@@ -148,8 +161,9 @@ export const UsersManagementPage: React.FC = () => {
       const msg = await userService.bulkUpdateStatus(selectedIds, isActive);
       const targetIds = new Set(selectedIds);
 
+      const actorLabel = session?.fullName ? `${session.fullName} (@${session.username})` : 'Quản trị viên';
       if (!isActive) {
-        selectedIds.forEach((id) => setStoredLockInfo(id, 'Khóa hàng loạt bởi quản trị viên'));
+        selectedIds.forEach((id) => setStoredLockInfo(id, 'Khóa hàng loạt bởi quản trị viên', actorLabel));
       } else {
         selectedIds.forEach((id) => removeStoredLockInfo(id));
       }
@@ -162,7 +176,7 @@ export const UsersManagementPage: React.FC = () => {
               status: isActive ? 'ACTIVE' : 'LOCKED',
               lockReason: !isActive ? 'Khóa hàng loạt bởi quản trị viên' : undefined,
               lockedAt: !isActive ? new Date().toLocaleString('vi-VN') : undefined,
-              lockedBy: !isActive ? 'Nguyễn Quản Trị (@admin)' : undefined,
+              lockedBy: !isActive ? actorLabel : undefined,
             };
           }
           return u;

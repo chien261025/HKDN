@@ -5,6 +5,8 @@ export interface ReportJob {
   reportCode: string;
   reportTitle: string;
   category: string;
+  reportMonth?: string;
+  warehouseId?: number;
   format: 'EXCEL' | 'PDF' | 'CSV';
   status: JobStatus;
   statusLabel?: string;

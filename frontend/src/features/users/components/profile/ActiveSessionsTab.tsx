@@ -4,6 +4,7 @@ import {
   LogOut, Loader2, CheckCircle2, ShieldCheck, RefreshCw, AlertTriangle, History, Building2, Globe
 } from 'lucide-react';
 import { userService } from '../../services/userService';
+import { authService } from '../../../auth/services/authService';
 import { UserDeviceSession } from '../../types';
 import { getRealLocation } from '../../../auth/services/geolocationService';
 import { SessionHistoryList } from './SessionHistoryList';
@@ -21,12 +22,19 @@ export const ActiveSessionsTab: React.FC<ActiveSessionsTabProps> = ({ onSuccess,
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [showConfirmOthers, setShowConfirmOthers] = useState(false);
   const [revokingOthers, setRevokingOthers] = useState(false);
+  const [maxConcurrentDevices, setMaxConcurrentDevices] = useState<number>(2);
 
   const loadSessions = async (silent = false) => {
     if (!silent) setLoading(true); else setRefreshing(true);
     try {
-      const data = await userService.getMySessions();
+      const [data, statusInfo] = await Promise.all([
+        userService.getMySessions(),
+        authService.checkSessionStatus(),
+      ]);
       setSessions(data);
+      if (statusInfo?.maxConcurrentDevices) {
+        setMaxConcurrentDevices(statusInfo.maxConcurrentDevices);
+      }
 
       const current = data.find((s) => s.isCurrentSession);
       if (current && (!current.locationName || !current.locationName.includes('°B') || current.locationName.includes('Trụ Sở WMS') || current.ipAddress?.startsWith('172.') || current.ipAddress === '127.0.0.1')) {
@@ -163,8 +171,8 @@ export const ActiveSessionsTab: React.FC<ActiveSessionsTabProps> = ({ onSuccess,
             <History className="w-3.5 h-3.5" /> <span>Lịch sử phiên ({inactiveSessions.length})</span>
           </button>
         </div>
-        <span className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg border ${activeSessions.length >= 2 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
-          {activeSessions.length}/2 Thiết Bị Tối Đa
+        <span className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg border ${activeSessions.length >= maxConcurrentDevices ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+          {activeSessions.length}/{maxConcurrentDevices} Thiết Bị Tối Đa
         </span>
       </div>
 
@@ -240,14 +248,6 @@ export const ActiveSessionsTab: React.FC<ActiveSessionsTabProps> = ({ onSuccess,
       ) : (
         <SessionHistoryList sessions={inactiveSessions} />
       )}
-
-      {/* Security Rule Note */}
-      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-        <span>Tài khoản được giới hạn tối đa 2 thiết bị đồng thời để đảm bảo an ninh.</span>
-        <span className="font-mono text-emerald-600 font-semibold flex items-center gap-1">
-          <ShieldCheck className="w-3.5 h-3.5" /> BẢO VỆ PHIÊN
-        </span>
-      </div>
     </div>
   );
 };

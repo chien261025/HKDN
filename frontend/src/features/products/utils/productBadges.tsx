@@ -54,17 +54,16 @@ export const getZoneBadge = (zone: StorageZoneReq | string): React.ReactNode => 
   }
   if (zone === 'ZONE_C') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
-        ZONE C (Đông -18°C)
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+        ZONE C (Giá Trị Cao)
       </span>
     );
   }
-  if (zone === 'ZONE_D') {
+  if (zone === 'ZONE_QUA') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
-        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-        ZONE D (Giá Trị Cao)
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+        ZONE QUA (Cách Ly)
       </span>
     );
   }

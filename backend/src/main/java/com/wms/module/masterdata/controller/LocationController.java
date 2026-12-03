@@ -29,9 +29,9 @@ public class LocationController {
     private final LocationService locationService;
 
     @GetMapping
-    @Operation(summary = "Lấy toàn bộ danh sách ô kệ trong kho", description = "Trả về danh sách tất cả các ô kệ vật lý (Aisle, Rack, Shelf, Bin Barcode)")
-    public ApiResponse<List<Location>> getAllLocations() {
-        return ApiResponse.success("Lấy danh sách ô kệ thành công!", locationService.getAllLocations());
+    @Operation(summary = "Lấy danh sách ô kệ trong kho", description = "Trả về danh sách các ô kệ vật lý, hỗ trợ lọc theo warehouseId")
+    public ApiResponse<List<Location>> getAllLocations(@RequestParam(required = false) Long warehouseId) {
+        return ApiResponse.success("Lấy danh sách ô kệ thành công!", locationService.getAllLocations(warehouseId));
     }
 
     @GetMapping("/occupancy")

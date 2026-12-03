@@ -15,7 +15,6 @@
   <img src="https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL 8.0">
   <img src="https://img.shields.io/badge/Redis-7.0-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis 7">
   <img src="https://img.shields.io/badge/RabbitMQ-3-FF6600?style=for-the-badge&logo=rabbitmq&logoColor=white" alt="RabbitMQ 3">
-  <img src="https://img.shields.io/badge/MinIO-S3%20Compatible-C72C48?style=for-the-badge&logo=minio&logoColor=white" alt="MinIO S3">
   <img src="https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 18">
   <img src="https://img.shields.io/badge/TypeScript-5.5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.5">
   <img src="https://img.shields.io/badge/Tailwind%20CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS 3.4">
@@ -33,7 +32,7 @@
 Hệ thống xây dựng quy trình số hóa kho vận khép kín từ **A đến Z**:
 
 1. **Cấu trúc vị trí 6 cấp (Bin Location Topology)**: Chia nhỏ mặt bằng kho chi tiết đến từng ô chứa: `Kho (Warehouse) → Khu vực (Zone: A/B/C/QUA) → Dãy (Aisle) → Kệ (Rack) → Tầng (Shelf) → Ô (Bin)`.
-2. **Chiến lược cấp phát & lộ trình nhặt hàng FEFO (First-Expired, First-Out)**: Tự động giữ chỗ các lô có hạn sử dụng gần nhất bằng Khóa bi quan (`SELECT FOR UPDATE`), kết hợp sắp xếp lộ trình nhặt hàng ưu tiên HSD theo từng ô kệ.
+2. **Cấp phát FEFO & Tối ưu Lộ trình Nhặt hàng 2D**: Tự động giữ chỗ các lô có hạn sử dụng gần nhất bằng Khóa bi quan (`SELECT FOR UPDATE`), tách riêng bước tối ưu hóa quãng đường nhặt hàng trên đồ thị lưới trực giao (**Dijkstra Shortest Path** & **S-Shape Heuristic**).
 3. **Sổ cái thẻ kho bất biến (Immutable Stock Ledger)**: Áp dụng nguyên tắc kế toán **Append-Only**; Trigger MySQL chặn 100% lệnh `UPDATE` / `DELETE` trên lịch sử biến động tồn kho.
 4. **Kiểm soát nội bộ & Phân tách nhiệm vụ (Segregation of Duties — SoD)**: Rào chắn bảo mật ngăn người lập phiếu kiểm kê tự phê duyệt cân đối sổ sách; ép quy trình kiểm kê mù (`Blind Count`) trên thiết bị cầm tay.
 5. **Cổng Thủ Kho Hiện Trường PDA (`/operator`)**: Tối ưu cho súng quét mã vạch (Hardware Scanner Wedge) và Camera thiết bị di động qua 5 phân hệ khép kín: Tiếp nhận QC (`Staging`), Cất kệ (`Putaway`), Lấy hàng `FEFO`, Điều chuyển nội bộ và Đếm mù (`Blind Count`).
@@ -44,8 +43,8 @@ Hệ thống xây dựng quy trình số hóa kho vận khép kín từ **A đ�
 ## ✨ 2. Tính năng nổi bật & Nghiệp vụ thực chiến
 
 ### 📊 Dashboard Hai Góc Nhìn (Super Admin System & Operations Audit)
-- **Góc nhìn Quản Trị Hệ Thống (chuẩn ISO 27001 / SoD)**: Theo dõi tổng nhân sự & ma trận RBAC, mạng lưới 7 chi nhánh kho toàn quốc, IP tin cậy từng kho và Nhật ký Kiểm toán An ninh (`Security Audit Logs`).
-- **Góc nhìn Giám Sát Vận Hành (Audit)**: Chuyển đổi phạm vi toàn mạng lưới (`ALL`) hoặc từng chi nhánh (`WH01`–`WH07`), lọc theo kỳ thời gian (`Tháng này`, `Hôm nay`, `7 ngày qua`, `Tùy chọn`, `Toàn thời gian`), hàng đợi `Công việc cần xử lý` (SO Picking / PO Putaway / Audit `PENDING_REVIEW`), `Cảnh báo kho` (`Cận hạn & hết hạn`, `Dưới an toàn`, `Hết tồn`), biểu đồ `Xu hướng nhập – xuất 6 tháng`, `Tỷ lệ ô lưu trữ theo Zone` (gồm cả `ZONE_QUA` Khu cách ly) và bảng xếp hạng `Top mặt hàng xuất`.
+- **Góc nhìn Quản Trị Hệ Thống (chuẩn ISO 27001 / SoD)**: Theo dõi tổng nhân sự & ma trận RBAC, mạng lưới 4 chi nhánh kho (`WH01`–`WH04`), IP tin cậy từng kho và Nhật ký Kiểm toán An ninh (`Security Audit Logs`).
+- **Góc nhìn Giám Sát Vận Hành (Audit)**: Chuyển đổi phạm vi toàn mạng lưới (`ALL`) hoặc từng chi nhánh (`WH01`–`WH04`), lọc theo kỳ thời gian (`Tháng này`, `Hôm nay`, `7 ngày qua`, `Tùy chọn`, `Toàn thời gian`), hàng đợi `Công việc cần xử lý` (SO Picking / PO Putaway / Audit `PENDING_REVIEW`), `Cảnh báo kho` (`Cận hạn & hết hạn`, `Dưới an toàn`, `Hết tồn`), biểu đồ `Xu hướng nhập – xuất 6 tháng`, `Tỷ lệ ô lưu trữ theo Zone` (gồm cả `ZONE_QUA` Khu cách ly) và bảng xếp hạng `Top mặt hàng xuất`.
 
 ### 🏢 Mặt bằng Số hóa 2D & In Tem Nhãn GS1 (`masterdata` & `labels`)
 - **Mặt bằng kho 2D & Mặt cắt kệ dọc**: Theo dõi tỷ lệ lấp đầy, cảnh báo quá tải trọng, lô cận hạn và thao tác khóa/mở bảo trì ô kệ trực tiếp.
@@ -53,11 +52,12 @@ Hệ thống xây dựng quy trình số hóa kho vận khép kín từ **A đ�
 
 ### 📥 Nhập kho, Kiểm định QC & Cất kệ Thông minh (`inbound` & `Putaway`)
 - **Cổng tiếp nhận Staging & QC Gate**: Kiểm đếm thực nhận (`receivedQty`), bóc tách hàng lỗi/hỏng (`rejectedQty`), kiểm tra dung sai hợp đồng (+10%) và bắt buộc khai báo Mã lô (Batch/Lot) & HSD trước khi đưa vào khu đệm.
-- **Putaway Engine**: Gợi ý ô kệ trống cùng chi nhánh theo điều kiện bảo quản (`AMBIENT` → `ZONE_A`, `COOL` → `ZONE_B`, `COLD` → `ZONE_C`, `SECURE` → `ZONE_D`) và ưu tiên tầng trệt cho hàng nặng; hỗ trợ cất kệ đa vị trí (`PARTIALLY_STOCKED`) và bắt buộc quét mã xác nhận ô đích.
+- **Putaway Engine**: Gợi ý ô kệ trống cùng chi nhánh theo điều kiện bảo quản (`AMBIENT` → `ZONE_A`, `COOL`/`COLD` → `ZONE_B`, `SECURE` → `ZONE_C`, `QUARANTINE`/`EXPIRED` → `ZONE_QUA`) và ưu tiên tầng trệt cho hàng nặng (`> 100kg` ưu tiên tầng `S01`); hỗ trợ cất kệ đa vị trí (`PARTIALLY_STOCKED`) và bắt buộc quét mã xác nhận ô đích.
 
-### 📤 Xuất kho FEFO, Routing 2D & Giải phóng Giữ chỗ (`outbound`)
-- **Cấp phát FEFO bi quan (`SELECT FOR UPDATE`)**: Tự động giữ chỗ lô gần hạn nhất, bảo đảm `Available = On-Hand - Reserved >= 0` ngay cả khi nhiều đơn xuất đồng thời.
-- **Pick Path 2D & Order Release Guard**: Sắp xếp thứ tự nhặt hàng theo HSD & tọa độ kho; khi hủy đơn `ALLOCATED`/`PICKING`, hệ thống hoàn trả 100% `reservedQty` về tồn khả dụng ngay lập tức.
+### 📤 Xuất kho FEFO, Tối ưu Lộ trình Picking 2D & Giải phóng Giữ chỗ (`outbound`)
+- **Nghiệp vụ 1 — Cấp phát FEFO bi quan (`OutboundService` + `SELECT FOR UPDATE`)**: Tự động chọn và giữ chỗ lô có hạn sử dụng gần nhất (`expiry_date ASC`, index `idx_batch_fefo_active`), bảo đảm `Available = On-Hand - Reserved >= 0` ngay cả khi nhiều đơn xuất đồng thời.
+- **Nghiệp vụ 2 — Tối ưu hóa Lộ trình Nhặt hàng 2D (`warehouseRoutingEngine.ts`)**: Sau khi cấp phát vị trí ô kệ, hệ thống mô hình hóa sơ đồ kho thành đồ thị lưới trực giao và tính lộ trình lấy hàng bằng **Dijkstra Shortest Path** (so sánh phương án quay đầu vs đi xuyên) hoặc **S-Shape Heuristic** (quét chữ S theo dãy).
+- **Order Release Guard**: Khi hủy đơn `ALLOCATED`/`PICKING`, hệ thống hoàn trả 100% `reservedQty` về tồn khả dụng ngay lập tức (kèm cảnh báo `PUTBACK` nếu hàng đã rời kệ).
 
 ### 🔍 Kiểm kê Thực địa & Cân đối Sổ cái (`audit`)
 - **Kiểm kê mù (Blind Count)** trên PDA ẩn hoàn toàn tồn sổ sách (`systemQty`) để thủ kho đếm trung thực; tự động mở vòng đếm lại (`Recount`) khi phát hiện chênh lệch lớn.
@@ -66,7 +66,7 @@ Hệ thống xây dựng quy trình số hóa kho vận khép kín từ **A đ�
 ### ⚡ Shell Toàn Hệ Thống, Thông báo Real-time SSE & Báo cáo Excel Bất đồng bộ
 - **Omni-Search (`Ctrl+K`)**: Nhập mã ô kệ (VD: `WH01-ZB-...`) để mở thẳng Sơ đồ kho `/layout` và chọn đúng ô; nhập SKU/tên sản phẩm từ bất kỳ trang nào để nhảy sang `/inventory?search=...` và lọc tức thì.
 - **Real-time SSE + Toast & Deep Linking**: Tự động kết nối `/api/notifications/stream` ngay sau khi đăng nhập SPA, phát âm báo nhẹ, đánh dấu đã đọc và mở thẳng modal SO/PO/Audit khi bấm vào thông báo.
-- **Báo cáo Excel Bất đồng bộ (`reporting`)**: Đẩy job qua RabbitMQ Worker xuất file streaming `SXSSFWorkbook` (Apache POI), lưu trữ trên MinIO S3 (`pgsty/silo`) để tải xuống hoặc quản lý tập trung.
+- **Báo cáo Excel Bất đồng bộ (`reporting`)**: Đẩy job qua RabbitMQ Worker (`wms.report.task.queue`) xử lý bằng Apache POI streaming `SXSSFWorkbook` (kèm fallback đồng bộ khi broker tắt), cập nhật trạng thái `ReportJob` (`QUEUED → PROCESSING → COMPLETED`) và cho phép tải trực tiếp qua endpoint `/reports/jobs/{id}/download` (tự động xóa tệp tạm ngay sau khi xử lý).
 
 ---
 
@@ -81,12 +81,12 @@ Khác với chatbot Text-to-SQL thông thường, **Kora AI** sử dụng kiến
    - `getIncomingPipeline`: Kiểm tra nguồn hàng PO đang về hoặc đang nằm ở khu đệm Staging chờ Putaway.
    - `getWarehouseExceptions`: Quét nhanh điểm nghẽn toàn chi nhánh (ô kệ khóa, quá tải, lô cận/hết hạn, đơn chờ).
 2. **Nhánh Truy vấn Bảng & Đàm thoại (`AiChatService` + `SqlAstSanitizer`)**:
-   - **Đàm thoại ngữ cảnh**: Giữ lịch sử đa lượt theo từng tài khoản (`kora_ai_chat_sessions_v1_<username>`), bàn giao ngữ cảnh mượt mà từ Widget nổi (`FloatingGeminiWidget`) sang không gian làm việc toàn màn hình (`/assistant`), cấp thời gian thực múi giờ `Asia/Ho_Chi_Minh`.
-   - **Text-to-SQL AST & Grain Rule**: Sinh SQL có kiểm soát chỉ từ hai View tổng hợp (`v_stock_summary`, `v_expiring_batches`), ép `GROUP BY sku` khi tổng hợp toàn kho tránh bị cắt dòng bởi `LIMIT 50`.
+   - **Đàm thoại ngữ cảnh**: Giữ lịch sử đa lượt theo từng tài khoản (`kora_ai_chat_sessions_v1_<username>`), bàn giao ngữ cảnh mượt mà từ Widget nổi (`FloatingGeminiWidget`) sang không gian làm việc toàn màn hình (`/smartquery`), cấp thời gian thực múi giờ `Asia/Ho_Chi_Minh`.
+   - **Text-to-SQL AST & Grain Rule**: Sinh SQL có kiểm soát chỉ từ hai View tổng hợp (`v_stock_summary`, `v_expiring_batches`), ép `GROUP BY sku` khi tổng hợp toàn kho tránh bị cắt dòng bởi giới hạn mặc định `LIMIT 50`.
 3. **3 Lớp Phòng Thủ Bảo Mật Tuyệt Đối**:
    - **Lớp 1 — JWT Warehouse RBAC (`WmsWarehouseAccessGuard`)**: Chặn hoàn toàn `ROLE_OPERATOR` truy cập AI quản trị; `ROLE_WAREHOUSE_MANAGER` chỉ được phép truy vấn các kho có trong `wms_user_warehouse_access` (mọi gợi ý mã kho trái phép trong prompt đều bị từ chối).
    - **Lớp 2 — Read-Only View & Policy Filter**: Chặn tức thì câu hỏi đòi bảng nhạy cảm (`users`, mật khẩu, lương, PII) hoặc SQL Injection (`UNION`, `SLEEP`, `BENCHMARK`, `LOAD_FILE`, `INTO OUTFILE`, `FOR UPDATE`, `INFORMATION_SCHEMA`).
-   - **Lớp 3 — AST Sanitizer (`JSqlParser 4.9`)**: Phân tích cây cú pháp SQL, chỉ chấp nhận lệnh `SELECT` trên View cho phép và tự động ép `LIMIT <= 50`.
+   - **Lớp 3 — AST Sanitizer (`JSqlParser 4.9`)**: Phân tích cây cú pháp SQL, chỉ chấp nhận lệnh `SELECT` trên View cho phép, tự động khóa điều kiện `warehouse_code` theo quyền kho (kể cả CTE/subquery) và ép `LIMIT` (mặc định `50`, tối đa `100`).
 
 ---
 
@@ -107,11 +107,11 @@ graph TB
         direction TB
         subgraph API_Security ["Controllers & Security (JWT + Dynamic RBAC + Brute-force Lockout)"]
             IdentityCtrl["identity (Auth / Users / Sessions / Audit)"]
-            MasterCtrl["masterdata (Warehouses / Bins / Products / Shifts)"]
+            MasterCtrl["masterdata (Warehouses / Bins / Products / Suppliers / Categories)"]
             InvCtrl["inventory (Stock / Pessimistic Lock / Transfers / Audits)"]
             OrderCtrl["order (Inbound PO / Outbound SO / FEFO / Putaway)"]
-            NotifCtrl["notification (SSE Stream / WebSocket)"]
-            ReportCtrl["reporting (Async Report Producer)"]
+            NotifCtrl["notification (SSE Stream / WebSocket Config)"]
+            ReportCtrl["reporting (Async Report Producer & Download)"]
             KoraCtrl["smartquery (Kora AI Chat / Diagnose / AST Guard)"]
         end
 
@@ -125,7 +125,6 @@ graph TB
         MySQL[(🗄️ MySQL 8.0 wms_db :3307)]
         Redis[(⚡ Redis 7 Cache & Locks :6379)]
         RabbitMQ[(📬 RabbitMQ Broker :5672 / UI :15672)]
-        MinIO[(📦 MinIO-Compatible S3 :9000 / UI :9001)]
     end
 
     WebAdmin & MobilePDA -->|HTTP / SSE| Nginx
@@ -134,10 +133,10 @@ graph TB
     IdentityCtrl --> Redis
     ReportCtrl -->|Publish Job| RabbitMQ
     RabbitMQ -->|Consume| ExcelWorker
-    ExcelWorker -->|Upload .xlsx| MinIO
-    ExcelWorker -->|Update Status| MySQL
+    ExcelWorker -->|Update Job Status| MySQL
+    ReportCtrl -->|Stream .xlsx On-Demand| MySQL
     KoraCtrl --> GeminiEngine
-    GeminiEngine -->|Read-Only Views & Tools| MySQL
+    GeminiEngine -->|Views & Read-Only Tools| MySQL
 ```
 
 ---
@@ -162,14 +161,16 @@ graph TB
 smart-wms/
 ├── docker/
 │   ├── mysql/init/                           # 01-init-db.sql (khởi tạo wms_db utf8mb4 cho container)
-│   ├── nginx/nginx.conf                      # Reverse Proxy định tuyến /api -> backend & SPA static
 │   └── rabbitmq/                             # definitions.json & rabbitmq.conf
-├── docker-compose.yml                        # Điều phối 6 service lõi (MySQL, Redis, RabbitMQ, MinIO, Backend, Frontend)
-├── Makefile                                  # Tác vụ vận hành nhanh
+├── docker-compose.yml                        # Điều phối 5 service lõi (MySQL, Redis, RabbitMQ, Backend, Frontend)
+├── compose.test.yml                          # Hạ tầng chạy 63 Backend Unit/Integration/Concurrency tests cô lập
+├── Makefile                                  # Tác vụ vận hành & chạy kiểm thử nhanh (make test)
+├── scripts/e2e/                              # Bộ script kiểm thử Live E2E (run_all.ps1 + 6 kịch bản, 155 TC + Smoke)
+├── docs/test-reports/                        # Báo cáo kiểm thử 6 nhóm & 79 ảnh minh chứng giao diện
 ├── README.md                                 # Tổng quan dự án
 ├── SMART_WMS_ARCHITECTURE.md                 # Đặc tả kiến trúc kỹ thuật chi tiết
 ├── LUONG_DU_LIEU_VA_QUY_TAC_NGHIEP_VU.md      # Luồng dữ liệu & quy tắc bất biến
-├── HUONG_DAN_CHI_TIET_TUNG_GIAI_DOAN.md      # Tài liệu triển khai từng giai đoạn
+├── HUONG_DAN_CHI_TIET_TUNG_GIAI_DOAN.md      # Lộ trình phát triển & đối chiếu triển khai
 ├── favicon.svg                               # Logo biểu trưng của hệ thống
 │
 ├── backend/                                  # ================= JAVA 25 + SPRING BOOT 3.5.0 =================
@@ -177,38 +178,38 @@ smart-wms/
 │   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/wms/
-│       │   ├── common/                       # ApiResponse, GlobalExceptionHandler, Outbox, Redis/Security Config
+│       │   ├── common/                       # ApiResponse, GlobalExceptionHandler, Outbox Entity, Redis/Security Config
 │       │   └── module/
 │       │       ├── identity/                 # Auth, JWT, Dynamic RBAC, Lockout, OTP, FIFO 2-Device Session
-│       │       ├── masterdata/               # Warehouses, Bins, Products, Suppliers, Shifts
+│       │       ├── masterdata/               # Warehouses, Bins, Products, Suppliers, Categories
 │       │       ├── inventory/                # Inventory, Pessimistic Lock, Stock Ledger, Transfers, Cycle Audit
-│       │       ├── order/                    # PO/SO, Receive QC, Putaway Engine, FEFO Allocation, Pick Path 2D
-│       │       ├── notification/             # Real-time SSE Stream & WebSocket Notification
-│       │       ├── reporting/                # RabbitMQ Worker, Apache POI SXSSFWorkbook, MinIO S3 Storage
+│       │       ├── order/                    # PO/SO/RTV, Receive QC, Putaway Engine, FEFO Allocation, Pick Path 2D
+│       │       ├── notification/             # Real-time SSE Stream & EmailService
+│       │       ├── reporting/                # RabbitMQ Producer/Consumer, Apache POI SXSSFWorkbook
 │       │       └── smartquery/               # Kora AI (Gemini Function Calling, Text-to-SQL, JSqlParser 4.9 AST)
 │       └── resources/db/migration/           # Flyway Migrations V1..V4 (+ Hibernate ddl-auto=validate)
 │
 └── frontend/                                 # ================= REACT 18.3 + TYPESCRIPT 5.5 =================
     ├── Dockerfile
-    ├── nginx.conf
+    ├── nginx.conf                            # Reverse Proxy (/api -> backend:8080/api/v1) & SPA fallback
     ├── package.json
     └── src/
-        ├── app/                              # AppShell, AppSidebar, AppHeader (Global Search Ctrl+K), AppRoutes
+        ├── app/                              # App.tsx, AppSidebar, AppHeader (Global Search Ctrl+K), AppRoutes
         ├── components/                       # CameraBarcodeScanner, Common Pagination/Dialogs
         └── features/
-            ├── audit/                        # Kiểm kê, Đếm lại, Đối soát & Cân đối SoD
+            ├── audit/                        # Kiểm kê, Đếm lại 2 vòng, Đối soát & Cân đối SoD
             ├── auth/                         # Login, Lockout Timer, Anti-Enum OTP, FirstTimeChangePassword, IdleGuard
             ├── dashboard/                    # Dual-View Super Admin & Operations Audit Dashboard
-            ├── inbound/                      # Đơn nhập PO, ReceiveQcModal, PutawayModal, Phiếu GRN
+            ├── inbound/                      # Đơn nhập PO, ReceiveQcModal, PutawayExecutionModal, Phiếu GRN
             ├── inventory/                    # Tồn kho 4 chiều, Thẻ kho bất biến, Cảnh báo tồn, Điều chuyển ô
             ├── labels/                       # Thiết kế & in tem nhiệt 100x60mm / Decal A4 / Pallet A6 (Code128 + QR)
             ├── masterdata/                   # Sơ đồ kho 2D Floor Plan, Rack Elevation, Chi nhánh kho
             ├── notifications/                # NotificationContext (SSE + Web Audio Toast) & Deep-Linking
             ├── operator/                     # Cổng Thủ kho PDA (/operator) 5 phân hệ & Hardware Scanner Wedge
-            ├── outbound/                     # Đơn xuất SO, Cấp phát FEFO, Lộ trình Pick 2D, Phiếu GIN, Hủy đơn
+            ├── outbound/                     # Đơn xuất SO/RTV, Cấp phát FEFO, Lộ trình Pick 2D, Phiếu GIN, Hủy đơn
             ├── products/                     # Danh mục SKU, Giá vốn/Giá bán, Quy cách CBM & Khóa SP
-            ├── reporting/                    # Xuất báo cáo Excel bất đồng bộ (RabbitMQ + MinIO)
-            ├── smartquery/                   # Kora AI Full Workspace, Floating Widget & Embedded Diagnosis Drawer
+            ├── reporting/                    # Xuất báo cáo Excel bất đồng bộ qua RabbitMQ
+            ├── smartquery/                   # Kora AI Full Workspace (/smartquery), Floating Widget & Diagnosis Drawer
             └── users/                        # Quản trị Nhân sự, Ma trận RBAC động, ActiveSessionsTab & Security Audit
 ```
 
@@ -232,13 +233,13 @@ Giao diện chuyên biệt cho thiết bị cầm tay PDA (hỗ trợ chuyển �
 - **Docker & Docker Compose v2** trên Windows/macOS/Linux.
 - Tạo tệp `.env` từ `.env.example` (điền `GEMINI_API_KEY` để kích hoạt **Kora AI**, và thông tin SMTP nếu bật gửi OTP Email).
 
-### Khởi chạy toàn bộ 6 container
+### Khởi chạy toàn bộ 5 container
 
 ```bash
 # 1. Sao chép cấu hình mẫu (tùy chọn chỉnh API Key Gemini & SMTP)
 cp .env.example .env
 
-# 2. Build & khởi chạy toàn hệ thống (Java 25 Backend + React 18 Frontend + MySQL + Redis + RabbitMQ + MinIO)
+# 2. Build & khởi chạy toàn hệ thống (Java 25 Backend + React 18 Frontend + MySQL + Redis + RabbitMQ)
 docker compose up -d --build
 
 # 3. Kiểm tra trạng thái container
@@ -250,11 +251,29 @@ docker compose ps
 | Dịch vụ | Địa chỉ truy cập | Tài khoản mặc định | Mật khẩu mặc định |
 | :--- | :--- | :---: | :---: |
 | **Web Doanh Nghiệp (Frontend)** | **http://localhost:3000** | `admin` / `operator01` | `123456` |
-| **Tài khoản Trưởng Kho (Demo)** | **http://localhost:3000** | `manager01` | `1234567` |
+| **Tài khoản Admin phụ & Trưởng Kho** | **http://localhost:3000** | `admin1` / `manager01` | `1234567` |
 | **Backend REST API (via Proxy / Direct)** | `http://localhost:3000/api/` · `http://localhost:8080/api/v1` | — | — |
 | **Cơ sở dữ liệu MySQL 8.0** | `localhost:3307` (DB: `wms_db`) | `root` | `password123` |
 | **Quản trị Hàng đợi RabbitMQ** | `http://localhost:15672` | `admin1` | `1234567` |
-| **Quản trị Lưu trữ S3 (MinIO / Silo)** | `http://localhost:9001` (`API :9000`) | `minioadmin` | `minioadmin` |
+
+---
+
+## 🗺️ 9. Phạm vi Hiện tại, Hạn chế & Hướng phát triển Tương lai
+
+### 9.1. Đã triển khai hoàn chỉnh
+- **Kiến trúc Modular Monolith** trên Spring Boot `3.5.0` (Java `25`) + MySQL `8.0` (Flyway `V1`–`V4`, 31 bảng) + Redis `7` + RabbitMQ `3` + React `18.3` / TypeScript `5.5`.
+- **Toàn bộ 6 phân hệ nghiệp vụ & kiểm soát:** Identity/RBAC động/FIFO 2 thiết bị/Brute-Force Lockout Redis; Master Data & Sơ đồ kho 2D/Tem nhãn; Inbound QC & Put-away; Outbound FEFO, Short-Pick & RTV; Transfer nội bộ, Cách ly `ZONE_QUA` & Kiểm kê mù SoD 2 vòng; Reporting bất đồng bộ qua RabbitMQ, Thông báo SSE & Kora AI (`WmsDiagnosticTools` + `SqlAstSanitizer` JSqlParser 4.9).
+- **Kiểm chứng thực nghiệm:** `63/63` Unit/Integration/Concurrency tests (`compose.test.yml`) và `155` kịch bản Live E2E (`scripts/e2e/run_all.ps1`) đạt 100% — xem chi tiết tại [docs/test-reports/README.md](./docs/test-reports/README.md).
+
+### 9.2. Chưa triển khai hoàn thiện (mới chuẩn bị hạ tầng / một phần)
+- **Transactional Outbox (`wms_outbox_event`):** Bảng và Entity `OutboxEvent` đã có sẵn trong schema/code, nhưng chưa có Poller/Scheduler đọc bảng này để đẩy sự kiện; hiện `ReportJobController` đẩy trực tiếp vào `ReportTaskProducer`.
+- **Tách DataSource Read-Only cho AI:** User MySQL `ai_readonly` đã được cấp quyền trong `V2__views_triggers_and_security.sql`, nhưng `AiChatService` hiện vẫn thực thi qua `JdbcTemplate` chính (được bảo vệ bởi `AiSqlGuard` và `SqlAstSanitizer`).
+- **Lưu trữ OTP trên bộ nhớ cục bộ:** `OtpService` hiện lưu mã OTP 6 số trong `ConcurrentHashMap` (in-memory, TTL 180s), chưa đồng bộ trên Redis.
+
+### 9.3. Hướng phát triển tương lai
+- Bổ sung Outbox Scheduler cho `wms_outbox_event` nhằm đảm bảo độ tin cậy gửi message khi RabbitMQ gián đoạn.
+- Cấu hình `DataSource` riêng sử dụng user `ai_readonly` cho nhánh Text-to-SQL và chuyển `OtpService` sang Redis TTL để sẵn sàng scale nhiều instance Backend.
+- Tách các phân hệ tải cao (`reporting`, `smartquery`) thành dịch vụ độc lập nếu quy mô doanh nghiệp mở rộng vượt ngưỡng Modular Monolith.
 
 ---
 

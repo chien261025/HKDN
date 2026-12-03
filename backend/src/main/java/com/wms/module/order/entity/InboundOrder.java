@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,6 +46,9 @@ public class InboundOrder {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "expected_date")
+    private LocalDate expectedDate;
+
     @Column(name = "created_at")
     @Builder.Default
     private Instant createdAt = Instant.now();
@@ -53,7 +57,7 @@ public class InboundOrder {
     @Builder.Default
     private Instant updatedAt = Instant.now();
 
-    @OneToMany(mappedBy = "inboundOrder", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "inboundOrder", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Builder.Default
     private List<InboundOrderItem> items = new ArrayList<>();
 }

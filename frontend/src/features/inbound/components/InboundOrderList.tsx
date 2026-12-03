@@ -22,10 +22,12 @@ import {
 } from 'lucide-react';
 import { InboundOrder } from '../types';
 import { Pagination } from '../../../components/common';
+import { getWarehouseDisplayName, warehouseService } from '../../masterdata/services/warehouseService';
+import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
 
 const PAGE_SIZE = 10;
 
-export type InboundListFilterStatus = 'ALL' | 'PENDING' | 'RECEIVED' | 'STOCKED' | 'QC_ISSUE';
+export type InboundListFilterStatus = 'ALL' | 'PENDING' | 'RECEIVED' | 'PARTIALLY_STOCKED' | 'STOCKED' | 'SHORT_CLOSED' | 'QC_ISSUE';
 
 interface InboundOrderListProps {
   orders: InboundOrder[];
@@ -98,11 +100,23 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
     window.dispatchEvent(new CustomEvent('smart_wms_sync_search_input', { detail: val }));
   };
 
+  const [warehouses, setWarehouses] = useState<{ id: number; code: string; name: string }[]>([]);
+  useEffect(() => {
+    warehouseService.getWarehouses().then((list) => {
+      if (list && list.length > 0) {
+        setWarehouses(list.map((w) => ({ id: Number(w.id), code: w.code, name: w.name })));
+      }
+    }).catch(() => {});
+  }, []);
+
   const targetWhId = useMemo(() => {
     if (!selectedWarehouse || selectedWarehouse === 'ALL') return undefined;
-    const match = selectedWarehouse.match(/\d+/);
+    const s = String(selectedWarehouse).trim();
+    const matched = warehouses.find((w) => w.code === s || String(w.id) === s);
+    if (matched) return Number(matched.id);
+    const match = s.match(/\d+/);
     return match ? parseInt(match[0], 10) : undefined;
-  }, [selectedWarehouse]);
+  }, [selectedWarehouse, warehouses]);
 
   const warehouseBaseOrders = useMemo(() => {
     if (!targetWhId) return orders;
@@ -194,7 +208,18 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
     const isClosedNoStock = order.status === 'CLOSED_NO_STOCK';
     const isPartiallyStocked = order.status === 'PARTIALLY_STOCKED';
     const isShortClosed = order.status === 'SHORT_CLOSED';
+    const isCancelled = order.status === 'CANCELLED';
     const unitLabel = getOrderUnitLabel(order);
+
+    if (isCancelled) {
+      return {
+        stage: 'Đã hủy đơn',
+        subText: 'Hủy trước khi tiếp nhận hàng',
+        percent: 0,
+        barColor: 'bg-slate-400',
+        textColor: 'text-slate-600',
+      };
+    }
 
     if (isClosedNoStock) {
       return {
@@ -367,7 +392,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
 
     const rows = filteredOrders.map((o) => {
       const qc = getOrderQcMetrics(o);
-      const whName = o.warehouseId === 2 ? 'Kho VSIP Bắc Ninh' : 'Kho Tân Bình';
+      const whName = getWarehouseDisplayName(o.warehouseId);
       return [
         `"${o.poCode}"`,
         `"${o.supplierName}"`,
@@ -603,6 +628,30 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
             >
               Đã cất kệ ({warehouseBaseOrders.filter((o) => o.status === 'STOCKED').length})
             </button>
+            {warehouseBaseOrders.some((o) => o.status === 'PARTIALLY_STOCKED') && (
+              <button
+                onClick={() => setStatus('PARTIALLY_STOCKED')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  currentStatus === 'PARTIALLY_STOCKED'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300'
+                }`}
+              >
+                Cất 1 phần ({warehouseBaseOrders.filter((o) => o.status === 'PARTIALLY_STOCKED').length})
+              </button>
+            )}
+            {warehouseBaseOrders.some((o) => o.status === 'SHORT_CLOSED') && (
+              <button
+                onClick={() => setStatus('SHORT_CLOSED')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  currentStatus === 'SHORT_CLOSED'
+                    ? 'bg-slate-700 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                }`}
+              >
+                Đóng sớm ({warehouseBaseOrders.filter((o) => o.status === 'SHORT_CLOSED').length})
+              </button>
+            )}
             {qcIssueCount > 0 && (
               <button
                 onClick={() => setStatus('QC_ISSUE')}
@@ -625,7 +674,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
             <span>
-              <strong>Tìm kiếm đa kho:</strong> Tìm thấy đơn hàng khớp từ khóa thuộc chi nhánh kho khác (ví dụ: Kho Phân Phối VSIP Bắc Ninh).
+              <strong>Tìm kiếm đa kho:</strong> Tìm thấy đơn hàng khớp từ khóa thuộc chi nhánh kho khác.
             </span>
           </div>
           <button
@@ -729,9 +778,9 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                       }`}>
                         <div className="font-bold text-slate-900 text-sm tracking-tight flex items-center gap-1.5">
                           <span>{order.poCode}</span>
-                          {order.warehouseId === 2 && (
+                          {order.warehouseId && order.warehouseId !== 1 && (
                             <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 border border-purple-200">
-                              Bắc Ninh
+                              {getWarehouseDisplayName(order.warehouseId)}
                             </span>
                           )}
                         </div>
@@ -752,7 +801,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                           {order.items.length} mặt hàng • <strong className="text-blue-700 font-bold">{qc.totalExpected}</strong> {unitLabel}
                         </div>
                         <div className="text-xs font-bold text-emerald-700 mt-0.5 tabular-nums">
-                          {order.totalValue ? `${order.totalValue.toLocaleString('vi-VN')} đ` : '-'}
+                          {canViewCostPrice() ? (order.totalValue ? `${order.totalValue.toLocaleString('vi-VN')} đ` : '-') : '***'}
                         </div>
                       </td>
 
@@ -800,6 +849,11 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                       </td>
 
                       <td className="py-3.5 px-3 text-xs whitespace-nowrap">
+                        {order.status === 'CANCELLED' && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300">
+                            <Ban className="w-3.5 h-3.5 text-slate-500" /> ĐÃ HỦY ĐƠN
+                          </span>
+                        )}
                         {order.status === 'CLOSED_NO_STOCK' && (
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-300">
                             <Ban className="w-3.5 h-3.5 text-rose-600" /> ĐÃ TỪ CHỐI NHẬN
@@ -838,14 +892,27 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                       <td className="py-3.5 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                           {isPending && (
-                            <button
-                              onClick={() => onReceiveClick(order)}
-                              disabled={busyOrderId === order.id}
-                              className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
-                            >
-                              <Truck className="w-3.5 h-3.5 shrink-0" />
-                              <span>Nhận Vào Đệm</span>
-                            </button>
+                            <>
+                              <button
+                                onClick={() => onReceiveClick(order)}
+                                disabled={busyOrderId === order.id}
+                                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
+                              >
+                                <Truck className="w-3.5 h-3.5 shrink-0" />
+                                <span>Nhận Vào Đệm</span>
+                              </button>
+                              {onCloseOrder && (
+                                <button
+                                  onClick={() => onCloseOrder(order)}
+                                  disabled={busyOrderId === order.id}
+                                  className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0"
+                                  title="Hủy đơn PO trước khi nhận hàng"
+                                >
+                                  <Ban className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                                  <span>Hủy PO</span>
+                                </button>
+                              )}
+                            </>
                           )}
                           {order.status === 'PARTIALLY_STOCKED' && (
                             <>
@@ -859,7 +926,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                                 <span>Nhận Đợt Tiếp</span>
                               </button>
 
-                              {onCloseOrder && (
+                              {onCloseOrder && (qc.totalReceived - qc.totalRejected <= qc.totalStocked) && (
                                 <button
                                   onClick={() => onCloseOrder(order)}
                                   disabled={busyOrderId === order.id}
@@ -872,7 +939,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                               )}
                             </>
                           )}
-                          {isReceived && (
+                          {(isReceived || (order.status === 'PARTIALLY_STOCKED' && (qc.totalReceived - qc.totalRejected > qc.totalStocked))) && (
                             <>
                               <button
                                 onClick={() => onPutawayClick(order)}
@@ -882,18 +949,6 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                                 <Layers className="w-3.5 h-3.5 shrink-0" />
                                 <span>Cất Lên Kệ</span>
                               </button>
-
-                              {onCloseOrder && (
-                                <button
-                                  onClick={() => onCloseOrder(order)}
-                                  disabled={busyOrderId === order.id}
-                                  className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs whitespace-nowrap shrink-0"
-                                  title={qc.totalRejected > 0 ? "Đóng đơn và xử lý phần hàng lỗi / thiếu" : "Đóng đơn và hủy/từ chối nhận phần chưa cất"}
-                                >
-                                  <Ban className="w-3.5 h-3.5 shrink-0 text-rose-600" />
-                                  <span>Đóng Đơn</span>
-                                </button>
-                              )}
                             </>
                           )}
 

@@ -203,12 +203,12 @@ export const SupplierTable: React.FC<SupplierTableProps> = ({
                 <div className="space-y-1 text-xs text-slate-600">
                   <div className="flex items-center justify-between">
                     <span>
-                      Đại diện: <strong className="text-slate-800">{s.contactPerson}</strong>
+                      Đại diện: <strong className="text-slate-800">{s.contactPerson || '—'}</strong>
                     </span>
-                    <span className="font-mono text-blue-600 font-medium">{s.phone}</span>
+                    <span className="font-mono text-blue-600 font-medium">{s.phone || '—'}</span>
                   </div>
-                  <div className="truncate text-slate-500">{s.email}</div>
-                  <div className="truncate text-slate-500">{s.address}</div>
+                  <div className="truncate text-slate-500">{s.email || '—'}</div>
+                  <div className="truncate text-slate-500">{s.address || '—'}</div>
                 </div>
 
                 {/* Category Badges */}
@@ -316,21 +316,21 @@ export const SupplierTable: React.FC<SupplierTableProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4 space-y-1">
-                      <div className="font-semibold text-slate-800 text-sm">{s.contactPerson}</div>
+                      <div className="font-semibold text-slate-800 text-sm">{s.contactPerson || '—'}</div>
                       <div className="flex items-center gap-1 font-mono text-slate-600 text-xs">
                         <Phone className="w-3.5 h-3.5 text-blue-600" />
-                        <span>{s.phone}</span>
+                        <span>{s.phone || '—'}</span>
                       </div>
                     </td>
 
                     <td className="py-3.5 px-4 space-y-1 max-w-[220px]">
-                      <div className="flex items-center gap-1.5 text-slate-700 text-xs truncate" title={s.email}>
+                      <div className="flex items-center gap-1.5 text-slate-700 text-xs truncate" title={s.email || ''}>
                         <Mail className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        <span className="truncate">{s.email}</span>
+                        <span className="truncate">{s.email || '—'}</span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate" title={s.address}>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate" title={s.address || ''}>
                         <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        <span className="truncate">{s.address}</span>
+                        <span className="truncate">{s.address || '—'}</span>
                       </div>
                     </td>
 

@@ -94,17 +94,16 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
     }
 
     const chosenCategories = activeCategories.filter((c) => selectedCategoryIds.includes(Number(c.id)));
-    const updatedCategoryNames =
-      chosenCategories.length > 0 ? chosenCategories.map((c) => c.name) : ['Chưa phân loại'];
+    const updatedCategoryNames = chosenCategories.map((c) => c.name);
 
     const newSupplier: SupplierItem & { categoryIds?: number[] } = {
       id: 'sup_' + Date.now(),
       code: cleanCode || 'SUP-' + Math.floor(100 + Math.random() * 900),
       name: cleanName,
-      contactPerson: contactPerson.trim() || 'Người Đại Diện',
-      phone: phone.trim() || '0900000000',
-      email: email.trim() || 'contact@supplier.com',
-      address: address.trim() || 'Khu Công Nghiệp Tân Bình, TP.HCM',
+      contactPerson: contactPerson.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      address: address.trim(),
       suppliedCategories: updatedCategoryNames,
       categoryIds: selectedCategoryIds,
       categories: chosenCategories.map((c) => ({ id: Number(c.id), code: c.code, name: c.name })),

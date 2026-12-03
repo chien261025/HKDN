@@ -87,9 +87,12 @@ export const ReceiveQcModal: React.FC<ReceiveQcModalProps> = ({ order, onClose, 
         productName: item.productName,
         unit: item.unit || 'Đơn vị',
         expectedQty: item.expectedQty || 0,
+        stockedQty: item.stockedQty || 0,
+        overDeliveryTolerancePct: item.overDeliveryTolerancePct ?? 10,
+        isExpiryManaged: item.isExpiryManaged !== false,
         receivedQty: initReceived,
         batchNumber: (item.stockedQty && item.stockedQty > 0) ? generatePoLot(index, lotSuffix) : (item.batchNumber || generatePoLot(index)),
-        expiryDate: item.expiryDate || getDefaultExpiry(),
+        expiryDate: item.isExpiryManaged === false ? '' : (item.expiryDate || getDefaultExpiry()),
         rejectedQty: 0,
         rejectReason: 'BAO_BI_RACH_MOP',
         qcNotes: '',
@@ -115,9 +118,12 @@ export const ReceiveQcModal: React.FC<ReceiveQcModalProps> = ({ order, onClose, 
             productName: item.productName,
             unit: item.unit || 'Đơn vị',
             expectedQty: item.expectedQty || 0,
+            stockedQty: item.stockedQty || 0,
+            overDeliveryTolerancePct: item.overDeliveryTolerancePct ?? 10,
+            isExpiryManaged: item.isExpiryManaged !== false,
             receivedQty: initReceived,
             batchNumber: (item.stockedQty && item.stockedQty > 0) ? generatePoLot(index, lotSuffix) : (item.batchNumber || generatePoLot(index)),
-            expiryDate: item.expiryDate || getDefaultExpiry(),
+            expiryDate: item.isExpiryManaged === false ? '' : (item.expiryDate || getDefaultExpiry()),
             rejectedQty: 0,
             rejectReason: 'BAO_BI_RACH_MOP',
             qcNotes: '',
@@ -221,7 +227,11 @@ export const ReceiveQcModal: React.FC<ReceiveQcModalProps> = ({ order, onClose, 
   const totalReceived = itemStates.reduce((sum, it) => sum + it.receivedQty, 0);
   const totalRejected = itemStates.reduce((sum, it) => sum + it.rejectedQty, 0);
   const totalPassed = totalReceived - totalRejected;
-  const hasOverTolerance = itemStates.some((it) => (it.receivedQty - it.rejectedQty) > Math.floor(it.expectedQty * 1.10));
+  const hasOverTolerance = itemStates.some((it) => {
+    const tol = it.overDeliveryTolerancePct ?? 10;
+    const maxAllowed = Math.floor(it.expectedQty * (1 + tol / 100));
+    return (it.stockedQty || 0) + (it.receivedQty - it.rejectedQty) > maxAllowed;
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,13 +247,14 @@ export const ReceiveQcModal: React.FC<ReceiveQcModalProps> = ({ order, onClose, 
       return;
     }
 
-    // 1. Kiểm tra dung sai giao nhận (+10%) theo chuẩn doanh nghiệp
+    // 1. Kiểm tra dung sai giao nhận cộng dồn (gồm cả lượng đã cất các đợt trước) theo chuẩn doanh nghiệp
     for (const it of itemStates) {
-      const maxAllowed = Math.floor(it.expectedQty * 1.10);
-      const netQty = it.receivedQty - it.rejectedQty;
-      if (netQty > maxAllowed) {
+      const tol = it.overDeliveryTolerancePct ?? 10;
+      const maxAllowed = Math.floor(it.expectedQty * (1 + tol / 100));
+      const cumulativeNetQty = (it.stockedQty || 0) + (it.receivedQty - it.rejectedQty);
+      if (cumulativeNetQty > maxAllowed) {
         setError(
-          `Mặt hàng "${it.productName}" có số lượng đạt chuẩn (${netQty} ${it.unit}) vượt quá dung sai giao nhận tối đa cho phép (+10% = tối đa ${maxAllowed} ${it.unit}). Vui lòng điều chỉnh hoặc nhập số lượng từ chối trả lại xe!`
+          `Mặt hàng "${it.productName}" có tổng thực nhận đạt chuẩn (${cumulativeNetQty} ${it.unit}) vượt quá dung sai tối đa cho phép (+${tol}% = tối đa ${maxAllowed} ${it.unit}). Vui lòng điều chỉnh hoặc nhập số lượng từ chối trả lại xe!`
         );
         return;
       }

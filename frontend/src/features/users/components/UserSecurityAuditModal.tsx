@@ -108,11 +108,19 @@ export const UserSecurityAuditModal: React.FC<UserSecurityAuditModalProps> = ({
     switch (action) {
       case 'USER_CREATE':
         return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-blue-50 text-blue-700 border border-blue-200">Khởi Tạo</span>;
+      case 'USER_UPDATE':
+        return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Cập Nhật Hồ Sơ</span>;
+      case 'USER_CHANGE_PASSWORD':
+        return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">Đổi Mật Khẩu</span>;
       case 'ROLE_CHANGE':
         return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-purple-50 text-purple-700 border border-purple-200">Đổi Vai Trò</span>;
+      case 'RBAC_MATRIX_UPDATE':
+        return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-violet-50 text-violet-700 border border-violet-200">Cập Nhật Ma Trận RBAC</span>;
       case 'USER_LOCK':
+      case 'BULK_LOCK':
         return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Tạm Khóa</span>;
       case 'USER_UNLOCK':
+      case 'BULK_UNLOCK':
         return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Mở Khóa</span>;
       case 'PASSWORD_RESET':
         return <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-amber-50 text-amber-700 border border-amber-200">Cấp Lại Mật Khẩu</span>;
@@ -254,7 +262,7 @@ export const UserSecurityAuditModal: React.FC<UserSecurityAuditModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1">
                         <MapPin className="w-3 h-3 text-slate-400" />
-                        <span>IP: {log.ipAddress || '127.0.0.1'}</span>
+                        <span>IP: {log.ipAddress || '—'}</span>
                       </div>
                     </div>
                   </div>

@@ -1,41 +1,40 @@
 # TÀI LIỆU ĐẶC TẢ LUỒNG DỮ LIỆU & QUY TẮC BẤT BIẾN NGHIỆP VỤ (SMART WMS)
-> **Đề tài:** Hệ Thống Quản Lý Kho Hàng Thông Minh (Event-Driven Modular Monolith)  
-> **Dành cho:** Đội ngũ kỹ sư phát triển & quản trị hệ thống (Chuẩn Doanh Nghiệp)  
-> **Mục tiêu:** Cẩm nang kiến trúc, luồng dữ liệu chi tiết, các bất biến kỹ thuật (Invariants) và nguyên tắc cốt tử cần nắm vững trong quá trình phát triển và vận hành.
+
+> **Hệ thống:** Hệ Thống Quản Lý Kho Hàng Thông Minh (**Modular Monolith** trên Spring Boot 3.5.0 & React 18)  
+> **Mục tiêu:** Đặc tả chuẩn xác luồng dữ liệu thực tế đang vận hành, các quy tắc bất biến kỹ thuật (Invariants), máy trạng thái đơn từ (State Machine) và phân định rõ phạm vi đã triển khai so với phần dự kiến mở rộng.
 
 ---
 
 ## MỤC LỤC
-1. [SƠ ĐỒ KIẾN TRÚC TỔNG THỂ CỦA MỘT WMS DOANH NGHIỆP](#1-sơ-đồ-kiến-trúc-tổng-thể-của-một-wms-doanh-nghiệp)
+1. [SƠ ĐỒ KIẾN TRÚC LUỒNG DỮ LIỆU ĐANG VẬN HÀNH](#1-sơ-đồ-kiến-trúc-luồng-dữ-liệu-đang-vận-hành)
 2. [CHI TIẾT LUỒNG DỮ LIỆU TỪNG CHẶNG (DATA FLOW PIPELINE)](#2-chi-tiết-luồng-dữ-liệu-từng-chặng-data-flow-pipeline)
-   - [2.1. Dòng Nhập Kho (Inbound Stream)](#21-dòng-nhập-kho-inbound-stream)
-   - [2.2. Lõi Tồn Kho & Các Nghiệp Vụ Song Song (Core Inventory & Parallel Operations)](#22-lõi-tồn-kho--các-nghiệp-vụ-song-song-core-inventory--parallel-operations)
-   - [2.3. Dòng Xuất Kho & Giao Vận (Outbound Stream)](#23-dòng-xuất-kho--giao-vận-outbound-stream)
-   - [2.4. Phân Hệ Quản Trị & Hạ Tầng (Governance & Event-Driven Platform)](#24-phân-hệ-quản-trị--hạ-tầng-governance--event-driven-platform)
+   - [2.1. Dòng Nhập Kho & Cất Kệ (Inbound QC & Put-away)](#21-dòng-nhập-kho--cất-kệ-inbound-qc--put-away)
+   - [2.2. Lõi Tồn Kho & Các Nghiệp Vụ Song Song](#22-lõi-tồn-kho--các-nghiệp-vụ-song-song)
+   - [2.3. Dòng Xuất Kho FEFO & Xuất Trả Nhà Cung Cấp (Outbound & RTV)](#23-dòng-xuất-kho-fefo--xuất-trả-nhà-cung-cấp-outbound--rtv)
+   - [2.4. Phân Hệ Quản Trị, Báo Cáo Bất Đồng Bộ & Kora AI](#24-phân-hệ-quản-trị-báo-cáo-bất-đồng-bộ--kora-ai)
 3. [6 NGUYÊN TẮC CỐT TỬ & BẤT BIẾN KỸ THUẬT (CRITICAL INVARIANTS)](#3-6-nguyên-tắc-cốt-tử--bất-biến-kỹ-thuật-critical-invariants)
-4. [BẢN ĐỒ STATE MACHINE (MÁY TRẠNG THÁI CÁC ĐƠN TỪ)](#4-bản-đồ-state-machine-máy-trạng-thái-các-đơn-từ)
+4. [BẢN ĐỒ STATE MACHINE (MÁY TRẠNG THÁI THỰC TẾ)](#4-bản-đồ-state-machine-máy-trạng-thái-thực-tế)
+5. [PHÂN ĐỊNH TRẠNG THÁI TRIỂN KHAI & HƯỚNG PHÁT TRIỂN](#5-phân-định-trạng-thái-triển-khai--hướng-phát-triển)
 
 ---
 
-## 1. SƠ ĐỒ KIẾN TRÚC TỔNG THỂ CỦA MỘT WMS DOANH NGHIỆP
-
-Một hệ thống WMS chuẩn mực không phải là tập hợp các bảng rời rạc mà là một **Dòng chảy dữ liệu khép kín (End-to-End Pipeline)** với các nghiệp vụ vệ tinh hỗ trợ:
+## 1. SƠ ĐỒ KIẾN TRÚC LUỒNG DỮ LIỆU ĐANG VẬN HÀNH
 
 ```mermaid
 flowchart TD
-    subgraph INBOUND ["1. DÒNG NHẬP KHO (INBOUND STREAM)"]
-        SUP["🏢 Supplier<br/>(Nhà cung cấp)"] --> INB["📋 Inbound Order (PO)<br/>(Đơn đặt nhập hàng)"]
-        INB --> RCV["📦 Receiving & Inspection<br/>(Tiếp nhận, kiểm đếm, tạo Batch)"]
-        RCV --> PUT["🎯 Putaway Engine<br/>(Gợi ý vị trí cất theo tải trọng/Zone)"]
+    subgraph INBOUND ["1. DÒNG NHẬP KHO (INBOUND & PUTAWAY)"]
+        SUP["🏢 wms_supplier<br/>(Nhà cung cấp & Ngành hàng)"] --> INB["📋 wms_inbound_order<br/>(Đơn nhập PO + chi tiết item)"]
+        INB --> RCV["📦 Receive & QC Gate<br/>(Kiểm đếm, tách hàng lỗi, tạo Batch)"]
+        RCV --> PUT["🎯 Putaway Engine<br/>(Gợi ý Zone A/B/C, tầng S01, maxWeightKg)"]
     end
 
     subgraph CORE ["2. LÕI TỒN KHO & NGHIỆP VỤ SONG SONG"]
-        INV["📊 wms_inventory<br/>(on_hand, reserved, available)"]
-        LEDGER["📒 Stock Ledger<br/>(Sổ cái bất biến Append-Only)"]
-        TRF["🔄 Stock Transfer<br/>(Điều chuyển nội bộ liên ô/kệ)"]
-        AUDIT["🔍 Inventory Audit<br/>(Kiểm kê định kỳ Cycle Count)"]
-        FEFO["⏳ Batch / FEFO Engine<br/>(Quản lý Date, quét lô cận hạn)"]
-        ADJ["⚖️ Stock Adjustment<br/>(Cân chỉnh tồn kho sau kiểm kê)"]
+        INV["📊 wms_inventory<br/>(on_hand_qty, reserved_qty)"]
+        LEDGER["📒 wms_stock_ledger<br/>(Sổ cái bất biến Append-Only)"]
+        TRF["🔄 wms_stock_transfer<br/>(Điều chuyển nội bộ & ZONE_QUA)"]
+        AUDIT["🔍 wms_inventory_audit<br/>(Kiểm kê mù 2 vòng & SoD)"]
+        FEFO["⏳ wms_product_batch<br/>(ACTIVE / QUARANTINE / EXPIRED)"]
+        ADJ["⚖️ wms_stock_adjustment<br/>(Cân chỉnh tồn kho ADJ-AUD-*)"]
 
         INV --- LEDGER
         INV --- TRF
@@ -44,211 +43,194 @@ flowchart TD
         INV --- ADJ
     end
 
-    subgraph OUTBOUND ["3. DÒNG XUẤT KHO (OUTBOUND STREAM)"]
-        OUTB["📑 Outbound Order (SO)<br/>(Đơn hàng xuất kho)"] --> RES["🔒 Stock Reservation<br/>(Transactional + Row Lock)"]
-        RES --> PICK["🛒 Picking (Pick Allocation)<br/>(Lộ trình nhặt tối ưu theo FEFO)"]
-        PICK --> PACK["📦 Packing & QC<br/>(Đóng gói kiện, quét kiểm barcode)"]
-        PACK --> SHIP["🚚 Shipping<br/>(Xuất giao, trừ tồn thực, chốt Sổ cái)"]
+    subgraph OUTBOUND ["3. DÒNG XUẤT KHO (OUTBOUND FEFO & RTV)"]
+        OUTB["📑 wms_outbound_order<br/>(Đơn xuất SO-* hoặc trả NCC RTV-*)"] --> RES["🔒 wms_stock_reservation<br/>(Pessimistic Lock + Giữ chỗ)"]
+        RES --> PICK["🛒 wms_pick_allocation<br/>(Lộ trình nhặt FEFO & 2D)"]
+        PICK --> DISP["🚚 Dispatch<br/>(Trừ on_hand, giải phóng reserved, ghi Sổ cái)"]
     end
 
-    subgraph GOV ["4. QUẢN TRỊ & HẠ TẦNG NỀN TẢNG"]
-        RBAC["👥 RBAC<br/>(User - Role - Permission)"]
-        AUDIT_TRAIL["🛡️ Audit Log<br/>(Truy vết tác nhân & thời gian)"]
-        OUTBOX["📬 Transactional Outbox<br/>(RabbitMQ - Báo cáo bất đồng bộ)"]
+    subgraph GOV ["4. QUẢN TRỊ, THÔNG BÁO & SMARTQUERY"]
+        RBAC["👥 RBAC & Kho<br/>(User - Role - Permission - Warehouse)"]
+        AUDIT_TRAIL["🛡️ wms_audit_log & UserSession<br/>(Truy vết & FIFO 2 thiết bị)"]
+        RPT["📬 RabbitMQ Reporting<br/>(wms.report.task.queue + ReportJob)"]
+        KORA["🤖 Kora AI (SmartQuery)<br/>(Diagnostic Tools + JSqlParser AST)"]
     end
 
     PUT --> INV
     INV --> RES
-    SHIP --> LEDGER
+    DISP --> LEDGER
 ```
 
 ---
 
 ## 2. CHI TIẾT LUỒNG DỮ LIỆU TỪNG CHẶNG (DATA FLOW PIPELINE)
 
-### 2.1. Dòng Nhập Kho (Inbound Stream)
+### 2.1. Dòng Nhập Kho & Cất Kệ (Inbound QC & Put-away)
 
-```
-Supplier ──► Inbound Order ──► Receipt & QC ──► Putaway Task ──► wms_inventory ──► Stock Ledger
+```text
+Supplier ──► wms_inbound_order (PO) ──► Receive & QC (Batch) ──► Put-away ──► wms_inventory ──► wms_stock_ledger
 ```
 
-1. **Bước 1: Nhà cung cấp (Supplier) & Danh mục cung ứng (`wms_supplier`, `wms_supplier_product`)**
-   - Quản lý Master data nhà cung cấp, mã sản phẩm của NCC (`supplier_sku`), đơn giá nhập (`purchase_price`), thời gian giao hàng (`lead_time_days`), và cờ nhà cung cấp ưu tiên (`is_preferred`).
-2. **Bước 2: Đơn đặt hàng nhập kho (`wms_inbound_order`, `wms_inbound_order_item`)**
-   - Tạo Purchase Order (PO) với trạng thái `PENDING`.
-   - Mỗi dòng đơn chứa: `product_id`, số lượng dự kiến (`expected_qty`), đơn giá, và dung sai vượt giao cho phép (`over_delivery_tolerance_pct` - mặc định 10%).
-3. **Bước 3: Tiếp nhận & Kiểm định chất lượng (`wms_receipt`, `wms_receipt_item`)**
-   - Xe chở hàng đến cửa tiếp nhận (Receiving Dock), hệ thống tạo Biên bản tiếp nhận `wms_receipt` (`receipt_code`, `dock_number`, `received_by`).
-   - Nhân viên quét Barcode kiểm đếm, ghi nhận chi tiết vào `wms_receipt_item`: số lượng đạt chuẩn (`accepted_qty`), số lượng lỗi/hỏng (`rejected_qty`, `reject_reason`).
-   - Khởi tạo Lô hàng trong `wms_product_batch`: `batch_number`, ngày sản xuất (`manufacture_date`), hạn sử dụng (`expiry_date`), và trạng thái lô (`ACTIVE` hoặc `QUARANTINE`).
-4. **Bước 4: Điều phối cất hàng vào kệ (`wms_putaway_task`)**
-   - Hệ thống chạy giải thuật `suggestOptimalPutAwayLocation`:
-     - Lọc các ô kệ hoạt động (`is_active = true`) thuộc đúng Phân khu nhiệt độ (Zone A: Khô, Zone B: Mát).
-     - Kiểm tra sức chứa tải trọng: `location.max_weight_kg >= itemWeight`.
-     - Với hàng nặng (> 100kg): tự động ưu tiên tầng trệt (`Shelf = S01`) để đảm bảo an toàn kết cấu kệ.
-   - Hệ thống tạo lệnh cất hàng `wms_putaway_task` (`source_location_id` $\rightarrow$ `destination_location_id`, `quantity`, `assigned_to`).
-   - Khi nhân viên mang hàng lên kệ quét xác nhận (`COMPLETED`):
-     - Tăng số lượng thực tế: `wms_inventory.on_hand_qty += accepted_qty`.
-     - Ghi nhận bút toán vào Sổ cái `wms_stock_ledger` với `transaction_type = 'INBOUND'`.
+1. **Nhà cung cấp & Ngành hàng cung ứng (`wms_supplier`, `wms_supplier_category`, `wms_product`):**
+   - Mỗi nhà cung cấp có mã duy nhất (`SUP-*`) và liên kết danh mục ngành hàng được phép cung ứng qua bảng trung gian `wms_supplier_category`.
+   - Sản phẩm (`wms_product`) gắn trực tiếp `supplier_id`, `category_id`, điều kiện bảo quản (`storage_condition`: `AMBIENT`, `COOL`, `COLD`, `SECURE`) và ngưỡng tồn kho.
+2. **Khởi tạo Đơn nhập (`wms_inbound_order`, `wms_inbound_order_item`):**
+   - Trưởng kho (`ROLE_WAREHOUSE_MANAGER`) hoặc Quản trị viên (`ROLE_ADMIN`) tạo đơn PO với trạng thái `PENDING`.
+   - Mỗi dòng đơn lưu `product_id`, `expected_qty`, `received_qty`, `rejected_qty`, `stocked_qty`, `unit_price`.
+3. **Tiếp nhận hàng & Kiểm định QC (`InboundService.receiveInboundOrder`):**
+   - Thủ kho thực hiện kiểm nhận tại cổng Staging, ghi nhận `received_qty` (tổng số lượng kiểm nhận `>= rejected_qty`) và `rejected_qty` (hàng lỗi); số lượng đạt QC thực tế là `netAccepted = received_qty - rejected_qty`.
+   - Hệ thống kiểm tra dung sai vượt giao tối đa **+10%** trên `netAccepted` (phần đạt chuẩn cộng dồn) và **từ chối lô đã hết hạn** (`expiryDate < LocalDate.now()`).
+   - Nếu sản phẩm quản lý lô (`is_batch_managed`), hệ thống tạo hoặc ánh xạ bản ghi `wms_product_batch` (`batch_number`, `manufacture_date`, `expiry_date`, `status = 'ACTIVE'`).
+   - Nếu toàn bộ hàng bị từ chối (`received_qty > 0`, `rejected_qty == received_qty`, tức `netAccepted = 0`), đơn chuyển thẳng sang `CLOSED_NO_STOCK` và không sinh tồn kho khả dụng.
+4. **Cất kệ Put-away (`InboundService.suggestOptimalPutAwayLocation` & `executePutaway`):**
+   - Quy tắc ánh xạ phân khu (`StorageConditionUtil`):
+     - `AMBIENT` → `ZONE_A` (Kho khô)
+     - `COOL` / `COLD` → `ZONE_B` (Kho mát/lạnh `2°C - 8°C`)
+     - `SECURE` → `ZONE_C` (Khu an ninh cao)
+     - Hàng thương mại đạt QC **bị cấm** cất vào `ZONE_QUA` (Khu cách ly).
+   - Kiểm tra tải trọng khả dụng của ô đích (`location.max_weight_kg >= currentWeight + itemWeight`). Hàng nặng (`> 100kg` theo trọng lượng đơn vị/kiện cấu hình) ưu tiên gợi ý tầng trệt (`S01`).
+   - Khi hoàn tất hoặc cất từng phần, hệ thống kiểm tra khóa lạc quan bằng `expectedStockedQty` (trả `409 CONCURRENCY_CONFLICT` nếu bị cất trùng), cộng `wms_inventory.on_hand_qty` và ghi `wms_stock_ledger` (`transaction_type = 'INBOUND'`). Đơn chuyển sang `PARTIALLY_STOCKED` hoặc `STOCKED`; Trưởng kho có thể chốt thiếu sang `SHORT_CLOSED` khi khu đệm Staging đã trống.
 
 ---
 
-### 2.2. Lõi Tồn Kho & Các Nghiệp Vụ Song Song (Core Inventory & Parallel Operations)
+### 2.2. Lõi Tồn Kho & Các Nghiệp Vụ Song Song
 
-Lõi tồn kho là "trái tim" của hệ thống, quản lý số dư và tính toàn vẹn thông qua các nghiệp vụ song song:
-
-#### A. Bộ 3 Bất Biến Tồn Kho (`wms_inventory`)
-- `on_hand_qty`: Tồn kho vật lý thực tế có trong ô kệ.
-- `reserved_qty`: Số lượng đã được giữ chỗ cho các đơn xuất hàng (chưa mang ra khỏi kho).
-- `available_qty`: Số lượng còn lại thực sự có thể bán/xuất.
-- **Ràng buộc Database bắt buộc:**
+#### A. Bộ 3 chỉ số tồn kho (`wms_inventory`)
+- `on_hand_qty`: Tồn kho vật lý thực tế trong ô kệ.
+- `reserved_qty`: Số lượng đang bị giữ chỗ (bởi đơn xuất `ALLOCATED`/`PICKING` hoặc giữ chỗ thủ công).
+- `available_qty`: Tồn kho khả dụng = `on_hand_qty - reserved_qty`, được tính trong Java Entity và View `v_stock_summary` (loại trừ `ZONE_QUA` và lô không `ACTIVE`/đã hết hạn).
+- **Ràng buộc MySQL 8.0 thực tế (`V1__init_schema.sql`):**
   ```sql
-  CONSTRAINT chk_reserved_le_onhand CHECK (reserved_qty <= on_hand_qty)
-  available_qty INT GENERATED ALWAYS AS (on_hand_qty - reserved_qty) STORED
+  CONSTRAINT chk_inventory_qty CHECK (((on_hand_qty >= reserved_qty) and (reserved_qty >= 0)))
   ```
 
-#### B. Sổ Cái Thẻ Kho Bất Biến (`wms_stock_ledger`)
-- Mọi biến động tăng/giảm tồn kho đều phải ghi một dòng vào `wms_stock_ledger`.
-- Bảng có Trigger `trg_stock_ledger_prevent_modification` **chặn 100% lệnh UPDATE và DELETE** (Append-Only Audit Log).
-- Cột `balance_after`: Ghi nhận chính xác số dư `on_hand_qty` ngay sau biến động.
-- Trigger `trg_validate_stock_ledger_balance` sẽ tự động đối soát: nếu `balance_after != wms_inventory.on_hand_qty`, transaction lập tức bị `ROLLBACK`.
+#### B. Sổ cái thẻ kho bất biến (`wms_stock_ledger`)
+- Mọi biến động tăng/giảm tồn kho (`INBOUND`, `OUTBOUND`, `TRANSFER`, `ADJUSTMENT`) đều ghi bút toán mới vào `wms_stock_ledger` kèm `balance_after` và `unit` thực của sản phẩm.
+- Hai Trigger MySQL trong `V2__views_triggers_and_security.sql` là `trg_ledger_no_update` và `trg_ledger_no_delete` chặn 100% thao tác `UPDATE` và `DELETE` (`SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Stock ledger is append-only'`).
 
-#### C. Điều Chuyển Nội Bộ (`wms_stock_transfer`)
-- Cho phép di chuyển hàng hóa giữa các ô/kệ (để gom hàng, dọn ô, hoặc cân bằng tải trọng kệ).
-- Trigger `trg_wms_stock_transfer_warehouse_check` bắt buộc: `from_location_id` và `to_location_id` phải cùng thuộc `warehouse_id` của lệnh điều chuyển.
+#### C. Điều chuyển nội bộ & Cách ly (`wms_stock_transfer`, `StockTransferService`)
+- Cho phép chuyển hàng giữa hai ô thuộc **cùng một chi nhánh kho** (kiểm tra ở tầng Service `StockTransferService` và khóa theo thứ tự `location_id` tăng dần).
+- Chặn chuyển vào ô bảo trì (`is_active = false`), chặn vượt tải trọng `max_weight_kg` của ô đích, và bắt buộc lô `QUARANTINE`/`EXPIRED` chỉ được chuyển vào `ZONE_QUA` (ngược lại hàng `ACTIVE` thương mại không được chuyển vào `ZONE_QUA` nếu chưa cách ly lô).
+- Ghi nhận 2 bút toán đối ứng (`-qty` tại ô nguồn, `+qty` tại ô đích) trong `wms_stock_ledger`.
 
-#### D. Kiểm Kê Thực Tế Định Kỳ (`wms_inventory_audit`, `wms_inventory_audit_item`)
-- Áp dụng kỹ thuật kiểm kê mù (Blind Count): nhân viên đi đếm thực tế `counted_qty` mà không nhìn thấy trước số hệ thống.
-- Cột tự sinh: `difference_qty = counted_qty - system_qty`.
-- Khóa ngoại phức hợp `fk_audit_item_inventory` bắt buộc: chỉ được kiểm kê bộ ba `(location_id, product_id, batch_id)` thực sự tồn tại trong `wms_inventory`.
+#### D. Kiểm kê mù 2 vòng & Phân tách nhiệm vụ SoD (`wms_inventory_audit`, `wms_inventory_audit_item`, `wms_stock_adjustment`)
+- **Khởi tạo (`IN_PROGRESS`):** Chốt snapshot `system_qty` tại thời điểm tạo phiếu. Chỉ mục `fk_audit_item_inventory` là `KEY` (không phải Foreign Key cứng) để hỗ trợ ghi nhận hàng phát sinh ngoài sổ sách (`Unexpected Stock`).
+- **Kiểm kê mù (Blind Count):** API ẩn hoàn toàn `system_qty`, `difference_qty` và `discrepancies_count` đối với `ROLE_OPERATOR` cho đến khi phiếu đạt trạng thái `APPROVED`.
+- **Đếm lại Vòng 2 (`recount`):** Khi phát hiện chênh lệch lớn hoặc cần xác minh, hệ thống yêu cầu đếm lại bởi nhân sự **khác với người đã đếm Vòng 1**.
+- **Phê duyệt & Cân đối SoD (`reconcile`):** Người tạo phiếu, người đếm Vòng 1 và người đếm lại Vòng 2 **bị chặn tự phê duyệt cân đối**. Khi Trưởng kho/Admin độc lập phê duyệt (`APPROVED`), hệ thống tạo chứng từ `wms_stock_adjustment` (`ADJ-AUD-...`), gán `on_hand_qty = counted_qty` và ghi bút toán `ADJUSTMENT` vào `wms_stock_ledger`.
 
-#### E. Cân Chỉnh Tồn Kho Sau Kiểm Kê (`wms_stock_adjustment`, `wms_stock_adjustment_item`)
-- Khi phiếu kiểm kê có chênh lệch (`difference_qty != 0`), hệ thống tạo Phiếu điều chỉnh tồn kho `wms_stock_adjustment` kèm chi tiết `wms_stock_adjustment_item`.
-- Khi Trưởng kho phê duyệt (`APPROVED`):
-  - Cập nhật lại `wms_inventory.on_hand_qty = actual_qty`.
-  - Ghi bút toán điều chỉnh vào `wms_stock_ledger` với `transaction_type = 'ADJUSTMENT'` và `qty_change = adjusted_qty`.
-
-#### F. Quản Lý Hạn Dùng & Giải Thuật FEFO (`wms_product_batch`)
-- Quản lý trạng thái lô: `ACTIVE` (được xuất), `QUARANTINE` (cách ly), `EXPIRED` (hết hạn), `RECALLED` (thu hồi).
-- Partial Index chuyên biệt `idx_batch_fefo_active` giúp Database Engine tối ưu hóa đường dẫn truy vấn bằng **Index Scan** thay vì quét tuần tự toàn bộ bảng (Sequential Scan).
+#### E. Quản lý lô & Hạn dùng FEFO (`wms_product_batch`)
+- Trạng thái lô: `ACTIVE`, `QUARANTINE`, `EXPIRED`, `RECALLED`.
+- Chỉ mục composite `idx_batch_fefo_active (product_id, expiry_date, status)` trên MySQL 8.0 tối ưu truy vấn cấp phát theo hạn dùng sớm nhất (`FEFO`).
 
 ---
 
-### 2.3. Dòng Xuất Kho & Giao Vận (Outbound Stream)
+### 2.3. Dòng Xuất Kho FEFO & Xuất Trả Nhà Cung Cấp (Outbound & RTV)
 
-```
-Outbound Order ──► Stock Reservation ──► Picking (FEFO) ──► Packing & QC ──► Shipping ──► Stock Ledger
+```text
+wms_outbound_order (SO / RTV) ──► allocateOutboundOrderFefo (Lock & Reservation) ──► confirmPicking (PICKING) ──► dispatchOutboundOrder ──► wms_stock_ledger
 ```
 
-1. **Bước 1: Đơn xuất hàng (`wms_outbound_order`, `wms_outbound_order_item`)**
-   - Tiếp nhận Sales Order (SO) từ khách hàng/hệ thống bán hàng, trạng thái khởi tạo `PENDING`.
-2. **Bước 2: Khóa giữ chỗ tồn kho (`wms_stock_reservation` + Pessimistic Lock)**
-   - Hệ thống dùng **Pessimistic Locking (`SELECT FOR UPDATE`)** trên dòng `wms_inventory` tương ứng để chống Race Condition.
-   - Tạo bản ghi trong bảng `wms_stock_reservation` (`outbound_order_id`, `location_id`, `product_id`, `batch_id`, `reserved_qty`, `status = 'RESERVED'`).
-   - Tăng `wms_inventory.reserved_qty += requestedQty`. Lúc này `available_qty` tự động giảm.
-3. **Bước 3: Phân bổ & Sinh lộ trình nhặt hàng (`wms_pick_allocation`)**
-   - Hệ thống quét các Lô còn hạn sử dụng gần nhất theo giải thuật FEFO.
-   - Tạo bản ghi trong `wms_pick_allocation` (có đầy đủ khóa ngoại 3 chiều: Order Item + Batch + Inventory).
-   - Sắp xếp thứ tự các điểm dừng lấy hàng (Pick List) tối ưu theo tọa độ: `Aisle` $\rightarrow$ `Rack` $\rightarrow$ `Shelf` để nhân viên nhặt hàng đi theo 1 chiều duy nhất, không phải đi vòng vèo.
-   - Sau khi nhặt xong, chuyển trạng thái sang `PICKED`.
-4. **Bước 4: Đóng gói kiện hàng & Kiểm đếm QC (`wms_package`, `wms_package_item`)**
-   - Hàng được tập kết về bàn đóng gói (Packing Station).
-   - Hệ thống tạo Kiện hàng `wms_package` (`package_code`, `tracking_number`, `weight_kg`, `packed_by`).
-   - Nhân viên quét mã Barcode từng sản phẩm đối chiếu với Pick List, lưu chi tiết vào `wms_package_item`, đóng thùng và dán niêm phong (`SEALED`).
-5. **Bước 5: Vận đơn xuất kho & Giao vận (`wms_shipment`)**
-   - Tạo Chuyến xuất kho `wms_shipment` (`shipment_code`, `carrier_name`, `vehicle_number`, `driver_name`).
-   - Khi xe lăn bánh rời cổng kho (`DISPATCHED`):
-     - Giải phóng giữ chỗ: `wms_stock_reservation.status = 'RELEASED'`, `wms_inventory.reserved_qty -= qty`.
-     - Trừ tồn kho vật lý: `wms_inventory.on_hand_qty -= qty`.
-     - Ghi nhận bút toán xuất kho vào Sổ cái `wms_stock_ledger` (`transaction_type = 'OUTBOUND'`).
-     - Đơn xuất chuyển trạng thái sang `SHIPPED`.
+1. **Tạo đơn xuất (`wms_outbound_order`, `wms_outbound_order_item`):**
+   - Hỗ trợ 2 loại đơn: xuất bán/giao khách (`SO-*`, đối tác `CUST-*`) và xuất trả nhà cung cấp (`RTV-*`, đối tác `SUP-*`), khởi tạo ở trạng thái `PENDING`.
+2. **Cấp phát FEFO & Giữ chỗ (`OutboundService.allocateOutboundOrderFefo`):**
+   - Dùng `@Lock(LockModeType.PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`) trên `wms_inventory` để chống bán lố (Overselling).
+   - Đơn `SO-*` chỉ lấy từ lô `ACTIVE` chưa hết hạn tại các phân khu thương mại (loại trừ `ZONE_QUA`), sắp xếp theo **`expiry_date ASC`** (`idx_batch_fefo_active`). Đơn `RTV-*` cho phép lấy từ lô `QUARANTINE`/`EXPIRED` (kể cả tại `ZONE_QUA`) để trả về nhà cung cấp.
+   - Sinh bản ghi `wms_stock_reservation` (`status = 'RESERVED'`) và `wms_pick_allocation` (`status = 'ALLOCATED'`), tăng `wms_inventory.reserved_qty`, chuyển đơn sang `ALLOCATED`.
+3. **Tối ưu Lộ trình Nhặt hàng 2D & Xác nhận Lấy hàng (`warehouseRoutingEngine.ts`, `OutboundService.confirmPicking` — `PICKING`):**
+   - **Tối ưu lộ trình (Picking Path Optimization — tách biệt với bước cấp phát FEFO):** Từ danh sách ô kệ đã cấp phát, Frontend mô hình hóa sơ đồ kho thành đồ thị lưới trực giao (hành lang chính `Y=450`, hành lang trên `Y=55`, các dãy `A01, A02, B01, B02`) và tính lộ trình di chuyển bằng **Dijkstra Shortest Path** (`calculateDijkstraShortestRoute`) hoặc **S-Shape Heuristic** (`calculateSShapeHeuristicRoute`).
+   - Thủ kho thực hiện lấy hàng và xác nhận (hỗ trợ lấy thiếu `Short-Pick`: `pickedQty <= allocatedQty`).
+   - Nếu hủy đơn khi đang `ALLOCATED` hoặc `PICKING` (`cancelOutboundOrder`), hệ thống giải phóng toàn bộ `reserved_qty` về `available_qty` và ghi cảnh báo `PUTBACK` nếu hàng đã rời kệ.
+4. **Xuất kho (`OutboundService.dispatchOutboundOrder` — `DISPATCHED`):**
+   - Trừ `on_hand_qty` và `reserved_qty` theo số lượng thực xuất, chuyển `wms_stock_reservation` sang `RELEASED`, `wms_pick_allocation` sang `PICKED`, `wms_outbound_order_item` sang `SHIPPED`, `wms_outbound_order` sang `DISPATCHED` và ghi bút toán `OUTBOUND` vào `wms_stock_ledger`.
 
 ---
 
-### 2.4. Phân Hệ Quản Trị & Hạ Tầng (Governance & Event-Driven Platform)
+### 2.4. Phân Hệ Quản Trị, Báo Cáo Bất Đồng Bộ & Kora AI
 
-1. **Phân quyền RBAC chuẩn doanh nghiệp:**
-   - Người dùng gắn với nhiều vai trò qua `wms_user_role`.
-   - Vai trò gắn với nhiều quyền qua `wms_role_permission`.
-   - Tuyệt đối không dùng `wms_user.role_id` đơn lẻ để đảm bảo tính mở rộng linh hoạt.
-2. **Truy vết kiểm toán (Audit Trail):**
-   - Mọi bảng giao dịch đều lưu vết: `created_by`, `performed_by`, `approved_by` liên kết trực tiếp tới `wms_user(id)`.
-   - Thời gian chuẩn múi giờ quốc tế: `TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP`.
-3. **Transactional Outbox & Xử lý bất đồng bộ (RabbitMQ):**
-   - Các thao tác xuất báo cáo nặng (kết xuất hàng triệu dòng lịch sử) không chạy đồng bộ trên REST API.
-   - Service ghi nhận task vào bảng `wms_report_job` và đẩy message vào hàng đợi RabbitMQ (`report.export.queue`).
-   - `ExcelStreamingWorker` ngầm lấy task, dùng Apache POI `SXSSFWorkbook` (Streaming) kết xuất trực tiếp lên MinIO S3, sau đó cập nhật trạng thái `COMPLETED` kèm link tải an toàn.
+1. **Quản trị RBAC, Cô lập Kho & Phiên đăng nhập:**
+   - Phân quyền động nhiều-nhiều qua `wms_user_role` và `wms_role_permission`, kết hợp cô lập phạm vi kho qua `wms_user_warehouse_access` (`WarehouseAccessService`) và ẩn giá vốn/giá bán (`PRICE_VIEW`) với Thủ kho.
+   - Nhật ký an ninh (`wms_audit_log`) và quản lý phiên (`wms_user_session`) giới hạn tối đa **2 thiết bị đồng thời theo FIFO**, khóa Brute-Force lũy tiến trên Redis.
+2. **Báo cáo Excel bất đồng bộ (`ReportJobController`, `ReportTaskProducer`, `ReportTaskConsumer`, `ExcelStreamingWorker`):**
+   - Tạo bản ghi `wms_report_job` (`QUEUED`, lưu `report_month`, `warehouse_id`, `created_by`), đẩy `ReportTaskMessage` (kèm cờ `includePrices`) vào RabbitMQ (`wms.report.task.queue`). Có cơ chế fallback đồng bộ nếu broker chưa bật (`auto-startup=false`).
+   - `ReportTaskConsumer` gọi `ExcelStreamingWorker` (`SXSSFWorkbook`) sinh file tạm kiểm tra thành công, cập nhật `COMPLETED` rồi xóa tệp tạm trong `finally`. Khi người dùng tải qua `GET /reports/jobs/{id}/download`, hệ thống kiểm tra quyền sở hữu và sinh lại file Excel on-the-fly (`ByteArrayResource`).
+3. **Thông báo thời gian thực SSE (`NotificationController`, `NotificationService`):**
+   - Duy trì kết nối SSE `/notifications/stream`, lọc thông báo `blindProtected = true` khỏi `ROLE_OPERATOR` và cô lập theo `warehouseId`.
+4. **Trợ lý Kora AI (`SmartQueryController`, `AiChatService`, `GeminiDiagnosticService`, `SqlAstSanitizer`):**
+   - Nhánh Function Calling (`WmsDiagnosticTools`) thực thi 4 công cụ Read-Only; nhánh Text-to-SQL qua `SqlAstSanitizer` (`JSqlParser 4.9`) chỉ cho phép `SELECT` từ `v_stock_summary` và `v_expiring_batches`, tự động tiêm `warehouse_code` vào cả CTE/subquery và ép `LIMIT` (mặc định `50`, tối đa `100`).
 
 ---
 
 ## 3. 6 NGUYÊN TẮC CỐT TỬ & BẤT BIẾN KỸ THUẬT (CRITICAL INVARIANTS)
 
-Trước khi viết bất kỳ dòng code Service hay Controller nào, **cả 2 thành viên bắt buộc phải tuân thủ nghiêm ngặt 6 nguyên tắc sau**:
+### Nguyên tắc 1: Thứ tự cập nhật Tồn kho & Sổ cái (Ledger Protocol)
+1. Cập nhật `wms_inventory` (`on_hand_qty`, `reserved_qty`) trong transaction trước.
+2. Chèn bút toán mới vào `wms_stock_ledger` với `balance_after` khớp số dư `on_hand_qty` sau cập nhật và đúng `unit` của sản phẩm.
 
-### ⚠️ Nguyên tắc 1: Thứ tự Transaction Sổ Cái (Ledger Protocol)
-> **Quy tắc bắt buộc:**
-> 1. Bước 1: `UPDATE wms_inventory` (cập nhật số dư `on_hand_qty` mới)
-> 2. Bước 2: `INSERT wms_stock_ledger` (ghi `balance_after` = số dư mới vừa cập nhật)
->
-> **Lý do:** Trigger CSDL `trg_validate_stock_ledger_balance` đọc `wms_inventory.on_hand_qty` trong cùng transaction để đối soát. Nếu làm ngược lại (Insert Sổ cái trước khi Update Tồn kho), trigger sẽ chặn và bắn exception:
-> `VI PHẠM ĐỐI SOÁT SỐ DƯ: balance_after không khớp với on_hand_qty!`
+### Nguyên tắc 2: Khóa bi quan & Thứ tự khóa chống Deadlock
+- Mọi thao tác giữ hàng/trừ hàng (`InventoryLockService`, `OutboundService`) phải dùng `SELECT ... FOR UPDATE` (`PESSIMISTIC_WRITE`) trên `wms_inventory`.
+- Khi điều chuyển giữa hai ô kệ (`StockTransferService`), luôn khóa theo thứ tự **`location_id` tăng dần** (`Math.min(fromId, toId)` trước, `Math.max(fromId, toId)` sau) để triệt tiêu nguy cơ Deadlock vòng tròn.
 
-### ⚠️ Nguyên tắc 2: Thứ tự Khóa dữ liệu chống Deadlock (Lock Ordering)
-> Khi một đơn hàng xuất cần giữ hàng cho nhiều mặt hàng/nhiều ô kệ cùng lúc:
-> - **Luôn sắp xếp thứ tự các ô cần khóa theo ID tăng dần (`location_id ASC, product_id ASC, batch_id ASC`) trước khi gọi `SELECT ... FOR UPDATE`.**
-> - **Lý do:** Nếu Luồng 1 khóa A rồi khóa B, trong khi Luồng 2 khóa B rồi khóa A $\rightarrow$ MySQL InnoDB sẽ xảy ra **Deadlock** và huỷ một trong hai giao dịch. Sắp xếp thứ tự khóa triệt tiêu 100% nguy cơ Deadlock.
+### Nguyên tắc 3: Tính bất biến của Sổ cái (`Append-Only`)
+- Không thực hiện `UPDATE` hoặc `DELETE` trên `wms_stock_ledger` (bị chặn bởi Trigger `trg_ledger_no_update` và `trg_ledger_no_delete`). Mọi sai lệch đều xử lý bằng bút toán bù trừ `ADJUSTMENT` mới.
 
-### ⚠️ Nguyên tắc 3: Tính Bất Biến Tuyệt Đối của Sổ Cái (Ledger Immutability)
-> - Bảng `wms_stock_ledger` là tài liệu pháp lý và kế toán kho. **Không bao giờ được viết câu lệnh UPDATE hoặc DELETE trên bảng này.**
-> - Nếu phát hiện số liệu sai lệch hoặc hàng hỏng: BẮT BUỘC thực hiện giao dịch bù trừ (Compensating Transaction) bằng cách chèn thêm một dòng mới với `transaction_type = 'ADJUSTMENT'`.
+### Nguyên tắc 4: Cô lập phạm vi Kho & Bảo vệ Khu Cách Ly (`ZONE_QUA`)
+- Mọi lệnh nhập, xuất, chuyển kho, kiểm kê và báo cáo/AI đều phải kiểm tra `WarehouseAccessService` để chặn truy cập chéo kho trái phép.
+- Hàng thương mại không được cất vào `ZONE_QUA`; hàng trong `ZONE_QUA` bị loại khỏi `available_qty` thương mại và chỉ xuất qua luồng `RTV-*`.
 
-### ⚠️ Nguyên tắc 4: Ranh Giới Toàn Vẹn Kho (Warehouse Isolation)
-> - Một đơn điều chuyển `wms_stock_transfer` chỉ hợp lệ khi cả ô xuất phát (`from_location_id`) và ô đích đến (`to_location_id`) đều cùng thuộc `warehouse_id` của lệnh đó.
-> - Trigger `trg_wms_stock_transfer_warehouse_check` đã được cài đặt sẵn tại tầng CSDL để cưỡng chế quy tắc này.
+### Nguyên tắc 5: Toàn vẹn phân bổ & Phân tách nhiệm vụ (SoD)
+- `wms_pick_allocation` liên kết chặt 3 chiều (`outbound_order_item`, `product_batch`, `wms_inventory`) cùng `product_id`.
+- Kiểm kê mù (`Blind Count`) ẩn tồn hệ thống với Thủ kho, tách riêng người đếm Vòng 1 vs Vòng 2, và chặn người tạo/đếm tự phê duyệt cân đối.
 
-### ⚠️ Nguyên tắc 5: Ràng Buộc Phân Bổ Nhặt Hàng (Pick Allocation Integrity)
-> - Bảng `wms_pick_allocation` bắt buộc phải có trường `product_id`.
-> - Ràng buộc khóa ngoại phức hợp đảm bảo: Sản phẩm được nhặt (`product_id`) phải trùng khớp 100% với Sản phẩm của dòng đơn hàng (`outbound_order_item.product_id`) và Sản phẩm của lô hàng (`product_batch.product_id`). Tuyệt đối không thể nhặt nhầm quả táo cho dòng đơn mua quả cam.
-
-### ⚠️ Nguyên tắc 6: Chuẩn Xác Khi Thuyết Minh Kỹ Thuật (No False Claims)
-> - **Lưu ý:** Thuật toán FEFO hoạt động dựa trên Index Scan của Database, tối ưu theo chỉ mục `(expiry_date, id)`.
-> - **Cách giải thích chuẩn kỹ thuật phần mềm:** *"Hệ thống sử dụng Partial B-Tree Index lọc trước các lô trạng thái ACTIVE và sắp xếp theo hạn sử dụng. Điều này giúp Database Planner chọn đường dẫn **Index Scan / Index Range Scan** thay vì phải quét toàn bộ bảng **Sequential Scan**, giảm thiểu I/O đĩa từ hàng nghìn block xuống chỉ vài phép đọc index."* (Chứng minh bằng `EXPLAIN ANALYZE`).
+### Nguyên tắc 6: Chuẩn xác khi thuyết minh kỹ thuật
+- Thuật toán FEFO dùng composite index `idx_batch_fefo_active (product_id, expiry_date, status)` trên MySQL 8.0 InnoDB (không mô tả nhầm thành Partial Index hay cú pháp `TIMESTAMPTZ` của PostgreSQL).
 
 ---
 
-## 4. BẢN ĐỒ STATE MACHINE (MÁY TRẠNG THÁI CÁC ĐƠN TỪ)
+## 4. BẢN ĐỒ STATE MACHINE (MÁY TRẠNG THÁI THỰC TẾ)
 
-Để giao diện Frontend và API Backend không bị lỗi nhảy cóc bước, hãy tuân thủ vòng đời trạng thái sau:
-
-### 1. Inbound Order (Đơn Nhập Kho)
+### 4.1. Inbound Order (`wms_inbound_order.status`)
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING: Khởi tạo PO
-    PENDING --> RECEIVING: Hàng đến cổng, bắt đầu đếm
-    RECEIVING --> RECEIVED: Kiểm đếm xong, sinh Lô hàng
-    RECEIVED --> PUTAWAY_COMPLETED: Đã cất hàng vào ô kệ
+    PENDING --> RECEIVED: Kiểm nhận QC đạt 1 phần / toàn bộ
+    PENDING --> CLOSED_NO_STOCK: Từ chối QC 100% (rejectedQty == receivedQty > 0)
     PENDING --> CANCELLED: Hủy đơn trước khi nhận
+    RECEIVED --> PARTIALLY_STOCKED: Cất kệ một phần từ Staging
+    RECEIVED --> STOCKED: Cất kệ đủ toàn bộ hàng đạt QC
+    PARTIALLY_STOCKED --> RECEIVED: Nhận bổ sung đợt giao tiếp theo
+    PARTIALLY_STOCKED --> STOCKED: Cất kệ hết phần còn lại
+    PARTIALLY_STOCKED --> SHORT_CLOSED: Chốt thiếu (khi Staging = 0)
 ```
 
-### 2. Outbound Order (Đơn Xuất Kho)
+### 4.2. Outbound Order (`wms_outbound_order.status`)
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: Khách đặt hàng
-    PENDING --> ALLOCATED: Đã khóa giữ hàng (Reserved) & sinh FEFO Pick List
-    ALLOCATED --> PICKED: Thủ kho lấy hàng xong khỏi kệ
-    PICKED --> PACKED: Đóng thùng & dán tem vận chuyển
-    PACKED --> SHIPPED: Xuất giao xe tải (Trừ on_hand, trừ reserved, ghi Sổ cái)
-    PENDING --> CANCELLED: Hủy đơn (Giải phóng reserved_qty nếu có)
+    [*] --> PENDING: Tạo đơn SO-* hoặc RTV-*
+    PENDING --> ALLOCATED: Cấp phát FEFO & Giữ chỗ (Pessimistic Lock)
+    PENDING --> CANCELLED: Hủy đơn chờ
+    ALLOCATED --> PICKING: Thủ kho xác nhận lấy hàng (đủ hoặc Short-Pick)
+    ALLOCATED --> CANCELLED: Hủy đơn & giải phóng reserved_qty
+    PICKING --> DISPATCHED: Xuất kho thực tế, trừ tồn & ghi Sổ cái
+    PICKING --> CANCELLED: Hủy khi đang lấy (cảnh báo PUTBACK + giải phóng reserved_qty)
 ```
 
-### 3. Inventory Audit (Phiếu Kiểm Kê)
+### 4.3. Inventory Audit (`wms_inventory_audit.status`)
 ```mermaid
 stateDiagram-v2
-    [*] --> PLANNED: Lên kế hoạch kiểm kê
-    PLANNED --> IN_PROGRESS: Đang đi đếm mù (Blind Count)
-    IN_PROGRESS --> COUNTED: Đã đếm xong toàn bộ ô
-    COUNTED --> APPROVED: Trưởng kho duyệt kết quả
-    APPROVED --> ADJUSTED: Tự động cân chỉnh tồn kho & ghi Sổ cái
+    [*] --> IN_PROGRESS: Khởi tạo phiếu & chốt snapshot system_qty
+    IN_PROGRESS --> COMPLETED: Hoàn tất ghi nhận đếm mù (Vòng 1)
+    COMPLETED --> COMPLETED: Đếm lại Vòng 2 (khác người đếm Vòng 1)
+    COMPLETED --> APPROVED: Trưởng kho/Admin độc lập phê duyệt & cân đối SoD
+    COMPLETED --> CANCELLED: Hủy phiếu khi chưa phê duyệt
+    IN_PROGRESS --> CANCELLED: Hủy phiếu kiểm kê
 ```
 
 ---
+
+## 5. PHÂN ĐỊNH TRẠNG THÁI TRIỂN KHAI & HƯỚNG PHÁT TRIỂN
+
+- **Đã triển khai hoàn chỉnh:** Toàn bộ luồng Inbound QC/Put-away, Outbound FEFO/Short-Pick/RTV, Stock Transfer, Blind Count 2 vòng + SoD, Immutable Stock Ledger (`trg_ledger_no_update`, `trg_ledger_no_delete`), RabbitMQ Reporting (`wms.report.task.queue`), SSE Notifications và Kora AI (`WmsDiagnosticTools` + `SqlAstSanitizer`).
+- **Chưa triển khai hoàn thiện (mới có hạ tầng/schema dự phòng):**
+  - `wms_outbox_event` mới tạo bảng và Entity dự phòng, chưa có Outbox Scheduler/Poller.
+- **Hướng phát triển tương lai:** Bổ sung Outbox Poller cho các sự kiện kho vận liên phân hệ để tăng cường độ tin cậy phân phối sự kiện bất đồng bộ.

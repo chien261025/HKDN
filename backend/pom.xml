@@ -22,7 +22,6 @@
         <java.version>25</java.version>
         <poi.version>5.2.5</poi.version>
         <jsqlparser.version>4.9</jsqlparser.version>
-        <minio.version>8.6.0</minio.version>
         <jwt.version>0.12.5</jwt.version>
     </properties>
     
@@ -47,10 +46,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -104,13 +99,6 @@
             <version>${poi.version}</version>
         </dependency>
 
-        <!-- MinIO Client (Lưu trữ S3) -->
-        <dependency>
-            <groupId>io.minio</groupId>
-            <artifactId>minio</artifactId>
-            <version>${minio.version}</version>
-        </dependency>
-
         <!-- JSqlParser: AST Parser bảo vệ an toàn cho Text-to-SQL AI -->
         <dependency>
             <groupId>com.github.jsqlparser</groupId>
@@ -142,11 +130,6 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

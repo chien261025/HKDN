@@ -6,8 +6,6 @@ import com.wms.common.response.ApiResponse;
 
 import com.wms.module.masterdata.entity.Location;
 
-import com.wms.module.order.dto.request.FefoOrderRequest;
-
 import com.wms.module.order.dto.request.ReceiveInboundRequest;
 
 import com.wms.module.order.dto.request.SuggestLocationRequest;
@@ -15,8 +13,6 @@ import com.wms.module.order.dto.request.SuggestLocationRequest;
 import com.wms.module.order.dto.response.PickListItemResponse;
 
 import com.wms.module.order.entity.InboundOrder;
-
-import com.wms.module.order.entity.OutboundOrder;
 
 import com.wms.module.order.service.InboundService;
 
@@ -58,16 +54,54 @@ public class OrderController {
 
     private final OutboundService outboundService;
 
-
+    private final com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
 
     @GetMapping("/inbound")
-
     @Operation(summary = "Lấy danh sách đơn nhập hàng PO", description = "Trả về danh sách đơn đặt mua hàng từ nhà cung cấp, hỗ trợ lọc theo kho")
-
     public ApiResponse<List<InboundOrder>> getAllInboundOrders(@RequestParam(required = false) Long warehouseId) {
+        boolean showPrice = warehouseAccessService.canViewPrices();
+        List<InboundOrder> orders = inboundService.getAllInboundOrders(warehouseId);
+        if (showPrice) {
+            return ApiResponse.success("Lấy danh sách đơn nhập kho thành công!", orders);
+        }
+        List<InboundOrder> sanitized = orders.stream().map(o -> maskInboundPrices(o)).toList();
+        return ApiResponse.success("Lấy danh sách đơn nhập kho thành công!", sanitized);
+    }
 
-        return ApiResponse.success("Lấy danh sách đơn nhập kho thành công!", inboundService.getAllInboundOrders(warehouseId));
-
+    private InboundOrder maskInboundPrices(InboundOrder o) {
+        List<com.wms.module.order.entity.InboundOrderItem> maskedItems = o.getItems() == null ? List.of()
+                : o.getItems().stream().map(it -> {
+                    com.wms.module.masterdata.entity.Product maskedProd = null;
+                    if (it.getProduct() != null) {
+                        var sp = it.getProduct();
+                        maskedProd = com.wms.module.masterdata.entity.Product.builder()
+                                .id(sp.getId()).sku(sp.getSku()).barcode(sp.getBarcode()).name(sp.getName())
+                                .description(sp.getDescription()).categoryId(sp.getCategoryId()).supplierId(sp.getSupplierId())
+                                .unit(sp.getUnit()).brand(sp.getBrand()).origin(sp.getOrigin()).imageUrl(sp.getImageUrl())
+                                .storageCondition(sp.getStorageCondition()).weightKg(sp.getWeightKg())
+                                .lengthCm(sp.getLengthCm()).widthCm(sp.getWidthCm()).heightCm(sp.getHeightCm())
+                                .safetyStock(sp.getSafetyStock()).reorderPoint(sp.getReorderPoint()).maxStock(sp.getMaxStock())
+                                .businessStatus(sp.getBusinessStatus())
+                                .isBatchManaged(sp.getIsBatchManaged()).isExpiryManaged(sp.getIsExpiryManaged())
+                                .shelfLifeDays(sp.getShelfLifeDays()).outboundStrategy(sp.getOutboundStrategy())
+                                .packagingUnit(sp.getPackagingUnit()).conversionRate(sp.getConversionRate())
+                                .isActive(sp.getIsActive()).deletedAt(sp.getDeletedAt())
+                                .purchasePrice(null).sellingPrice(null).build();
+                    }
+                    return com.wms.module.order.entity.InboundOrderItem.builder()
+                            .id(it.getId()).productId(it.getProductId()).product(maskedProd)
+                            .productBatchId(it.getProductBatchId()).batchNumber(it.getBatchNumber())
+                            .manufactureDate(it.getManufactureDate()).expiryDate(it.getExpiryDate())
+                            .expectedQty(it.getExpectedQty()).receivedQty(it.getReceivedQty())
+                            .rejectedQty(it.getRejectedQty()).stockedQty(it.getStockedQty())
+                            .overDeliveryTolerancePct(it.getOverDeliveryTolerancePct())
+                            .unitPrice(null).status(it.getStatus()).createdAt(it.getCreatedAt()).build();
+                }).toList();
+        return InboundOrder.builder()
+                .id(o.getId()).orderCode(o.getOrderCode()).warehouseId(o.getWarehouseId())
+                .supplierId(o.getSupplierId()).supplier(o.getSupplier()).status(o.getStatus())
+                .createdBy(o.getCreatedBy()).notes(o.getNotes()).expectedDate(o.getExpectedDate())
+                .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt()).items(maskedItems).build();
     }
 
 
@@ -79,77 +113,67 @@ public class OrderController {
     @Operation(summary = "Tạo mới đơn nhập hàng PO", description = "Tạo mới đơn nhập hàng từ nhà cung ứng với danh sách sản phẩm và số lượng")
 
     public ApiResponse<InboundOrder> createInboundOrder(@Valid @RequestBody com.wms.module.order.dto.request.CreateInboundOrderRequest request) {
-
-        return ApiResponse.success("Tạo đơn nhập kho thành công!", inboundService.createInboundOrder(request));
-
+        InboundOrder order = inboundService.createInboundOrder(request);
+        if (!warehouseAccessService.canViewPrices()) {
+            order = maskInboundPrices(order);
+        }
+        return ApiResponse.success("Tạo đơn nhập kho thành công!", order);
     }
 
-
-
     @PutMapping("/inbound/{id}/receive")
-
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
     @Operation(summary = "Ghi số thực nhận, số lỗi và lô theo từng dòng PO")
-
     public ApiResponse<InboundOrder> receiveInboundOrder(@PathVariable Long id, @Valid @RequestBody ReceiveInboundRequest request) {
-
-        return ApiResponse.success("Tiếp nhận đơn hàng nhập kho thành công!", inboundService.receiveInboundOrder(id, request));
-
+        InboundOrder order = inboundService.receiveInboundOrder(id, request);
+        if (!warehouseAccessService.canViewPrices()) {
+            order = maskInboundPrices(order);
+        }
+        return ApiResponse.success("Tiếp nhận đơn hàng nhập kho thành công!", order);
     }
 
     @PutMapping("/inbound/{id}/close")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
     @Operation(summary = "Đóng đơn nhập kho và hủy phần thừa")
     public ApiResponse<InboundOrder> closeInboundOrder(
             @PathVariable Long id,
             @RequestParam(required = false, defaultValue = "Vượt sức chứa kho") String reason) {
-        return ApiResponse.success("Đóng đơn nhập kho thành công!", inboundService.closeInboundOrder(id, reason));
+        InboundOrder order = inboundService.closeInboundOrder(id, reason);
+        if (!warehouseAccessService.canViewPrices()) {
+            order = maskInboundPrices(order);
+        }
+        return ApiResponse.success("Đóng đơn nhập kho thành công!", order);
     }
-
-
 
     @PostMapping("/inbound/putaway")
-
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
     @Operation(summary = "Thực hiện cất hàng lên ô kệ (Put-away Execution)",
-
                description = "Chuyển hàng từ khu đệm Staging lên ô kệ, tăng số lượng On-hand và ghi sổ cái bất biến.")
-
     public ApiResponse<InboundOrder> executePutaway(@Valid @RequestBody com.wms.module.order.dto.request.ExecutePutawayRequest request) {
-
-        return ApiResponse.success("Cất hàng lên ô kệ thành công!", inboundService.executePutaway(request));
-
+        InboundOrder order = inboundService.executePutaway(request);
+        if (!warehouseAccessService.canViewPrices()) {
+            order = maskInboundPrices(order);
+        }
+        return ApiResponse.success("Cất hàng lên ô kệ thành công!", order);
     }
-
-
 
     @GetMapping("/outbound")
-
-    @Operation(summary = "Lấy danh sách đơn xuất hàng SO", description = "Trả về toàn bộ danh sách đơn bán hàng xuất kho")
-
-    public ApiResponse<List<com.wms.module.order.dto.response.OutboundOrderResponse>> getAllOutboundOrders() {
-
-        return ApiResponse.success("Lấy danh sách đơn xuất kho thành công!", outboundService.getAllOutboundOrders());
-
+    @Operation(summary = "Lấy danh sách đơn xuất hàng SO", description = "Trả về danh sách đơn bán hàng xuất kho, hỗ trợ lọc theo warehouseId")
+    public ApiResponse<List<com.wms.module.order.dto.response.OutboundOrderResponse>> getAllOutboundOrders(
+            @RequestParam(required = false) Long warehouseId) {
+        return ApiResponse.success("Lấy danh sách đơn xuất kho thành công!", outboundService.getAllOutboundOrders(warehouseId));
     }
-
-
 
     @GetMapping("/outbound/partners")
-
     public ApiResponse<List<com.wms.module.masterdata.entity.Supplier>> getOutboundPartners(
-
-            @RequestParam(defaultValue = "1") Long warehouseId) {
-
+            @RequestParam(required = false) Long warehouseId) {
         return ApiResponse.success(outboundService.getWarehousePartners(warehouseId));
-
     }
 
-
-
     @GetMapping("/outbound/available-products")
-
-    public ApiResponse<List<com.wms.module.order.dto.response.OutboundStockResponse>> getOutboundProducts(@RequestParam(defaultValue = "false") boolean includeUnavailable) {
-
-        return ApiResponse.success("Danh sách sản phẩm có thể xuất kho", outboundService.getStockProducts(includeUnavailable));
-
+    public ApiResponse<List<com.wms.module.order.dto.response.OutboundStockResponse>> getOutboundProducts(
+            @RequestParam(required = false) Long warehouseId,
+            @RequestParam(defaultValue = "false") boolean includeUnavailable) {
+        return ApiResponse.success("Danh sách sản phẩm có thể xuất kho", outboundService.getStockProducts(warehouseId, includeUnavailable));
     }
 
 
@@ -169,7 +193,7 @@ public class OrderController {
 
 
     @PutMapping("/outbound/{id}/allocate-fefo")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
     @Operation(summary = "Thuật toán cấp phát lô tự động theo FEFO cho đơn xuất SO", 
                description = "Tự động phân bổ các lô hàng có hạn sử dụng gần nhất (First Expired, First Out) và khóa giữ tồn kho an toàn.")
     public ApiResponse<com.wms.module.order.dto.response.OutboundOrderResponse> allocateOutboundOrderFefo(@PathVariable Long id) {
@@ -182,7 +206,7 @@ public class OrderController {
                description = "Chuyển trạng thái đơn sang PICKING khi nhân viên bắt đầu hoặc hoàn tất nhặt hàng theo lộ trình ô kệ.")
     public ApiResponse<com.wms.module.order.dto.response.OutboundOrderResponse> confirmPickingOutboundOrder(
             @PathVariable Long id,
-            @RequestBody(required = false) com.wms.module.order.dto.request.ConfirmPickingRequest request) {
+            @Valid @RequestBody(required = false) com.wms.module.order.dto.request.ConfirmPickingRequest request) {
         return ApiResponse.success("Xác nhận lấy hàng thành công!", outboundService.confirmPicking(id, request));
     }
 
@@ -204,7 +228,7 @@ public class OrderController {
 
     @PutMapping("/outbound/{id}/cancel")
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
 
     @Operation(summary = "Hủy đơn xuất kho và giải phóng hàng đã giữ (Release Reservation)",
 
@@ -219,32 +243,20 @@ public class OrderController {
 
 
     @PostMapping("/inbound/suggest-location")
-
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
     @Operation(summary = "Thuật toán gợi ý ô kệ cất hàng (Put-away Algorithm)",
 
                description = "Nhập phân khu và trọng lượng. Hệ thống tự động phân tích: nếu hàng nặng (>100kg) sẽ ưu tiên xếp vào tầng trệt S01 để an toàn.")
 
     public ApiResponse<Location> suggestPutAwayLocation(@Valid @RequestBody SuggestLocationRequest request) {
 
-        Location location = inboundService.suggestOptimalPutAwayLocation(request.getWarehouseId(), request.getPreferredZone(), request.getTotalWeightKg());
+        Location location = inboundService.suggestOptimalPutAwayLocation(
+                request.getWarehouseId(),
+                request.getPreferredZone(),
+                request.getTotalWeightKg(),
+                request.getExcludeLocationIds());
 
         return ApiResponse.success("Gợi ý ô kệ cất hàng tối ưu thành công!", location);
-
-    }
-
-
-
-    @PostMapping("/outbound/fefo-pick-list")
-
-    @Operation(summary = "Thuật toán sinh Lộ trình nhặt hàng theo FEFO (First Expired, First Out)",
-
-               description = "Tự động ưu tiên lô cận date xuất trước, tự động khóa giữ tồn kho (Reserve) và sinh lộ trình bước 1, 2... cho nhân viên đi lấy hàng.")
-
-    public ApiResponse<List<PickListItemResponse>> generateFefoPickList(@Valid @RequestBody FefoOrderRequest request) {
-
-        List<PickListItemResponse> pickList = outboundService.generateFefoPickList(request.getProductId(), request.getRequiredQty());
-
-        return ApiResponse.success("Sinh danh sách nhặt hàng FEFO thành công!", pickList);
 
     }
 

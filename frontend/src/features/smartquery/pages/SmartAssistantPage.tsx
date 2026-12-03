@@ -9,7 +9,7 @@ import { SmartPromptGrid } from '../components/SmartPromptGrid';
 import { ChatMessage } from '../types';
 import { smartQueryApi } from '../services/smartQueryApi';
 import { authService } from '../../auth/services/authService';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 
 const LEGACY_STORAGE_KEY = 'kora_ai_chat_sessions_v1';
 const MAX_SAVED_SESSIONS = 15;
@@ -38,9 +38,7 @@ export const SmartAssistantPage: React.FC = () => {
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(
     () => warehouseService.getActiveWarehouseId() || 'ALL'
   );
-  const [warehouses, setWarehouses] = useState<Array<{ code: string; name: string }>>(() =>
-    DEFAULT_WAREHOUSES.map((w) => ({ code: w.code, name: w.name }))
-  );
+  const [warehouses, setWarehouses] = useState<Array<{ code: string; name: string }>>([]);
 
   useEffect(() => {
     warehouseService
@@ -51,6 +49,13 @@ export const SmartAssistantPage: React.FC = () => {
         }
       })
       .catch(() => {});
+
+    const handleWhChange = (e: any) => {
+      const next = e?.detail || warehouseService.getActiveWarehouseId() || 'ALL';
+      setSelectedWarehouse(next);
+    };
+    window.addEventListener('smart_wms_warehouse_changed', handleWhChange);
+    return () => window.removeEventListener('smart_wms_warehouse_changed', handleWhChange);
   }, []);
 
   const storageKey = getUserStorageKey();
@@ -98,7 +103,7 @@ export const SmartAssistantPage: React.FC = () => {
   useEffect(() => {
     if (!loading) return;
     setLoadingStep('Đang xác thực quyền kho...');
-    const t1 = setTimeout(() => setLoadingStep('Đang truy xuất dữ liệu MySQL...'), 1400);
+    const t1 = setTimeout(() => setLoadingStep('Đang truy xuất dữ liệu kho...'), 1400);
     const t2 = setTimeout(() => setLoadingStep('Kora AI đang tổng hợp kết quả...'), 3500);
     return () => {
       clearTimeout(t1);
@@ -217,7 +222,10 @@ export const SmartAssistantPage: React.FC = () => {
         messageCount={messages.length}
         warehouses={warehouses}
         selectedWarehouse={selectedWarehouse}
-        onWarehouseChange={setSelectedWarehouse}
+        onWarehouseChange={(wh) => {
+          setSelectedWarehouse(wh);
+          warehouseService.setActiveWarehouseId(wh);
+        }}
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
@@ -233,7 +241,7 @@ export const SmartAssistantPage: React.FC = () => {
                 Kora AI có thể giúp gì cho kho hàng hôm nay?
               </h2>
               <p className="text-sm text-slate-500 max-w-lg mx-auto">
-                Hỏi về tồn kho chi nhánh, đơn xuất SO thiếu hàng, lô cận hạn hoặc thống kê theo phân khu — mọi số liệu đều đọc trực tiếp từ MySQL theo quyền RBAC.
+                Tra cứu tồn kho chi nhánh, đơn xuất thiếu hàng, lô cận hạn và số liệu theo phân khu.
               </p>
             </div>
             <div className="w-full text-left">

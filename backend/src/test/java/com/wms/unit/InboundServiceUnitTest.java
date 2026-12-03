@@ -2,8 +2,10 @@ package com.wms.unit;
 
 import com.wms.common.exception.BusinessException;
 import com.wms.common.exception.ErrorCode;
+import com.wms.module.inventory.repository.InventoryRepository;
 import com.wms.module.masterdata.entity.Location;
 import com.wms.module.masterdata.repository.LocationRepository;
+import com.wms.module.masterdata.repository.ProductRepository;
 import com.wms.module.order.service.InboundService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,12 @@ public class InboundServiceUnitTest {
 
     @Mock
     private LocationRepository locationRepository;
+
+    @Mock
+    private InventoryRepository inventoryRepository;
+
+    @Mock
+    private ProductRepository productRepository;
 
     @InjectMocks
     private InboundService inboundService;
@@ -129,5 +137,34 @@ public class InboundServiceUnitTest {
                 inboundService.suggestOptimalPutAwayLocation(1L, "ZONE_A", BigDecimal.valueOf(500.0)));
 
         assertEquals(ErrorCode.LOCATION_FULL, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Chan goi y cat hang thuong mai vao phan khu cach ly ZONE_QUA")
+    void testSuggestLocation_RejectsQuarantineZone() {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                inboundService.suggestOptimalPutAwayLocation(1L, "ZONE_QUA", BigDecimal.valueOf(20.0), null));
+
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("Ho tro loai tru excludeLocationIds khi bam Doi O Ke tren PDA")
+    void testSuggestLocation_ExcludesPreviouslySuggestedLocations() {
+        Location loc1 = Location.builder()
+                .id(1L).zoneCode("ZONE_A").aisle("A01").rack("R01").shelf("S01")
+                .binBarcode("WH01-ZA-A01-R01-S01-B01").maxWeightKg(BigDecimal.valueOf(500.0)).isActive(true).build();
+        Location loc2 = Location.builder()
+                .id(2L).zoneCode("ZONE_A").aisle("A01").rack("R01").shelf("S02")
+                .binBarcode("WH01-ZA-A01-R01-S02-B02").maxWeightKg(BigDecimal.valueOf(500.0)).isActive(true).build();
+
+        when(locationRepository.findByWarehouseIdAndZoneCode(1L, "ZONE_A")).thenReturn(List.of(loc1, loc2));
+
+        Location result = inboundService.suggestOptimalPutAwayLocation(
+                1L, "ZONE_A", BigDecimal.valueOf(20.0), List.of(1L));
+
+        assertNotNull(result);
+        assertEquals(2L, result.getId());
+        assertEquals("WH01-ZA-A01-R01-S02-B02", result.getBinBarcode());
     }
 }

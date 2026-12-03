@@ -73,7 +73,7 @@ export const GeminiAssistantDrawer: React.FC<GeminiAssistantDrawerProps> = ({
     if (!raw || raw === 'ALL') return undefined;
     if (raw.startsWith('WH')) return raw;
     const n = parseInt(raw, 10);
-    return Number.isNaN(n) ? raw : `WH0${n}`;
+    return Number.isNaN(n) ? raw : (n < 10 ? `WH0${n}` : `WH${n}`);
   }, [context?.warehouseCode]);
 
   const contextKey = useMemo(
@@ -121,7 +121,7 @@ export const GeminiAssistantDrawer: React.FC<GeminiAssistantDrawerProps> = ({
       const errMsg =
         status === 403
           ? serverMsg ||
-            'Bạn không có quyền sử dụng Kora AI cho phạm vi kho này (RBAC).'
+            'Bạn không có quyền tra cứu Kora AI cho phạm vi kho này.'
           : serverMsg || 'Không thể kết nối tới dịch vụ Kora AI. Vui lòng thử lại.';
       setEntries((prev) =>
         prev.map((item) => (item.id === entryId ? { ...item, error: errMsg } : item))
@@ -250,7 +250,7 @@ export const GeminiAssistantDrawer: React.FC<GeminiAssistantDrawerProps> = ({
                 </h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
                   <ShieldCheck className="w-3 h-3" />
-                  Chỉ đọc · RBAC
+                  Chỉ đọc
                 </span>
               </div>
               <p className="text-xs text-slate-500 truncate">
@@ -357,7 +357,7 @@ export const GeminiAssistantDrawer: React.FC<GeminiAssistantDrawerProps> = ({
           </form>
 
           <p className="text-center text-[11px] text-slate-400">
-            Kora AI (Powered by Gemini) có thể sai sót · Đối chiếu chứng từ kho trước khi xử lý
+            Kora AI có thể sai sót · Đối chiếu chứng từ kho trước khi xử lý
           </p>
         </div>
       </div>

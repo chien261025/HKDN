@@ -44,11 +44,8 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
 
   const effectiveItem = sourceItem || internalSourceItem || (availableStocks && availableStocks.length > 0 ? availableStocks[0] : null);
 
-  const targetWhId = effectiveItem?.warehouseId || (
-    effectiveItem?.locationBarcode?.startsWith('WH02') ? 2 :
-    effectiveItem?.locationBarcode?.startsWith('WH03') ? 3 :
-    effectiveItem?.locationBarcode?.startsWith('WH04') ? 4 : 1
-  );
+  const sourceWhPrefix = effectiveItem?.locationBarcode?.split('-')[0] || '';
+  const targetWhId = effectiveItem?.warehouseId;
 
   // Chỉ khởi tạo state khi modal mở (tránh loop re-render làm mất lựa chọn của người dùng)
   const prevIsOpenRef = useRef(false);
@@ -59,9 +56,18 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
       const curItem = sourceItem || (availableStocks && availableStocks.length > 0 ? availableStocks[0] : null);
       if (curItem) {
         setInternalSourceItem(curItem);
-        const maxAvail = curItem.isExpired ? (curItem.onHandQty || 0) : (curItem.availableQty != null ? curItem.availableQty : curItem.onHandQty || 0);
+        const curOnHand = curItem.onHandQty || 0;
+        const curReserved = curItem.reservedQty || 0;
+        const curQuarantine = Boolean(
+          curItem.isExpired ||
+          ((curItem as any).batchStatus && (curItem as any).batchStatus !== 'ACTIVE') ||
+          curItem.expiryStatus === 'EXPIRED'
+        );
+        const maxAvail = curQuarantine
+          ? Math.max(0, curOnHand - curReserved)
+          : (curItem.availableQty != null ? curItem.availableQty : Math.max(0, curOnHand - curReserved));
         setTransferQty(maxAvail > 0 ? '1' : '0');
-        if (curItem.isExpired) {
+        if (curQuarantine) {
           setSelectedReason('QUARANTINE_DISPOSAL');
         } else {
           setSelectedReason('CONSOLIDATION');
@@ -93,15 +99,13 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
   // Danh sách ô đích hợp lệ (cùng chi nhánh kho, khác ô nguồn)
   const validTargetLocations = useMemo(() => {
     return locations.filter((l) => {
-      const locWhId = l.warehouseId || (
-        l.barcode?.startsWith('WH02') ? 2 :
-        l.barcode?.startsWith('WH03') ? 3 :
-        l.barcode?.startsWith('WH04') ? 4 : 1
-      );
+      const sameWarehouse = targetWhId
+        ? l.warehouseId === targetWhId
+        : (sourceWhPrefix ? l.barcode?.startsWith(`${sourceWhPrefix}-`) : true);
       return (
         l.barcode !== effectiveItem?.locationBarcode &&
         l.id !== effectiveItem?.locationId &&
-        locWhId === targetWhId
+        sameWarehouse
       );
     });
   }, [locations, effectiveItem, targetWhId]);
@@ -111,8 +115,9 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
     if (isOpen && validTargetLocations.length > 0) {
       const currentValid = validTargetLocations.some((l) => l.id === Number(targetLocationId));
       if (!currentValid) {
-        if (effectiveItem?.isExpired) {
-          const qua = validTargetLocations.find((l) => l.barcode?.includes('QUA') || (l as any).zoneCode?.includes('QUA'));
+        const isQuar = effectiveItem?.isExpired || ((effectiveItem as any)?.batchStatus && (effectiveItem as any).batchStatus !== 'ACTIVE');
+        if (isQuar) {
+          const qua = validTargetLocations.find((l) => l.barcode?.includes('QUA') || (l.zone || (l as any).zoneCode || '').includes('QUA'));
           setTargetLocationId(qua ? qua.id : validTargetLocations[0].id);
         } else {
           setTargetLocationId(validTargetLocations[0].id);
@@ -129,9 +134,14 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
   const isSourceLocked = sourceLocObj ? sourceLocObj.isActive === false : false;
   const onHand = effectiveItem.onHandQty != null ? effectiveItem.onHandQty : 0;
   const reserved = effectiveItem.reservedQty != null ? effectiveItem.reservedQty : 0;
+  const isQuarantineOrExpired = Boolean(
+    effectiveItem.isExpired ||
+    ((effectiveItem as any).batchStatus && (effectiveItem as any).batchStatus !== 'ACTIVE') ||
+    effectiveItem.expiryStatus === 'EXPIRED'
+  );
   const available = effectiveItem.availableQty != null ? effectiveItem.availableQty : Math.max(0, onHand - reserved);
-  const isFullyReserved = !effectiveItem.isExpired && available <= 0 && reserved > 0;
-  const maxQty = effectiveItem.isExpired ? onHand : available;
+  const isFullyReserved = !isQuarantineOrExpired && available <= 0 && reserved > 0;
+  const maxQty = isQuarantineOrExpired ? Math.max(0, onHand - reserved) : available;
   const unitName = effectiveItem.unit || 'Cái';
   const selectedTargetLoc = locations.find((l) => l.id === Number(targetLocationId));
   const isTargetLocked = selectedTargetLoc ? selectedTargetLoc.isActive === false : false;
@@ -171,22 +181,32 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
     }
 
     // Ràng buộc nghiệp vụ WMS an toàn:
-    if (effectiveItem.isExpired) {
-      const isQuarantine = targetLoc?.barcode?.includes('QUA') || (targetLoc as any)?.zoneCode?.includes('QUA') || targetLoc?.barcode?.includes('SCRAP');
+    if (isQuarantineOrExpired) {
+      const targetZoneStr = (targetLoc?.zone || (targetLoc as any)?.zoneCode || '').toUpperCase();
+      const isQuarantine = targetLoc?.barcode?.includes('QUA') || targetZoneStr.includes('QUA') || targetLoc?.barcode?.includes('SCRAP');
       if (!isQuarantine) {
-        setErrorMsg(`Lô hàng ${effectiveItem.batchNumber} đã quá hạn sử dụng (${effectiveItem.expiryDate})! Vi phạm quy tắc an toàn WMS: Hàng hết hạn chỉ được phép chuyển vào Khu Cách Ly (ZONE_QUA), không được chuyển sang ô lưu trữ thương mại.`);
+        setErrorMsg(`Lô hàng ${effectiveItem.batchNumber} đang cách ly hoặc quá hạn sử dụng! Vi phạm quy tắc an toàn WMS: Hàng cách ly/hết hạn chỉ được phép chuyển vào Khu Cách Ly (ZONE_QUA), không được chuyển sang ô lưu trữ thương mại.`);
         return;
       }
     }
 
-    // Kiểm tra tương thích điều kiện bảo quản mát (Cool 2-8°C)
-    const isCoolItem = (effectiveItem.name || '').toLowerCase().includes('sữa') || (effectiveItem.sku || '').toLowerCase().includes('milk') || (effectiveItem.sku || '').toLowerCase().includes('yogurt');
-    if (isCoolItem && targetLoc) {
-      const isTargetCool = targetLoc.barcode?.includes('ZB') || (targetLoc as any)?.zoneCode?.includes('ZONE_B');
-      const isTargetQuarantine = targetLoc.barcode?.includes('QUA') || (targetLoc as any)?.zoneCode?.includes('QUA');
-      if (!isTargetCool && !isTargetQuarantine) {
-        setErrorMsg(`Vi phạm điều kiện bảo quản: Sản phẩm thực phẩm lạnh/mát (${effectiveItem.name}) bắt buộc lưu trữ tại Kho Mát (Zone B 2-8°C). Không được phép điều chuyển sang ${targetLoc.barcode}!`);
-        return;
+    // Kiểm tra tương thích điều kiện bảo quản theo storageCondition từ Backend (khớp StorageConditionUtil)
+    if (targetLoc) {
+      const cond = (effectiveItem.storageCondition || 'AMBIENT').toUpperCase();
+      const targetZone = (targetLoc.zone || (targetLoc as any)?.zoneCode || '').toUpperCase();
+      const targetBarcode = (targetLoc.barcode || '').toUpperCase();
+      const isTargetQuarantine = targetBarcode.includes('QUA') || targetZone.includes('QUA');
+      if (!isTargetQuarantine) {
+        const isZoneB = targetBarcode.includes('ZB') || targetZone === 'ZONE_B';
+        const isZoneC = targetBarcode.includes('ZC') || targetZone === 'ZONE_C';
+        if ((cond === 'COLD' || cond === 'COOL') && !isZoneB) {
+          setErrorMsg(`Vi phạm điều kiện bảo quản: Sản phẩm ${effectiveItem.name} (${cond}) bắt buộc lưu trữ tại Kho Mát (ZONE_B). Không được phép chuyển sang ${targetLoc.barcode}!`);
+          return;
+        }
+        if ((cond === 'FROZEN' || cond === 'SECURE' || cond === 'HAZMAT') && !isZoneC && !(cond === 'FROZEN' && isZoneB)) {
+          setErrorMsg(`Vi phạm điều kiện bảo quản: Sản phẩm ${effectiveItem.name} (${cond}) không tương thích với ô kệ ${targetLoc.barcode} (${targetZone || 'ZONE'})!`);
+          return;
+        }
       }
     }
 
@@ -199,14 +219,18 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
       let fromLocId = effectiveItem.locationId;
       if (!fromLocId) {
         const found = locations.find((l) => l.barcode === effectiveItem.locationBarcode);
-        fromLocId = found ? found.id : 1;
+        if (found) fromLocId = found.id;
+      }
+      if (!fromLocId || !effectiveItem.batchId) {
+        setErrorMsg('Thiếu thông tin ô kệ nguồn hoặc lô hàng hợp lệ (locationId / batchId). Vui lòng tải lại trang!');
+        return;
       }
 
       await inventoryService.transferStock({
         productId: effectiveItem.productId,
         fromLocationId: fromLocId,
         toLocationId: Number(targetLocationId),
-        batchId: effectiveItem.batchId || 1,
+        batchId: effectiveItem.batchId,
         quantity: qty,
         notes: finalNotes,
       });
@@ -261,15 +285,13 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
             </div>
           )}
 
-          {/* Cảnh báo: Tồn kho đang bị giữ cho đơn xuất (Reserved) */}
+          {/* Cảnh báo: Tồn kho đang bị giữ cho đơn xuất */}
           {isFullyReserved && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2">
               <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">Hàng đang được giữ cho đơn xuất kho (Reserved):</span>
-                <p className="mt-0.5 text-slate-700">
-                  Toàn bộ <strong>{onHand} {unitName}</strong> tại ô này đã được phân bổ cho đơn hàng xuất kho (Đang giữ đơn: <strong>{reserved}</strong>, Khả dụng: <strong>0</strong>). Theo chuẩn WMS, hàng đã giữ cho đơn xuất không được phép điều chuyển tự do trừ khi đơn hàng được hủy hoặc giải phóng phân bổ.
-                </p>
+                <span className="font-bold">Hàng đang giữ cho đơn xuất ({reserved}/{onHand} {unitName}):</span>{' '}
+                Cần hủy hoặc giải phóng giữ chỗ trước khi điều chuyển.
               </div>
             </div>
           )}
@@ -279,7 +301,7 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">Lô hàng đã quá hạn sử dụng:</span> Cho phép điều chuyển toàn bộ tồn vật lý (<strong>{onHand} {unitName}</strong>) từ ô lưu trữ sang ô cách ly (ZONE_QUA) để chờ kiểm định hoặc xử lý tiêu hủy.
+                <span className="font-bold">Lô đã quá hạn:</span> Chỉ được chuyển toàn bộ (<strong>{onHand} {unitName}</strong>) vào Khu Cách Ly.
               </div>
             </div>
           )}
@@ -297,7 +319,8 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
                   const selected = availableStocks.find((s) => String(s.id) === e.target.value);
                   if (selected) {
                     setInternalSourceItem(selected);
-                    const curAvail = selected.isExpired ? (selected.onHandQty || 0) : (selected.availableQty != null ? selected.availableQty : selected.onHandQty || 0);
+                    const isSelBlocked = selected.isExpired || ((selected as any).batchStatus && (selected as any).batchStatus !== 'ACTIVE');
+                    const curAvail = isSelBlocked ? Math.max(0, (selected.onHandQty || 0) - (selected.reservedQty || 0)) : (selected.availableQty ?? selected.onHandQty ?? 0);
                     setTransferQty(curAvail > 0 ? '1' : '0');
                   }
                 }}
@@ -350,15 +373,16 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
               ) : (
                 validTargetLocations.map((loc) => {
                   const capDesc = loc.status === 'EMPTY' ? 'Ô trống' : loc.qty ? `Đang có ${loc.qty} SP` : 'Sẵn sàng';
-                  const isQuarantine = loc.barcode?.includes('QUA') || (loc as any).zoneCode?.includes('QUA');
-                  const isZoneB = loc.barcode?.includes('ZB') || (loc as any).zoneCode?.includes('ZONE_B');
+                  const zoneStr = (loc.zone || (loc as any).zoneCode || '').toUpperCase();
+                  const isQuarantine = loc.barcode?.includes('QUA') || zoneStr.includes('QUA');
+                  const isZoneB = loc.barcode?.includes('ZB') || zoneStr === 'ZONE_B';
                   const isLocLocked = loc.isActive === false;
                   const isOverloaded = loc.maxWeight != null && loc.currentWeight != null && loc.currentWeight >= loc.maxWeight;
                   const lockTag = isLocLocked ? ' [ĐANG KHÓA BẢO TRÌ]' : isOverloaded ? ' [ĐÃ ĐẦY TẢI]' : '';
                   const tag = isQuarantine ? ' ★ [KHU CÁCH LY TIÊU HỦY]' : isZoneB ? ' [Kho Mát 2°C - 8°C]' : '';
                   return (
                     <option key={loc.id} value={loc.id} disabled={isLocLocked}>
-                      {loc.barcode} • {loc.zoneName || (loc as any).zoneCode} (Tầng {loc.shelf}){tag}{lockTag} [{capDesc}]
+                      {loc.barcode} • {loc.zoneName || loc.zone || (loc as any).zoneCode} (Tầng {loc.shelf}){tag}{lockTag} [{capDesc}]
                     </option>
                   );
                 })

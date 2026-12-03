@@ -142,6 +142,14 @@ export const ReportJobsFeed: React.FC<ReportJobsFeedProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Sẵn Sàng Tải Về</span>
                         </span>
+                      ) : job.status === 'FAILED' ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200"
+                          title={job.statusLabel}
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                          <span className="max-w-[160px] truncate">{job.statusLabel || 'Xuất Thất Bại'}</span>
+                        </span>
                       ) : (
                         <div className="w-44 space-y-1.5">
                           <div className="flex justify-between text-xs font-medium text-slate-700">
@@ -172,6 +180,8 @@ export const ReportJobsFeed: React.FC<ReportJobsFeedProps> = ({
                             <Download className="w-3.5 h-3.5" />
                             <span>Tải Báo Cáo</span>
                           </button>
+                        ) : job.status === 'FAILED' ? (
+                          <span className="text-xs text-rose-500 font-medium">Lỗi kết xuất</span>
                         ) : (
                           <span className="text-xs text-slate-400 italic">Đang tổng hợp...</span>
                         )}

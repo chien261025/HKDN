@@ -23,6 +23,12 @@ public class ReportJob {
     @Column(name = "report_name", nullable = false, length = 100)
     private String reportName;
 
+    @Column(name = "report_month", length = 7)
+    private String reportMonth;
+
+    @Column(name = "warehouse_id")
+    private Long warehouseId;
+
     @Column(nullable = false, length = 30)
     private String status = "PENDING";
 

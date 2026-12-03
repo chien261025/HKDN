@@ -9,7 +9,7 @@ export const notificationService = {
    */
   async getRecentNotifications(): Promise<NotificationMessage[]> {
     try {
-      const token = localStorage.getItem('smart_wms_token');
+      const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
       if (!token) return [];
       const res = await apiClient.get<{ success: boolean; data: NotificationMessage[] }>('/notifications/recent');
       return res.data.data || [];

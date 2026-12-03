@@ -1,5 +1,5 @@
 import { apiClient } from '../../../services/api';
-import { StockItem, LedgerEntryData } from '../../labels/types';
+import { StockItem, LedgerEntryData } from '../types';
 import { OutboundStock } from '../../outbound/types';
 
 export interface SafetyStockAlert {
@@ -68,9 +68,12 @@ export interface SlowMovingStockAlert {
 }
 
 export const inventoryService = {
-  async getClosingBalances(warehouseId?: number): Promise<OutboundStock[]> {
+  async getClosingBalances(warehouseId?: number, includeUnavailable = false): Promise<OutboundStock[]> {
+    const params: Record<string, any> = {};
+    if (warehouseId) params.warehouseId = warehouseId;
+    if (includeUnavailable) params.includeUnavailable = true;
     const res = await apiClient.get('/inventory/closing-balances', {
-      params: warehouseId ? { warehouseId } : undefined,
+      params: Object.keys(params).length > 0 ? params : undefined,
     });
     return res.data?.data || [];
   },
@@ -82,10 +85,10 @@ export const inventoryService = {
       });
       if (res.data?.data && Array.isArray(res.data.data)) {
         return res.data.data.map((inv: any) => {
-          const whId = inv.warehouseId || (inv.locationBarcode?.startsWith('WH02') ? 2 : inv.locationBarcode?.startsWith('WH03') ? 3 : inv.locationBarcode?.startsWith('WH04') ? 4 : 1);
-          const whName = inv.warehouseName || (whId ? `Kho #${whId}` : 'N/A');
+          const whId = inv.warehouseId || 0;
+          const whName = inv.warehouseName || (whId ? `Kho #${whId}` : '');
 
-          // Tính toán tuổi hàng tồn kho (Stock Aging - Enterprise WMS)
+          // Tính tuổi tồn kho từ dữ liệu thực tế nếu có
           let daysInStock = 0;
           if (inv.daysInStock != null) {
             daysInStock = Number(inv.daysInStock);
@@ -95,10 +98,6 @@ export const inventoryService = {
           } else if (inv.lastUpdatedAt) {
             const upd = new Date(inv.lastUpdatedAt).getTime();
             daysInStock = Math.max(0, Math.floor((Date.now() - upd) / (1000 * 60 * 60 * 24)));
-          } else {
-            // Phân bổ mẫu tuổi tồn kho ổn định theo ID lô hàng
-            const seed = (inv.batchId || inv.id || 1);
-            daysInStock = Math.abs((seed * 29) % 220);
           }
 
           let agingCategory: '<30' | '30-90' | '90-180' | '>180' = '<30';
@@ -119,8 +118,11 @@ export const inventoryService = {
             categoryName: inv.categoryName || '',
             name: inv.productName || `Sản phẩm #${inv.productId}`,
             unit: inv.unit || 'Cái',
+            storageCondition: inv.storageCondition || 'AMBIENT',
             locationBarcode: inv.locationBarcode || `LOC-${inv.locationId}`,
             batchNumber: inv.batchNumber || `BATCH-${inv.batchId}`,
+            batchStatus: inv.batchStatus || 'ACTIVE',
+            quarantineReason: inv.quarantineReason || undefined,
             manufactureDate: inv.manufactureDate || undefined,
             expiryDate: inv.expiryDate || 'N/A',
             onHandQty: inv.onHandQty ?? 0,
@@ -176,19 +178,39 @@ export const inventoryService = {
     }
   },
 
-  async reserveStock(productId: number, locationId: number, batchId: number, requestedQty: number) {
-    try {
-      const res = await apiClient.post('/inventory/reserve', {
-        productId,
-        locationId,
-        batchId,
-        requestedQty,
-      });
-      return res.data?.data;
-    } catch (err) {
-      console.warn('Could not call reserve stock API:', err);
-      return null;
-    }
+  async reserveStock(
+    productId: number,
+    locationId: number,
+    batchId: number,
+    requestedQty: number,
+    details?: { referenceCode?: string; reason?: string }
+  ) {
+    const res = await apiClient.post('/inventory/reserve', {
+      productId,
+      locationId,
+      batchId,
+      requestedQty,
+      referenceCode: details?.referenceCode,
+      reason: details?.reason,
+    });
+    return res.data?.data;
+  },
+
+  async releaseStock(
+    productId: number,
+    locationId: number,
+    batchId: number,
+    requestedQty: number,
+    reason?: string
+  ) {
+    const res = await apiClient.post('/inventory/release', {
+      productId,
+      locationId,
+      batchId,
+      requestedQty,
+      reason: reason || 'Giải phóng giữ chỗ thủ công',
+    });
+    return res.data?.data;
   },
 
   async getRecentLedger(params?: {
@@ -210,15 +232,16 @@ export const inventoryService = {
           locationBarcode: l.locationBarcode || `LOC-${l.locationId}`,
           productSku: l.productSku || `SKU-${l.productId}`,
           productName: l.productName || `Sản phẩm #${l.productId}`,
+          unit: l.unit || 'SP',
           batchNumber: l.batchNumber || `BATCH-${l.batchId}`,
-          expiryDate: l.expiryDate || 'N/A',
+          expiryDate: l.expiryDate || '',
           qtyChange: l.qtyChange ?? 0,
           balanceBefore: l.balanceBefore != null ? l.balanceBefore : ((l.balanceAfter || 0) - (l.qtyChange || 0)),
           balanceAfter: l.balanceAfter ?? 0,
-          performedBy: l.performedByName || (l.performedBy ? `Nhân viên #${l.performedBy}` : 'Hệ thống WMS'),
-          notes: l.notes || 'Bút toán tự động ghi nhận vào sổ cái',
+          performedBy: l.performedByName || (l.performedBy ? `Nhân viên #${l.performedBy}` : 'Hệ thống'),
+          notes: l.notes || '',
           timestamp: l.createdAt ? new Date(l.createdAt).toLocaleString('vi-VN') : new Date().toLocaleString('vi-VN'),
-          hashSignature: `SHA256:LEDGER-${l.id}-${l.referenceCode || 'TX'}`,
+          hashSignature: l.hashSignature || undefined,
         }));
       }
       return [];
@@ -240,15 +263,16 @@ export const inventoryService = {
           locationBarcode: l.locationBarcode || `LOC-${l.locationId}`,
           productSku: l.productSku || `SKU-${l.productId}`,
           productName: l.productName || `Sản phẩm #${l.productId}`,
+          unit: l.unit || 'SP',
           batchNumber: l.batchNumber || `BATCH-${l.batchId}`,
-          expiryDate: l.expiryDate || 'N/A',
+          expiryDate: l.expiryDate || '',
           qtyChange: l.qtyChange ?? 0,
           balanceBefore: l.balanceBefore != null ? l.balanceBefore : ((l.balanceAfter || 0) - (l.qtyChange || 0)),
           balanceAfter: l.balanceAfter ?? 0,
-          performedBy: l.performedByName || 'Hệ thống WMS',
+          performedBy: l.performedByName || 'Hệ thống',
           notes: l.notes || '',
           timestamp: l.createdAt ? new Date(l.createdAt).toLocaleString('vi-VN') : new Date().toLocaleString('vi-VN'),
-          hashSignature: `SHA256:REF-${l.id}`,
+          hashSignature: l.hashSignature || undefined,
         }));
       }
       return [];
@@ -258,14 +282,16 @@ export const inventoryService = {
     }
   },
 
-  async transferStock(payload: import('../../labels/types').CreateStockTransferPayload): Promise<import('../../labels/types').StockTransferDto> {
+  async transferStock(payload: import('../types').CreateStockTransferPayload): Promise<import('../types').StockTransferDto> {
     const res = await apiClient.post('/inventory/transfers', payload);
     return res.data?.data;
   },
 
-  async getStockTransfers(): Promise<import('../../labels/types').StockTransferDto[]> {
+  async getStockTransfers(warehouseId?: number): Promise<import('../types').StockTransferDto[]> {
     try {
-      const res = await apiClient.get('/inventory/transfers');
+      const res = await apiClient.get('/inventory/transfers', {
+        params: warehouseId ? { warehouseId } : undefined,
+      });
       return res.data?.data || [];
     } catch (err) {
       console.warn('Backend stock transfers not reachable:', err);

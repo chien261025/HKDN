@@ -26,6 +26,8 @@ import { PickingFefoTab } from '../components/tabs/PickingFefoTab';
 import { StockTransferTab } from '../components/tabs/StockTransferTab';
 import { BlindCountTab } from '../components/tabs/BlindCountTab';
 import { CameraBarcodeScanner } from '../../../components/scanner/CameraBarcodeScanner';
+import { UserProfileModal } from '../../users/components/UserProfileModal';
+import { authService } from '../../auth/services/authService';
 import { OperatorTab } from '../types';
 import { soundEffects } from '../utils/soundEffects';
 import {
@@ -39,6 +41,8 @@ import {
 export const OperatorPortalPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<OperatorTab>('STAGING');
   const [showScanner, setShowScanner] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const currentSession = authService.getCurrentSession();
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   const [activeScanTarget, setActiveScanTarget] = useState<'FROM' | 'TO' | null>(null);
 
@@ -256,6 +260,7 @@ export const OperatorPortalPage: React.FC = () => {
       {/* 1. Header Thủ Kho Hiện Trường */}
       <OperatorHeader
         onOpenScanner={() => handleOpenScanner()}
+        onOpenProfile={() => setIsProfileOpen(true)}
         viewMode={displayMode}
         onToggleViewMode={toggleDisplayMode}
         soundEnabled={soundEnabled}
@@ -536,6 +541,13 @@ export const OperatorPortalPage: React.FC = () => {
           onClose={() => setShowScanner(false)}
         />
       )}
+
+      {/* Operator Profile, Change Password & Active Sessions Modal */}
+      <UserProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        session={currentSession}
+      />
     </div>
   );
 };

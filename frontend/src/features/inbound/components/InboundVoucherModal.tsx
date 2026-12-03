@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Printer, X, FileText, CheckCircle2, Building2, Truck, ShieldCheck, AlertOctagon, QrCode } from 'lucide-react';
 import { InboundOrder } from '../types';
 import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
+import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
 import { BarcodeSvg } from '../../../components/common';
 
 interface InboundVoucherModalProps {
@@ -18,11 +19,12 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
     };
   }, []);
 
+  const canViewPrice = canViewCostPrice();
   const totalExpected = order.items.reduce((sum, it) => sum + it.expectedQty, 0);
   const totalReceived = order.items.reduce((sum, it) => sum + (it.receivedQty || 0), 0);
   const totalRejected = order.items.reduce((sum, it) => sum + (it.rejectedQty || 0), 0);
   const totalStocked = order.items.reduce((sum, it) => sum + (it.stockedQty || 0), 0);
-  const totalVal = order.totalValue || order.items.reduce((sum, it) => {
+  const totalVal = order.items.reduce((sum, it) => {
     const billableQty = (it.stockedQty || 0) > 0 ? it.stockedQty : Math.max(0, (it.receivedQty || 0) - (it.rejectedQty || 0));
     return sum + (billableQty * (it.unitPrice || 0));
   }, 0);
@@ -80,7 +82,7 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
           {/* Header Tiêu Ngữ Chuẩn Doanh Nghiệp */}
           <div className="text-center space-y-1 pb-3 border-b-2 border-slate-900 print:pb-2">
             <div className="text-xs font-semibold text-slate-500 uppercase tracking-widest print:text-[10px]">
-              TỔNG KHO VẬN SMART LOGISTICS VIỆT NAM - SMART WMS ENTERPRISE
+              {warehouseName}
             </div>
             <h1 className="text-xl sm:text-2xl print:text-base font-black text-slate-900 tracking-tight uppercase">
               PHIẾU NHẬP KHO KIÊM BIÊN BẢN TIẾP NHẬN (GRN)
@@ -192,10 +194,10 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
                           {it.stockedQty || 0}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
-                          {(it.unitPrice || 0).toLocaleString('vi-VN')} đ
+                          {formatMaskedPrice(it.unitPrice, canViewPrice, 'đ')}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                          {itemTotal.toLocaleString('vi-VN')} đ
+                          {canViewPrice ? `${itemTotal.toLocaleString('vi-VN')} đ` : '***'}
                         </td>
                       </tr>
                     );
@@ -210,7 +212,7 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
                     <td className="py-2.5 px-3 text-center font-mono text-emerald-700 whitespace-nowrap">{totalStocked}</td>
                     <td className="py-2.5 px-3"></td>
                     <td className="py-2.5 px-3 text-right font-mono text-emerald-800 text-sm whitespace-nowrap font-bold">
-                      {totalVal.toLocaleString('vi-VN')} đ
+                      {canViewPrice ? `${totalVal.toLocaleString('vi-VN')} đ` : '***'}
                     </td>
                   </tr>
                 </tfoot>
@@ -231,16 +233,14 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
               </strong>
               <p className="text-blue-950 leading-relaxed">
                 {order.status === 'CLOSED_NO_STOCK' || (totalRejected === totalReceived && totalReceived > 0)
-                  ? `Toàn bộ ${totalRejected} kiện hàng không đạt tiêu chuẩn tiếp nhận (ẩm mốc, hư hỏng vật lý hoặc sai lệch hợp đồng). Bộ phận QC đã lập biên bản từ chối tiếp nhận toàn bộ (Zero Stock) và bàn giao trả lại xe cho tài xế chở về NCC. Đơn hàng kết thúc đóng, không phát sinh công nợ (0 VNĐ).`
+                  ? `Từ chối tiếp nhận toàn bộ ${totalRejected} kiện hàng do không đạt QC. Đã hoàn trả nhà cung cấp, không phát sinh nhập kho.`
                   : order.status === 'SHORT_CLOSED'
-                  ? `Nhà cung cấp xác nhận không giao bù phần còn thiếu. Kho đã chốt đóng đơn sớm theo số lượng thực nhập ${totalStocked} sản phẩm.`
+                  ? `Đã chốt đóng đơn theo số lượng thực nhập ${totalStocked} sản phẩm.`
                   : totalRejected > 0
-                  ? order.notes && (order.notes.includes('VUOT_DUNG_SAI_PO') || order.notes.includes('vượt dung sai') || order.notes.includes('Vượt dung sai'))
-                    ? `Phát hiện ${totalRejected} sản phẩm vượt dung sai hợp đồng PO (+10%). Kho đã lập biên bản từ chối tiếp nhận và bàn giao trả lại xe cho tài xế chở về ngay tại cổng kiểm soát. Số lượng đạt chuẩn ${totalStocked || (totalReceived - totalRejected)} sản phẩm được chấp thuận nhập kho.`
-                    : `Phát hiện ${totalRejected} sản phẩm không đạt chuẩn chất lượng / bao bì móp méo. Đã lập biên bản giữ lại tại khu cách ly kiểm định hoặc trả về nhà cung cấp.`
+                  ? `Từ chối ${totalRejected} sản phẩm không đạt QC / vượt dung sai. Chấp thuận nhập kho ${totalStocked || (totalReceived - totalRejected)} sản phẩm đạt chuẩn.`
                   : totalReceived === totalExpected && totalExpected > 0
-                  ? 'Hàng hóa nguyên đai nguyên kiện, tem nhãn đầy đủ, đạt 100% tiêu chuẩn nhập kho an toàn.'
-                  : 'Đang theo dõi tiếp nhận theo kế hoạch giao hàng.'}
+                  ? 'Hàng hóa đạt 100% tiêu chuẩn QC.'
+                  : 'Đang theo dõi tiếp nhận.'}
               </p>
             </div>
           </div>
@@ -249,43 +249,27 @@ export const InboundVoucherModal: React.FC<InboundVoucherModalProps> = ({ order,
           <div className="pt-4 border-t-2 border-slate-900 print:pt-2 print:mt-2">
             <div className="grid grid-cols-4 gap-3 text-center text-xs print:text-[10px]">
               <div className="space-y-0.5">
-                <span className="font-bold text-slate-900 block">Đại Diện Giao Hàng (Lái Xe)</span>
-                <span className="text-[10px] text-slate-400 block italic">(Ký nhận đủ / nhận hàng trả về)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="font-bold text-slate-800 border-t border-dashed border-slate-400 pt-1 w-28 text-[10px]">
-                    Nguyễn Văn Lái Xe
-                  </span>
-                </div>
+                <span className="font-bold text-slate-900 block">Đại Diện Giao Hàng</span>
+                <span className="text-[10px] text-slate-400 block italic">(Ký, ghi rõ họ tên)</span>
+                <div className="h-14" />
               </div>
 
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Nhân Viên QC</span>
                 <span className="text-[10px] text-slate-400 block italic">(Ký, ghi rõ họ tên)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="font-bold text-slate-900 border-t border-dashed border-slate-400 pt-1 w-24 text-[10px]">
-                    Lê Kiểm Định
-                  </span>
-                </div>
+                <div className="h-14" />
               </div>
 
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Thủ Kho Nhận Hàng</span>
                 <span className="text-[10px] text-slate-400 block italic">(Ký, ghi rõ họ tên)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="font-bold text-slate-900 border-t border-dashed border-slate-400 pt-1 w-24 text-[10px]">
-                    Trần Trưởng Kho
-                  </span>
-                </div>
+                <div className="h-14" />
               </div>
 
               <div className="space-y-0.5">
-                <span className="font-bold text-slate-900 block">Kế Toán / Quản Lý Kho</span>
+                <span className="font-bold text-slate-900 block">Quản Lý Kho</span>
                 <span className="text-[10px] text-slate-400 block italic">(Ký, đóng dấu)</span>
-                <div className="h-12 print:h-12 flex items-end justify-center">
-                  <span className="font-bold text-slate-900 border-t border-dashed border-slate-400 pt-1 w-24 text-[10px]">
-                    Đã Phê Duyệt
-                  </span>
-                </div>
+                <div className="h-14" />
               </div>
             </div>
 

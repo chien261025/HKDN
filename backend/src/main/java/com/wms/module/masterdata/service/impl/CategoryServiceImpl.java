@@ -64,6 +64,12 @@ public class CategoryServiceImpl implements CategoryService {
             }
             String normalizedCode = update.getCode().trim().toUpperCase();
             if (!normalizedCode.equalsIgnoreCase(current.getCode())) {
+                long linkedProducts = productRepository.countByCategoryIdAndDeletedAtIsNull(id);
+                long linkedChildren = categoryRepository.countByParentIdAndDeletedAtIsNull(id);
+                if (linkedProducts > 0 || linkedChildren > 0) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST,
+                            "Không thể thay đổi mã danh mục khi đang có sản phẩm hoặc danh mục con liên kết!");
+                }
                 categoryRepository.findByCodeIgnoreCase(normalizedCode).ifPresent(other -> {
                     if (!other.getId().equals(id)) {
                         throw new BusinessException(ErrorCode.BAD_REQUEST, "Mã danh mục đã tồn tại: " + normalizedCode);
@@ -85,6 +91,14 @@ public class CategoryServiceImpl implements CategoryService {
             current.setParentId(update.getParentId());
         }
         if (update.getIsActive() != null) {
+            if (Boolean.FALSE.equals(update.getIsActive())) {
+                long activeChildren = categoryRepository.countByParentIdAndDeletedAtIsNullAndIsActiveTrue(id);
+                if (activeChildren > 0) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST,
+                            String.format("Không thể tạm ngưng danh mục '%s' vì vẫn còn %d danh mục con đang hoạt động!",
+                                    current.getName(), activeChildren));
+                }
+            }
             current.setIsActive(update.getIsActive());
         }
         current.setUpdatedAt(Instant.now());
@@ -95,6 +109,14 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = findCategory(id);
         if (category.getDeletedAt() != null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể đổi trạng thái danh mục đã xóa mềm. Vui lòng khôi phục trước!");
+        }
+        if (Boolean.FALSE.equals(active)) {
+            long activeChildren = categoryRepository.countByParentIdAndDeletedAtIsNullAndIsActiveTrue(id);
+            if (activeChildren > 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        String.format("Không thể tạm ngưng danh mục '%s' vì vẫn còn %d danh mục con đang hoạt động!",
+                                category.getName(), activeChildren));
+            }
         }
         category.setIsActive(Boolean.TRUE.equals(active));
         category.setUpdatedAt(Instant.now());

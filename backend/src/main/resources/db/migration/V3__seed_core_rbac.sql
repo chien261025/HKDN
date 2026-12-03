@@ -66,12 +66,12 @@ INSERT INTO `wms_role_permission` (`role_id`, `permission_id`) VALUES
 ON DUPLICATE KEY UPDATE `permission_id` = VALUES(`permission_id`);
 
 -- 4. Tài khoản người dùng mặc định (admin/operator01: 123456 | manager01/admin1: 1234567)
-INSERT INTO `wms_user` (`id`, `username`, `password_hash`, `full_name`, `email`, `is_active`, `must_change_password`) VALUES
-(1, 'admin', '$2a$10$j.sA7hkbGlKNm8HhzTdRNuUgXzf0LRTN1Tyx5sbzo.6m/uIu9oHkm', 'Nguyễn Quản Trị', 'admin@smartwms.vn', TRUE, FALSE),
-(2, 'manager01', '$2a$10$7u/yAooOdTN402Jt3wVmeu8akcAsGmIZCMVy4URmUdwablnBEVKYy', 'Trần Trưởng Kho', 'manager@smartwms.vn', TRUE, FALSE),
-(3, 'operator01', '$2a$10$j.sA7hkbGlKNm8HhzTdRNuUgXzf0LRTN1Tyx5sbzo.6m/uIu9oHkm', 'Lê Thủ Kho', 'operator@smartwms.vn', TRUE, FALSE),
-(4, 'admin1', '$2a$10$7u/yAooOdTN402Jt3wVmeu8akcAsGmIZCMVy4URmUdwablnBEVKYy', 'Quản Trị Viên 1', 'admin1@smartwms.vn', TRUE, FALSE)
-ON DUPLICATE KEY UPDATE `username` = VALUES(`username`), `password_hash` = VALUES(`password_hash`), `full_name` = VALUES(`full_name`), `email` = VALUES(`email`), `is_active` = VALUES(`is_active`), `must_change_password` = VALUES(`must_change_password`);
+INSERT INTO `wms_user` (`id`, `username`, `password_hash`, `full_name`, `email`, `phone`, `is_active`, `must_change_password`) VALUES
+(1, 'admin', '$2a$10$j.sA7hkbGlKNm8HhzTdRNuUgXzf0LRTN1Tyx5sbzo.6m/uIu9oHkm', 'Nguyễn Quản Trị', 'admin@smartwms.vn', '0901000001', TRUE, FALSE),
+(2, 'manager01', '$2a$10$7u/yAooOdTN402Jt3wVmeu8akcAsGmIZCMVy4URmUdwablnBEVKYy', 'Trần Trưởng Kho', 'manager@smartwms.vn', '0901000002', TRUE, FALSE),
+(3, 'operator01', '$2a$10$j.sA7hkbGlKNm8HhzTdRNuUgXzf0LRTN1Tyx5sbzo.6m/uIu9oHkm', 'Lê Thủ Kho', 'operator@smartwms.vn', '0901000003', TRUE, FALSE),
+(4, 'admin1', '$2a$10$7u/yAooOdTN402Jt3wVmeu8akcAsGmIZCMVy4URmUdwablnBEVKYy', 'Quản Trị Viên 1', 'admin1@smartwms.vn', '0901000004', TRUE, FALSE)
+ON DUPLICATE KEY UPDATE `username` = VALUES(`username`), `password_hash` = VALUES(`password_hash`), `full_name` = VALUES(`full_name`), `email` = VALUES(`email`), `phone` = COALESCE(NULLIF(`wms_user`.`phone`, ''), VALUES(`phone`)), `is_active` = VALUES(`is_active`), `must_change_password` = VALUES(`must_change_password`);
 
 -- 5. Phân vai trò cho tài khoản mặc định
 INSERT INTO `wms_user_role` (`user_id`, `role_id`) VALUES
@@ -84,9 +84,9 @@ ON DUPLICATE KEY UPDATE `role_id` = VALUES(`role_id`);
 -- 6. Hệ thống chi nhánh kho hàng (Warehouses WH01 - WH04)
 INSERT INTO `wms_warehouse` (`id`, `code`, `name`, `address`, `contact_phone`, `is_active`, `trusted_ips`) VALUES
 (1, 'WH01', 'Kho Tổng Tân Bình - TP.HCM', '102 Trường Chinh, P.12, Q.Tân Bình, TP.HCM', '0900000004', TRUE, '192.168.1.0/24, 10.0.0.1, 172.16.20.0/24'),
-(2, 'WH02', 'Kho Phân Phối VSIP Bắc Ninh', 'Đại lộ Hữu Nghị, KCN VSIP, Từ Sơn, Bắc Ninh', '0222 388 9900', TRUE, 'NULL'),
-(3, 'WH03', 'Kho Vận Miền Trung - Đà Nẵng', 'Đường số 3, KCN Hòa Khánh, Liên Chiểu, TP. Đà Nẵng', '0236 377 6688', TRUE, 'NULL'),
-(4, 'WH04', 'Kho Trung Chuyển Sóng Thần - Bình Dương', 'KCN Sóng Thần 1, Dĩ An, Bình Dương', '0274 379 1234', TRUE, 'NULL')
+(2, 'WH02', 'Kho Phân Phối VSIP Bắc Ninh', 'Đại lộ Hữu Nghị, KCN VSIP, Từ Sơn, Bắc Ninh', '0222 388 9900', TRUE, NULL),
+(3, 'WH03', 'Kho Vận Miền Trung - Đà Nẵng', 'Đường số 3, KCN Hòa Khánh, Liên Chiểu, TP. Đà Nẵng', '0236 377 6688', TRUE, NULL),
+(4, 'WH04', 'Kho Trung Chuyển Sóng Thần - Bình Dương', 'KCN Sóng Thần 1, Dĩ An, Bình Dương', '0274 379 1234', TRUE, NULL)
 ON DUPLICATE KEY UPDATE `code` = VALUES(`code`), `name` = VALUES(`name`), `address` = VALUES(`address`), `contact_phone` = VALUES(`contact_phone`), `is_active` = VALUES(`is_active`), `trusted_ips` = VALUES(`trusted_ips`);
 
 -- 7. Phân quyền truy cập kho (User - Warehouse Access Scope)
@@ -134,6 +134,13 @@ INSERT INTO `wms_location` (`id`, `warehouse_id`, `zone_code`, `aisle`, `rack`, 
 (43, 4, 'ZONE_B', 'B01', 'R01', 'S01', 'B03', 'WH04-ZB-B01-R01-S01-B03', 1500.00, TRUE),
 (44, 4, 'ZONE_C', 'C01', 'R01', 'S01', 'B04', 'WH04-ZC-C01-R01-S01-B04', 2000.00, TRUE)
 ON DUPLICATE KEY UPDATE `warehouse_id` = VALUES(`warehouse_id`), `zone_code` = VALUES(`zone_code`), `aisle` = VALUES(`aisle`), `rack` = VALUES(`rack`), `shelf` = VALUES(`shelf`), `bin` = VALUES(`bin`), `bin_barcode` = VALUES(`bin_barcode`), `max_weight_kg` = VALUES(`max_weight_kg`), `is_active` = VALUES(`is_active`);
+
+-- Khu vực cách ly (Quarantine Bins) mặc định cho 4 kho
+INSERT INTO `wms_location` (`warehouse_id`, `zone_code`, `aisle`, `rack`, `shelf`, `bin`, `bin_barcode`, `max_weight_kg`, `is_active`)
+SELECT w.id, 'ZONE_QUA', 'A99', 'R99', 'S01', 'B99', CONCAT(w.code, '-ZQ-QUA-R99-S01-B99'), 5000.00, TRUE
+FROM `wms_warehouse` w
+WHERE w.code IN ('WH01', 'WH02', 'WH03', 'WH04')
+ON DUPLICATE KEY UPDATE `zone_code` = VALUES(`zone_code`), `is_active` = VALUES(`is_active`);
 
 -- 9. Bản ghi kiểm toán an ninh khởi tạo
 INSERT INTO `wms_audit_log` (`id`, `action`, `actor_username`, `target_type`, `target_id`, `target_name`, `details`, `ip_address`, `user_agent`)

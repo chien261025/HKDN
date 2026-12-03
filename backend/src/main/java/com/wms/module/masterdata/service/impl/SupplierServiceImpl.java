@@ -28,6 +28,9 @@ public class SupplierServiceImpl implements SupplierService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.order.repository.InboundOrderRepository inboundOrderRepository;
+
     @Override
     @Transactional(readOnly = true)
     public List<Supplier> getAllSuppliers() {
@@ -109,6 +112,14 @@ public class SupplierServiceImpl implements SupplierService {
             existing.setAddress(supplierUpdate.getAddress().trim());
         }
         if (supplierUpdate.getIsActive() != null) {
+            if (Boolean.FALSE.equals(supplierUpdate.getIsActive()) && inboundOrderRepository != null) {
+                long openPo = inboundOrderRepository.countOpenOrdersBySupplierId(id);
+                if (openPo > 0) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST,
+                            String.format("Không thể ngừng hợp tác với nhà cung cấp '%s' vì đang có %d đơn nhập kho (PO) chưa hoàn tất!",
+                                    existing.getName(), openPo));
+                }
+            }
             existing.setIsActive(supplierUpdate.getIsActive());
         }
 
@@ -126,6 +137,17 @@ public class SupplierServiceImpl implements SupplierService {
                                 "Không thể gán thêm danh mục '" + found.getName() + "' đang ngưng hoạt động hoặc đã xóa!");
                     }
                     resolved.add(found);
+                }
+            }
+            Set<Long> nextCategoryIds = resolved.stream().map(Category::getId).collect(java.util.stream.Collectors.toSet());
+            for (Long removedCatId : existingCategoryIds) {
+                if (!nextCategoryIds.contains(removedCatId)) {
+                    long linkedProducts = productRepository.countBySupplierIdAndCategoryIdAndDeletedAtIsNull(id, removedCatId);
+                    if (linkedProducts > 0) {
+                        throw new BusinessException(ErrorCode.BAD_REQUEST,
+                                String.format("Không thể gỡ danh mục (ID=%d) khỏi phạm vi cung ứng vì đang có %d sản phẩm hoạt động thuộc danh mục này!",
+                                        removedCatId, linkedProducts));
+                    }
                 }
             }
             existing.setCategories(resolved);
@@ -154,6 +176,14 @@ public class SupplierServiceImpl implements SupplierService {
     public Supplier updateStatus(Long id, Boolean active) {
         Supplier existing = supplierRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy nhà cung cấp với ID: " + id));
+        if (Boolean.FALSE.equals(active) && inboundOrderRepository != null) {
+            long openPo = inboundOrderRepository.countOpenOrdersBySupplierId(id);
+            if (openPo > 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        String.format("Không thể ngừng hợp tác với nhà cung cấp '%s' vì đang có %d đơn nhập kho (PO) chưa hoàn tất!",
+                                existing.getName(), openPo));
+            }
+        }
         existing.setIsActive(Boolean.TRUE.equals(active));
         existing.setUpdatedAt(Instant.now());
         Supplier saved = supplierRepository.save(existing);

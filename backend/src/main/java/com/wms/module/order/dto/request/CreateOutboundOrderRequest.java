@@ -1,6 +1,7 @@
 package com.wms.module.order.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -29,6 +30,8 @@ public class CreateOutboundOrderRequest {
 
     private String notes;
 
+    private String requiredDate;
+
     @NotEmpty(message = "Danh sách sản phẩm xuất không được để trống")
     @Valid
     private List<ItemRequest> items;
@@ -47,6 +50,7 @@ public class CreateOutboundOrderRequest {
 
         private Integer allocatedQty;
 
+        @DecimalMin(value = "0.00", inclusive = true, message = "Đơn giá xuất không được âm")
         private BigDecimal unitPrice;
     }
 }

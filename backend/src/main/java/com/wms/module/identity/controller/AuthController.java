@@ -6,14 +6,12 @@ import com.wms.common.exception.ErrorCode;
 import com.wms.common.response.ApiResponse;
 import com.wms.module.identity.constant.SecurityConstants;
 import com.wms.module.identity.dto.request.LoginRequest;
-import com.wms.module.identity.dto.request.RegisterRequest;
 import com.wms.module.identity.dto.response.AuthTokenResponse;
 import com.wms.module.identity.entity.Role;
 import com.wms.module.identity.entity.User;
 import com.wms.module.identity.repository.RoleRepository;
 import com.wms.module.identity.repository.UserRepository;
 import com.wms.module.identity.security.JwtTokenProvider;
-import com.wms.module.identity.service.LoginAttemptService;
 import com.wms.module.identity.service.RedisLoginAttemptService;
 import com.wms.module.identity.service.UserSessionService;
 import com.wms.module.identity.util.DeviceDetectorUtil;
@@ -49,6 +47,8 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final UserSessionService userSessionService;
     private final RedisLoginAttemptService loginAttemptService;
+    private final com.wms.module.identity.repository.UserWarehouseAccessRepository userWarehouseAccessRepository;
+    private final com.wms.module.masterdata.repository.WarehouseRepository warehouseRepository;
 
     @PostMapping("/login")
     @Operation(summary = "Đăng nhập hệ thống (Lấy JWT Token)",
@@ -57,32 +57,35 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest) {
         String inputKey = request.getUsername().trim();
-        String clientIp = (request.getClientIp() != null && !request.getClientIp().isBlank())
-                ? request.getClientIp() : DeviceDetectorUtil.extractClientIp(httpRequest);
+        String clientIp = DeviceDetectorUtil.extractClientIp(httpRequest);
         String dfp = DeviceDetectorUtil.extractDeviceFingerprint(httpRequest);
         log.info("Yeu cau dang nhap tu: {} (IP: {}, Dev: {})", inputKey, clientIp, dfp);
 
-        // 0. Chống dò mật khẩu (Khóa lũy tiến 1p -> 3p -> 15p theo cả Tài khoản, IP & Thiết bị)
-        var lockStatus = loginAttemptService.checkStatus(inputKey, clientIp, dfp);
+        // 0. Resolve trước user để khóa đồng nhất theo canonical username (chống bypass brute-force bằng email)
+        User user = userRepository.findByUsername(inputKey)
+                .or(() -> userRepository.findByEmail(inputKey))
+                .orElse(null);
+        String attemptKey = (user != null) ? user.getUsername() : inputKey;
+
+        // Chống dò mật khẩu (Khóa lũy tiến theo cả Tài khoản canonical, IP & Thiết bị)
+        var lockStatus = loginAttemptService.checkStatus(attemptKey, clientIp, dfp);
+        if (!lockStatus.blocked() && !attemptKey.equalsIgnoreCase(inputKey)) {
+            lockStatus = loginAttemptService.checkStatus(inputKey, clientIp, dfp);
+        }
         if (lockStatus.blocked()) {
             String timeDesc = lockStatus.remainingSeconds() > 180 ? "15 phút" : (lockStatus.remainingSeconds() > 60 ? "3 phút" : "1 phút");
             throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "Tài khoản hoặc thiết bị (IP) đang bị tạm khóa " + timeDesc + ". Vui lòng thử lại sau " + lockStatus.remainingSeconds() + " giây!");
         }
 
-        // 1. Kiểm tra tài khoản trong Database (Hỗ trợ cả Username và Email)
-        User user = userRepository.findByUsername(inputKey)
-                .or(() -> userRepository.findByEmail(inputKey))
-                .orElse(null);
-
-        String roleName = "ROLE_WAREHOUSE_MANAGER";
+        String roleName = null;
         String fullName = "Người dùng";
 
         if (user != null) {
             // 1. Kiểm tra mật khẩu trước (chống brute-force và password enumeration)
             boolean matches = passwordEncoder.matches(request.getPassword(), user.getPasswordHash());
             if (!matches) {
-                var failRes = loginAttemptService.registerFailure(user.getUsername(), clientIp, dfp);
+                var failRes = loginAttemptService.registerFailure(attemptKey, clientIp, dfp);
                 if (failRes.blocked()) {
                     String timeDesc = failRes.lockLevel() == 1 ? "1 phút" : (failRes.lockLevel() == 2 ? "3 phút" : "15 phút");
                     throw new BusinessException(ErrorCode.BAD_REQUEST,
@@ -95,30 +98,23 @@ public class AuthController {
 
             // 2. Mật khẩu đúng nhưng tài khoản đã bị khóa bởi Quản trị viên
             if (Boolean.FALSE.equals(user.getIsActive())) {
-                var failRes = loginAttemptService.registerFailure(user.getUsername(), clientIp, dfp);
-                if (failRes.blocked()) {
-                    String timeDesc = failRes.lockLevel() == 1 ? "1 phút" : (failRes.lockLevel() == 2 ? "3 phút" : "15 phút");
-                    throw new BusinessException(ErrorCode.BAD_REQUEST,
-                            "Tài khoản hoặc thiết bị (IP) đang bị tạm khóa " + timeDesc + ". Vui lòng thử lại sau " + failRes.remainingSeconds() + " giây!");
-                }
                 throw new BusinessException(ErrorCode.FORBIDDEN, MessageConstants.ERR_ACCOUNT_LOCKED);
             }
 
             // 3. Mật khẩu đúng nhưng tài khoản đã hết hạn sử dụng (Account Expired)
             if (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now())) {
-                var failRes = loginAttemptService.registerFailure(user.getUsername(), clientIp, dfp);
-                if (failRes.blocked()) {
-                    String timeDesc = failRes.lockLevel() == 1 ? "1 phút" : (failRes.lockLevel() == 2 ? "3 phút" : "15 phút");
-                    throw new BusinessException(ErrorCode.BAD_REQUEST,
-                            "Tài khoản hoặc thiết bị (IP) đang bị tạm khóa " + timeDesc + ". Vui lòng thử lại sau " + failRes.remainingSeconds() + " giây!");
-                }
                 throw new BusinessException(ErrorCode.FORBIDDEN, "Tài khoản đã hết hạn sử dụng! Vui lòng liên hệ Quản trị viên.");
             }
 
-            loginAttemptService.loginSucceeded(user.getUsername(), clientIp, dfp);
-            if (user.getRoles() != null && !user.getRoles().isEmpty()) {
-                roleName = user.getRoles().iterator().next().getName();
+            if (user.getRoles() == null || user.getRoles().isEmpty()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Tài khoản chưa được cấp vai trò hợp lệ!");
             }
+
+            loginAttemptService.loginSucceeded(attemptKey, clientIp, dfp);
+            if (!attemptKey.equalsIgnoreCase(inputKey)) {
+                loginAttemptService.loginSucceeded(inputKey, clientIp, dfp);
+            }
+            roleName = user.getRoles().iterator().next().getName();
             fullName = user.getFullName();
         } else {
             var failRes = loginAttemptService.registerFailure(inputKey, clientIp, dfp);
@@ -144,7 +140,7 @@ public class AuthController {
         AuthTokenResponse response = AuthTokenResponse.builder()
                 .accessToken(token)
                 .tokenType("Bearer")
-                .username(request.getUsername())
+                .username(user != null ? user.getUsername() : inputKey)
                 .fullName(fullName)
                 .role(roleName)
                 .expiresIn(SecurityConstants.JWT_EXPIRATION_MS)
@@ -154,70 +150,6 @@ public class AuthController {
         return ApiResponse.success(MessageConstants.LOGIN_SUCCESS, response);
     }
 
-    @PostMapping("/register")
-    @Operation(summary = "Đăng ký tài khoản người dùng mới",
-               description = "Đăng ký tài khoản mới và tự động cấp token đăng nhập tức thời")
-    public ApiResponse<AuthTokenResponse> register(@Valid @RequestBody RegisterRequest request) {
-        log.info("Yeu cau dang ky tai khoan moi: {}", request.getUsername());
-
-        String cleanUsername = request.getUsername().trim().toLowerCase();
-        String cleanEmail = request.getEmail().trim().toLowerCase();
-
-        if (userRepository.existsByUsername(cleanUsername)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, MessageConstants.ERR_USERNAME_EXISTS);
-        }
-
-        if (userRepository.existsByEmail(cleanEmail)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, MessageConstants.ERR_EMAIL_EXISTS);
-        }
-
-        String roleName = "ROLE_OPERATOR";
-        Role role = roleRepository.findByName(roleName).orElseGet(() ->
-                roleRepository.save(Role.builder()
-                        .name(roleName)
-                        .description("Vai trò vận hành kho tiêu chuẩn")
-                        .build())
-        );
-
-        User newUser = User.builder()
-                .username(cleanUsername)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName().trim())
-                .email(cleanEmail)
-                .roles(new HashSet<>(Set.of(role)))
-                .isActive(true)
-                .createdAt(Instant.now())
-                .updatedAt(Instant.now())
-                .build();
-
-        userRepository.save(newUser);
-        log.info("Da dang ky thanh cong user: {} voi role: {}", cleanUsername, roleName);
-
-        String token = jwtTokenProvider.generateToken(newUser.getUsername(), roleName);
-
-        AuthTokenResponse response = AuthTokenResponse.builder()
-                .accessToken(token)
-                .tokenType("Bearer")
-                .username(newUser.getUsername())
-                .fullName(newUser.getFullName())
-                .role(roleName)
-                .expiresIn(SecurityConstants.JWT_EXPIRATION_MS)
-                .build();
-
-        return ApiResponse.success(MessageConstants.REGISTER_SUCCESS, response);
-    }
-
-    @GetMapping("/demo-accounts")
-    @Operation(summary = "Xem danh sách các vai trò tài khoản trong hệ thống", description = "Danh mục vai trò hỗ trợ kiểm thử hệ thống")
-    public ApiResponse<List<Map<String, String>>> getDemoAccounts() {
-        List<Map<String, String>> accounts = List.of(
-                Map.of("username", "admin", "role", "ROLE_ADMIN", "desc", "Quản trị viên"),
-                Map.of("username", "manager01", "role", "ROLE_WAREHOUSE_MANAGER", "desc", "Trưởng kho"),
-                Map.of("username", "operator01", "role", "ROLE_OPERATOR", "desc", "Thủ kho quét mã")
-        );
-        return ApiResponse.success(accounts);
-    }
-
     @GetMapping("/me")
     @Operation(summary = "Lấy hồ sơ cá nhân của người dùng hiện tại")
     public ApiResponse<User> getMyProfile(HttpServletRequest httpRequest) {
@@ -225,9 +157,17 @@ public class AuthController {
         if (authHeader == null || !authHeader.startsWith(SecurityConstants.TOKEN_PREFIX)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
         }
-        String username = jwtTokenProvider.getUsernameFromToken(authHeader.substring(SecurityConstants.TOKEN_PREFIX.length()));
+        String token = authHeader.substring(SecurityConstants.TOKEN_PREFIX.length());
+        if (!jwtTokenProvider.validateToken(token) || userSessionService.isTokenRevoked(token)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
+        }
+        String username = jwtTokenProvider.getUsernameFromToken(token);
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, MessageConstants.ERR_USER_NOT_FOUND));
+        if (Boolean.FALSE.equals(user.getIsActive())
+                || (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now()))) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
+        }
         return ApiResponse.success(MessageConstants.PROFILE_LOAD_SUCCESS, user);
     }
 

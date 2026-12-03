@@ -13,6 +13,7 @@ public record AiDiagnoseRequest(
         String orderCode,
         String sku,
         Integer requestedQty,
+        @Size(max = 2000, message = "Ngữ cảnh hội thoại không được vượt quá 2000 ký tự")
         String historyContext
 ) {
     public AiDiagnoseRequest(String question, String warehouseCode, String orderCode, String sku, Integer requestedQty) {

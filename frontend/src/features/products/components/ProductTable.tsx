@@ -443,7 +443,7 @@ export const ProductTable: React.FC<ProductTableProps> = ({
                 />
               </th>
               <th className="py-3 px-3.5">Sản Phẩm & Mã Hàng</th>
-              <th className="py-3 px-3">Phân Loại & Cách Quản Lý</th>
+              <th className="py-3 px-3">Phân Loại & Kiểm Soát</th>
               <th className="py-3 px-3">Quy Cách & Kích Thước</th>
               <th className="py-3 px-3">Giá Nhập & Giá Bán</th>
               <th className="py-3 px-3 text-center">Tồn Kho / Định Mức</th>

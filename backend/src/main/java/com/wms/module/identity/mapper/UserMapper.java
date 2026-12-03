@@ -24,6 +24,10 @@ public class UserMapper {
     }
 
     public UserResponse toResponse(User user, List<UserWarehouseAccess> accesses) {
+        return toResponse(user, accesses, null);
+    }
+
+    public UserResponse toResponse(User user, List<UserWarehouseAccess> accesses, UserSession latestSession) {
         String roleName = (user.getRoles() != null && !user.getRoles().isEmpty())
                 ? user.getRoles().iterator().next().getName() : "ROLE_OPERATOR";
         boolean isExpired = user.getExpiresAt() != null && user.getExpiresAt().isBefore(java.time.Instant.now());
@@ -32,7 +36,8 @@ public class UserMapper {
         // Extract warehouse info
         List<String> warehouseNames = (accesses != null && !accesses.isEmpty())
                 ? accesses.stream()
-                        .map(a -> a.getWarehouse() != null ? a.getWarehouse().getName() : "Kho #" + a.getWarehouse().getId())
+                        .map(a -> a.getWarehouse() != null ? a.getWarehouse().getName() : null)
+                        .filter(java.util.Objects::nonNull)
                         .collect(Collectors.toList())
                 : Collections.emptyList();
 
@@ -40,7 +45,7 @@ public class UserMapper {
                 ? accesses.stream()
                         .filter(a -> Boolean.TRUE.equals(a.getIsPrimary()))
                         .findFirst()
-                        .map(a -> a.getWarehouse() != null ? a.getWarehouse().getName() : "Kho #" + a.getWarehouse().getId())
+                        .map(a -> a.getWarehouse() != null ? a.getWarehouse().getName() : null)
                         .orElse(warehouseNames.isEmpty() ? "Chưa gán kho" : warehouseNames.get(0))
                 : "Chưa gán kho";
 
@@ -58,6 +63,11 @@ public class UserMapper {
         boolean isTestAccount = user.getUsername().toLowerCase().startsWith("brute_")
                 || user.getUsername().toLowerCase().contains("victim");
 
+        java.time.Instant lastLoginAt = latestSession != null
+                ? (latestSession.getLastActiveAt() != null ? latestSession.getLastActiveAt() : latestSession.getCreatedAt())
+                : null;
+        String lastLoginIp = latestSession != null ? latestSession.getIpAddress() : null;
+
         return UserResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -70,11 +80,13 @@ public class UserMapper {
                 .assignedWarehouse(primaryWh)
                 .assignedWarehouses(warehouseNames)
                 .primaryWarehouse(primaryWh)
-                .phone("090000000" + user.getId())
+                .phone(user.getPhone())
                 .expiresAt(user.getExpiresAt())
                 .isExpired(isExpired)
                 .isTestAccount(isTestAccount)
                 .permissions(permissionCodes)
+                .lastLoginAt(lastLoginAt)
+                .lastLoginIp(lastLoginIp)
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .build();
@@ -98,7 +110,13 @@ public class UserMapper {
             history = Collections.emptyList();
         }
 
-        long finalActiveCount = (activeCount == 0 && active) ? 1 : activeCount;
+        long revokedCount = dbSessions.stream()
+                .filter(s -> Boolean.FALSE.equals(s.getIsActive()))
+                .count();
+        String computedRisk = !active ? "LOCKED" : (revokedCount >= 3 ? "WARNING" : "SAFE");
+        java.time.Instant lastLogin = !dbSessions.isEmpty() && dbSessions.get(0).getCreatedAt() != null
+                ? dbSessions.get(0).getCreatedAt()
+                : null;
 
         return UserSecurityLogResponse.builder()
                 .userId(user.getId())
@@ -107,11 +125,11 @@ public class UserMapper {
                 .role(role)
                 .status(active ? "ACTIVE" : "LOCKED")
                 .isActive(active)
-                .lastLoginAt(user.getUpdatedAt())
+                .lastLoginAt(lastLogin)
                 .lastLoginIp(!dbSessions.isEmpty() ? dbSessions.get(0).getIpAddress() : "Chưa có IP đăng nhập")
-                .failedLoginAttempts(0)
-                .riskLevel("SAFE")
-                .activeSessionsCount((int) finalActiveCount)
+                .failedLoginAttempts((int) revokedCount)
+                .riskLevel(computedRisk)
+                .activeSessionsCount((int) activeCount)
                 .recentLogins(history)
                 .build();
     }
@@ -120,7 +138,13 @@ public class UserMapper {
         if (role == null || role.isBlank()) return "ROLE_OPERATOR";
         String normalized = role.trim().toUpperCase();
         if (!normalized.startsWith("ROLE_")) normalized = "ROLE_" + normalized;
-        return "ROLE_MANAGER".equals(normalized) ? "ROLE_WAREHOUSE_MANAGER" : normalized;
+        if ("ROLE_MANAGER".equals(normalized)) normalized = "ROLE_WAREHOUSE_MANAGER";
+        if (!java.util.Set.of("ROLE_ADMIN", "ROLE_WAREHOUSE_MANAGER", "ROLE_OPERATOR").contains(normalized)) {
+            throw new com.wms.common.exception.BusinessException(
+                    com.wms.common.exception.ErrorCode.BAD_REQUEST,
+                    "Vai trò không hợp lệ: " + role + ". Chỉ hỗ trợ ROLE_ADMIN, ROLE_WAREHOUSE_MANAGER, ROLE_OPERATOR.");
+        }
+        return normalized;
     }
 
     public String getRoleDescription(String roleName) {

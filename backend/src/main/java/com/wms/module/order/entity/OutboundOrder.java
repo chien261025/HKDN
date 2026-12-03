@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +41,9 @@ public class OutboundOrder {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+
+    @Column(name = "required_date")
+    private LocalDateTime requiredDate;
 
     @Column(name = "created_at")
     @Builder.Default

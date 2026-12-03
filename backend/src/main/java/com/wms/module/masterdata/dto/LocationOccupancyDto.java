@@ -31,6 +31,8 @@ public class LocationOccupancyDto {
     private Long batchId;
     private String productName;
     private String sku;
+    private String unit;
+    private Integer batchCount;
     private Integer qty;
     private Integer onHandQty;
     private Integer reservedQty;

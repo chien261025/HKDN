@@ -12,11 +12,13 @@ export interface InboundOrderItem {
   rejectedQty?: number;
   weightKg?: number;
   storageCondition?: string;
+  isExpiryManaged?: boolean;
+  overDeliveryTolerancePct?: number;
   stockedQty: number;
   status?: 'PENDING' | 'RECEIVED' | 'PARTIAL' | 'COMPLETED';
   batchNumber?: string;
   expiryDate?: string;
-  unitPrice?: number;
+  unitPrice?: number | null;
   putawayLocation?: string;
   unit: string;
 }

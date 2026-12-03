@@ -28,6 +28,7 @@ export interface InboundOrderDto {
 export interface OutboundOrderItemDto {
   id: number;
   productId: number;
+  sku?: string;
   productSku?: string;
   productName?: string;
   requestedQty: number;
@@ -62,6 +63,8 @@ export interface LocationDto {
 
 export interface PickListItemResponseDto {
   stepOrder: number;
+  orderItemId?: number;
+  pickAllocationId?: number;
   productSku?: string;
   productName?: string;
   productId?: number;
@@ -141,11 +144,17 @@ export const operatorService = {
   /**
    * Gọi thuật toán gợi ý ô kệ cất hàng Put-away từ Backend
    */
-  async suggestPutawayLocation(warehouseId: number, preferredZone: string, totalWeightKg: number): Promise<LocationDto> {
+  async suggestPutawayLocation(
+    warehouseId: number,
+    preferredZone: string,
+    totalWeightKg: number,
+    excludeLocationIds?: number[]
+  ): Promise<LocationDto> {
     const res = await apiClient.post<{ success: boolean; data: LocationDto }>('/orders/inbound/suggest-location', {
       preferredZone,
       warehouseId,
       totalWeightKg,
+      excludeLocationIds: excludeLocationIds && excludeLocationIds.length > 0 ? excludeLocationIds : undefined,
     });
     return res.data.data;
   },
@@ -176,14 +185,21 @@ export const operatorService = {
   },
 
   /**
-   * Gọi thuật toán FEFO sinh danh sách bước nhặt hàng theo lô cận hạn nhất
+   * Xác nhận tiến độ lấy hàng (PICKING) theo từng dòng/lô lên backend
    */
-  async getFefoPickList(productId: number, requiredQty: number): Promise<PickListItemResponseDto[]> {
-    const res = await apiClient.post<{ success: boolean; data: PickListItemResponseDto[] }>('/orders/outbound/fefo-pick-list', {
-      productId,
-      requiredQty,
-    });
-    return res.data.data || [];
+  async confirmPicking(
+    orderId: number,
+    payload: {
+      pickerName?: string;
+      notes?: string;
+      items: Array<{ orderItemId: number; pickAllocationId?: number; pickedQty: number }>;
+    }
+  ): Promise<OutboundOrderDto> {
+    const res = await apiClient.put<{ success: boolean; data: OutboundOrderDto }>(
+      `/orders/outbound/${orderId}/confirm-picking`,
+      payload
+    );
+    return res.data.data;
   },
 
   /**
@@ -216,21 +232,6 @@ export const operatorService = {
   async getAuditSessions(): Promise<AuditSessionDto[]> {
     const res = await apiClient.get<{ success: boolean; data: AuditSessionDto[] }>('/inventory/audit');
     return res.data.data || [];
-  },
-
-  /**
-   * Gửi kết quả kiểm kê mù từ PDA lên backend
-   */
-  async submitBlindCount(locationBarcode: string, countedQty: number, notes?: string): Promise<any> {
-    const payload = {
-      auditCode: `BLIND-${Date.now().toString().slice(-6)}`,
-      auditType: 'CYCLE_COUNT',
-      warehouseId: 1,
-      createdBy: 1,
-      notes: notes || `Kiểm kê mù tại ô ${locationBarcode}`,
-    };
-    const res = await apiClient.post('/inventory/audit', payload);
-    return res.data;
   },
 
   /**

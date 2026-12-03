@@ -60,9 +60,5 @@ export const warehouseShiftService = {
     }
     return DEFAULT_WAREHOUSE_SHIFTS[2];
   },
-
-  getAllShifts(): WarehouseShift[] {
-    return DEFAULT_WAREHOUSE_SHIFTS;
-  },
 };
 

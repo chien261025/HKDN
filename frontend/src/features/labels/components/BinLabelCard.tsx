@@ -1,6 +1,7 @@
 import React from 'react';
 import { MapPin, Weight, AlertTriangle } from 'lucide-react';
 import { BarcodeSvg, QrCodeSvg } from '../../../components/common';
+import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 
 export interface BinLabelData {
   id?: number;
@@ -39,6 +40,9 @@ export const BinLabelCard: React.FC<BinLabelCardProps> = ({ data, className = ''
   const isColdZone = data.zoneCode?.includes('ZB') || data.zoneCode?.includes('ZONE_B');
   const isInactive = data.isActive === false;
 
+  const whCode = data.warehouseCode || data.binBarcode.split('-')[0] || 'WH';
+  const whName = (data.warehouseName || getWarehouseDisplayName(data.warehouseId) || whCode).toUpperCase();
+
   // Payload chuẩn định danh vị trí cho thiết bị quét PDA và Camera
   const qrPayload = JSON.stringify({
     type: 'LOCATION',
@@ -49,12 +53,9 @@ export const BinLabelCard: React.FC<BinLabelCardProps> = ({ data, className = ''
     shelf: data.shelf,
     pos: data.bin,
     maxKg: data.maxWeightKg,
-    wh: data.warehouseCode || (data.binBarcode.startsWith('WH02') ? 'WH02' : data.binBarcode.startsWith('WH03') ? 'WH03' : data.binBarcode.startsWith('WH04') ? 'WH04' : 'WH01'),
+    wh: whCode,
     active: !isInactive,
   });
-
-  const whCode = data.warehouseCode || (data.binBarcode.startsWith('WH02') ? 'WH02' : data.binBarcode.startsWith('WH03') ? 'WH03' : data.binBarcode.startsWith('WH04') ? 'WH04' : 'WH01');
-  const whName = data.warehouseName || (whCode === 'WH02' ? 'KHO VSIP BẮC NINH' : whCode === 'WH03' ? 'KHO ĐÀ NẴNG' : whCode === 'WH04' ? 'KHO SÓNG THẦN' : 'KHO TỔNG TÂN BÌNH');
 
   return (
     <div

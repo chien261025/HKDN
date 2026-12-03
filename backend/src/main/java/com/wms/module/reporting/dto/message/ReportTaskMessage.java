@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.Set;
 import java.util.UUID;
 
 @Data
@@ -14,7 +15,11 @@ import java.util.UUID;
 @AllArgsConstructor
 public class ReportTaskMessage implements Serializable {
     private UUID jobId;
-    private String reportType; // INVENTORY_SUMMARY, STOCK_LEDGER, EXPIRING_BATCHES
+    private String reportType; // RPT-LEDGER, RPT-INBOUND, RPT-EXPIRY, RPT-SLOTTING, RPT-FULFILLMENT
     private String requestedBy;
     private long requestedAtTimestamp;
+    private Long createdBy;
+    private String month;
+    private Set<Long> allowedWarehouseIds;
+    private Boolean includePrices;
 }

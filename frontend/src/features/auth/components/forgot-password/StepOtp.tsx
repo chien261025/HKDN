@@ -63,6 +63,7 @@ export const StepOtp: React.FC<StepOtpProps> = ({
             ref={(el) => (otpInputRefs.current[i] = el)}
             type="text"
             inputMode="numeric"
+            autoComplete={i === 0 ? 'one-time-code' : 'off'}
             maxLength={1}
             value={digit}
             disabled={isSubmitting}

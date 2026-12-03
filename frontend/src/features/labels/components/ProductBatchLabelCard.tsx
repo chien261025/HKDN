@@ -35,7 +35,7 @@ export const ProductBatchLabelCard: React.FC<ProductBatchLabelCardProps> = ({
     );
   }
 
-  const isExpired = data.expiryDate ? new Date(data.expiryDate) < new Date('2026-11-21') : false;
+  const isExpired = data.expiryDate ? new Date(data.expiryDate) < new Date() : false;
 
   // Chuẩn hóa tên phân khu để hiển thị gọn gàng, không bị vỡ dòng
   const zoneTag = data.storageZone?.includes('ZONE_B')

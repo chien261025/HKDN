@@ -1,7 +1,7 @@
 import { apiClient } from '../../../services/api';
+import { canViewCostPrice } from '../../auth/utils/permissionUtils';
 import { OutboundOrder, OutboundStock, OutboundStatus } from '../types';
 import { SupplierItem } from '../../products/types';
-import { PRIMARY_WAREHOUSE } from '../../../config/warehouse';
 
 export const cleanOutboundText = (str: string = ''): string => {
   if (!str) return '';
@@ -27,8 +27,8 @@ export const cleanOutboundText = (str: string = ''): string => {
 };
 
 export const outboundService = {
-  async getWarehousePartners(warehouseId: number = PRIMARY_WAREHOUSE.id): Promise<Pick<SupplierItem, 'id' | 'code' | 'name'>[]> {
-    const res = await apiClient.get('/orders/outbound/partners', { params: { warehouseId } });
+  async getWarehousePartners(warehouseId?: number): Promise<Pick<SupplierItem, 'id' | 'code' | 'name'>[]> {
+    const res = await apiClient.get('/orders/outbound/partners', { params: warehouseId ? { warehouseId } : {} });
     return (res.data.data || []).map((p: any) => ({
       id: String(p.id),
       code: p.code,
@@ -53,17 +53,17 @@ export const outboundService = {
           id: String(o.id),
           warehouseId: o.warehouseId || 1,
           soCode: o.orderCode || `SO-${o.id}`,
-          customerName: cleanOutboundText(o.customerName || 'Khách Hàng Doanh Nghiệp'),
-          shippingAddress: 'Kho Phân Phối Trung Tâm',
+          customerName: cleanOutboundText(o.customerName || 'Khách hàng'),
+          shippingAddress: '',
           orderDate: o.createdAt ? new Date(o.createdAt).toLocaleString('vi-VN') : '',
           rawCreatedAt: o.createdAt || '',
-          requiredDate: '2026-11-30 18:00',
+          requiredDate: o.requiredDate ? String(o.requiredDate) : (o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : ''),
           status: (o.status || 'PENDING') as OutboundStatus,
           priority: 'HIGH' as const,
           lockId: o.status === 'ALLOCATED' ? `LOCK-FEFO-${o.id}` : undefined,
           dispatchCarrier: (() => {
             const m = (o.notes || '').match(/\[Vận chuyển:\s*([^|\]]+)/);
-            return m ? m[1].trim() : 'Đội xe nội bộ WMS Logistics';
+            return m ? m[1].trim() : '';
           })(),
           notes: o.notes || '',
           items: (o.items && o.items.length > 0)
@@ -75,12 +75,15 @@ export const outboundService = {
                 requestedQty: i.requestedQty || 0,
                 allocatedQty: i.allocatedQty || 0,
                 pickedQty: i.pickedQty || 0,
-                unit: i.unit || 'Cái',
+                unit: i.unit || '',
+                unitPrice: i.unitPrice !== undefined && i.unitPrice !== null ? Number(i.unitPrice) : undefined,
                 allocations: (i.allocations || []).map((a: any) => ({
-                  batchNumber: a.batchNumber || `BATCH-${a.batchId}`,
-                  expiryDate: a.expiryDate ? String(a.expiryDate) : 'N/A',
-                  locationBarcode: a.locationBarcode || `LOC-${a.locationId}`,
+                  id: a.id,
+                  batchNumber: a.batchNumber || '',
+                  expiryDate: a.expiryDate ? String(a.expiryDate) : '',
+                  locationBarcode: a.locationBarcode || '',
                   qtyAllocated: a.allocatedQty || 0,
+                  qtyPicked: a.pickedQty ?? 0,
                   isNearestExpiry: a.isNearestExpiry ?? true,
                 })),
               }))
@@ -108,12 +111,13 @@ export const outboundService = {
         partnerId: order.partnerId,
         status: 'PENDING',
         notes: order.notes,
+        requiredDate: order.requiredDate || null,
         items: (order.items || []).map((it: any) => ({
           productId: it.productId,
           requestedQty: it.requestedQty,
           allocatedQty: 0,
           pickedQty: 0,
-          unitPrice: 100000,
+          ...(canViewCostPrice() && it.unitPrice !== undefined && it.unitPrice !== null ? { unitPrice: it.unitPrice } : {}),
         })),
       };
       const res = await apiClient.post('/orders/outbound', payload);
@@ -124,9 +128,9 @@ export const outboundService = {
         warehouseId: saved.warehouseId,
         soCode: saved.orderCode,
         customerName: saved.customerName,
-        shippingAddress: order.shippingAddress || 'Kho Phân Phối',
+        shippingAddress: order.shippingAddress || '',
         orderDate: new Date(saved.createdAt).toLocaleString('vi-VN'),
-        requiredDate: order.requiredDate || '2026-11-30',
+        requiredDate: saved.requiredDate ? String(saved.requiredDate) : (order.requiredDate || ''),
         status: (saved.status || 'PENDING') as OutboundStatus,
         priority: order.priority || 'HIGH',
         items: (saved.items || []).map((i: any) => ({
@@ -191,19 +195,6 @@ export const outboundService = {
     } catch (err) {
       console.warn('Could not cancel outbound order on backend:', err);
       throw err;
-    }
-  },
-
-  async generateFefoPickList(productId: number, requiredQty: number) {
-    try {
-      const res = await apiClient.post('/orders/outbound/fefo-pick-list', {
-        productId,
-        requiredQty,
-      });
-      return res.data?.data;
-    } catch (err) {
-      console.warn('Could not call fefo-pick-list API:', err);
-      return null;
     }
   },
 };

@@ -11,6 +11,7 @@ spring:
       pool-name: HikariPool-DEV
 
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate         # Validate JPA entities against Flyway migrations
     show-sql: true               # Bật log SQL để debug
@@ -54,13 +55,6 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2000ms
-
-# Cấu hình MinIO S3
-minio:
-  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
-  access-key: ${MINIO_ACCESS_KEY:minioadmin}
-  secret-key: ${MINIO_SECRET_KEY:minioadmin}
-  bucket-name: ${MINIO_BUCKET:wms-reports}
 
 # Cấu hình Bảo mật JWT
 jwt:

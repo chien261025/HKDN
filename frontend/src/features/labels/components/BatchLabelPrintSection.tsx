@@ -20,6 +20,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ProductBatchLabelCard, ProductBatchLabelData } from './ProductBatchLabelCard';
 import { apiClient } from '../../../services/api';
 import { inventoryService } from '../../inventory/services/inventoryService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
+import { WarehouseItem } from '../../masterdata/types';
 import { Pagination } from '../../../components/common';
 
 const PAGE_SIZE = 10;
@@ -32,195 +34,13 @@ export interface ProductBatchItem extends ProductBatchLabelData {
   status: 'ACTIVE' | 'EXPIRED' | 'NEAR_EXPIRY';
 }
 
-export const INITIAL_BATCHES: ProductBatchItem[] = [
-  {
-    id: 'B01',
-    batchNumber: 'LOT-TEST-001',
-    sku: 'TEST-WMS-001',
-    productName: 'Thiết bị mẫu kiểm thử WMS (TEST-WMS-001)',
-    barcode: '8930000000001',
-    manufactureDate: '2026-01-01',
-    expiryDate: '2026-12-25',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Smart WMS Authorized Supplier',
-    stockQuantity: 120,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B02',
-    batchNumber: 'LOT-TEST-002',
-    sku: 'TEST-WMS-001',
-    productName: 'Thiết bị mẫu kiểm thử WMS (TEST-WMS-001)',
-    barcode: '8930000000001',
-    manufactureDate: '2025-11-15',
-    expiryDate: '2026-11-15',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Smart WMS Authorized Supplier',
-    stockQuantity: 80,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'EXPIRED',
-  },
-  {
-    id: 'B03',
-    batchNumber: 'BATCH-MILK-26A',
-    sku: 'SKU-MILK-100',
-    productName: 'Sữa tươi tiệt trùng Vinamilk 100% 1L',
-    barcode: '8934567890123',
-    manufactureDate: '2026-06-01',
-    expiryDate: '2026-09-25',
-    storageZone: 'ZONE_B (MÁT 2-8°C)',
-    supplierName: 'Vinamilk Việt Nam',
-    stockQuantity: 500,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'EXPIRED',
-  },
-  {
-    id: 'B04',
-    batchNumber: 'BATCH-MILK-26B',
-    sku: 'SKU-MILK-100',
-    productName: 'Sữa tươi tiệt trùng Vinamilk 100% 1L',
-    barcode: '8934567890123',
-    manufactureDate: '2026-07-01',
-    expiryDate: '2026-11-30',
-    storageZone: 'ZONE_B (MÁT 2-8°C)',
-    supplierName: 'Vinamilk Việt Nam',
-    stockQuantity: 420,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'NEAR_EXPIRY',
-  },
-  {
-    id: 'B05',
-    batchNumber: 'BATCH-VNM-MILK-01',
-    sku: 'SKU-MILK-100',
-    productName: 'Sữa tươi tiệt trùng Vinamilk 100% 1L',
-    barcode: '8934567890123',
-    manufactureDate: '2026-11-17',
-    expiryDate: '2027-04-15',
-    storageZone: 'ZONE_B (MÁT 2-8°C)',
-    supplierName: 'Vinamilk Việt Nam',
-    stockQuantity: 650,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B06',
-    batchNumber: 'BATCH-S24-01',
-    sku: 'SKU-SAMS-S24',
-    productName: 'Điện thoại Samsung Galaxy S24 Ultra 256GB',
-    barcode: '8806091234567',
-    manufactureDate: '2026-01-10',
-    expiryDate: '2028-01-10',
-    storageZone: 'ZONE_A (KHÔ & ĐIỆN TỬ)',
-    supplierName: 'Samsung Electronics Vina',
-    stockQuantity: 150,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B07',
-    batchNumber: 'BATCH-OMO-01',
-    sku: 'SKU-OMO-MATIC',
-    productName: 'Nước giặt OMO Matic Cửa Trên 3.6kg',
-    barcode: '8931234567890',
-    manufactureDate: '2026-03-01',
-    expiryDate: '2027-03-01',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Unilever Việt Nam',
-    stockQuantity: 200,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B08',
-    batchNumber: 'BATCH-OMO-2026-NEAR',
-    sku: 'SKU-OMO-MATIC',
-    productName: 'Nước giặt OMO Matic Cửa Trên 3.6kg',
-    barcode: '8931234567890',
-    manufactureDate: '2025-11-01',
-    expiryDate: '2026-11-01',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Unilever Việt Nam',
-    stockQuantity: 40,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'EXPIRED',
-  },
-  {
-    id: 'B09',
-    batchNumber: 'BATCH-YOG-26A',
-    sku: 'SKU-YOGURT-04',
-    productName: 'Sữa chua Vinamilk có đường Lốc 4 hộp',
-    barcode: '8934567890456',
-    manufactureDate: '2026-10-01',
-    expiryDate: '2026-11-15',
-    storageZone: 'ZONE_B (MÁT 2-8°C)',
-    supplierName: 'Vinamilk Việt Nam',
-    stockQuantity: 180,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'EXPIRED',
-  },
-  {
-    id: 'B10',
-    batchNumber: 'BATCH-YOG-26B',
-    sku: 'SKU-YOGURT-04',
-    productName: 'Sữa chua Vinamilk có đường Lốc 4 hộp',
-    barcode: '8934567890456',
-    manufactureDate: '2026-10-15',
-    expiryDate: '2026-12-25',
-    storageZone: 'ZONE_B (MÁT 2-8°C)',
-    supplierName: 'Vinamilk Việt Nam',
-    stockQuantity: 320,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B11',
-    batchNumber: 'BATCH-HEIN-26A',
-    sku: 'SKU-BEER-330',
-    productName: 'Bia Heineken Sleek lon 330ml',
-    barcode: '8935001234567',
-    manufactureDate: '2026-05-10',
-    expiryDate: '2027-05-10',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Heineken Trading Vietnam',
-    stockQuantity: 800,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'B12',
-    batchNumber: 'BATCH-COCA-26A',
-    sku: 'SKU-COCA-330',
-    productName: 'Nước giải khát Coca-Cola lon 330ml',
-    barcode: '8935123456789',
-    manufactureDate: '2026-06-01',
-    expiryDate: '2027-06-01',
-    storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-    supplierName: 'Coca-Cola Beverages Vietnam',
-    stockQuantity: 950,
-    warehouseCode: 'WH01',
-    warehouseName: 'Kho Tổng Tân Bình',
-    status: 'ACTIVE',
-  },
-];
-
 export const BatchLabelPrintSection: React.FC = () => {
   const [searchParams] = useSearchParams();
   const targetSkuParam = searchParams.get('sku');
   const targetBatchParam = searchParams.get('batch');
 
-  const [batchesList, setBatchesList] = useState<ProductBatchItem[]>(INITIAL_BATCHES);
+  const [batchesList, setBatchesList] = useState<ProductBatchItem[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('ALL');
   const [selectedZone, setSelectedZone] = useState<string>('ALL');
   const [selectedFefoStatus, setSelectedFefoStatus] = useState<'ALL' | 'ACTIVE' | 'NEAR_EXPIRY' | 'EXPIRED'>('ALL');
@@ -233,7 +53,7 @@ export const BatchLabelPrintSection: React.FC = () => {
 
   // Lô đang hiển thị ở khung Live Preview
   const [previewBatchNumber, setPreviewBatchNumber] = useState<string>(
-    targetBatchParam || INITIAL_BATCHES[0].batchNumber
+    targetBatchParam || ''
   );
 
   const [paperFormat, setPaperFormat] = useState<'100x60' | 'A4'>('100x60');
@@ -245,7 +65,11 @@ export const BatchLabelPrintSection: React.FC = () => {
   useEffect(() => {
     const fetchRealBatches = async () => {
       try {
-        const stocks = await inventoryService.getInventoryBalances();
+        const [stocks, whList] = await Promise.all([
+          inventoryService.getInventoryBalances(),
+          warehouseService.getWarehouses().catch(() => []),
+        ]);
+        if (whList.length > 0) setWarehouses(whList);
         if (stocks && stocks.length > 0) {
           const grouped = new Map<string, ProductBatchItem>();
           const now = new Date();
@@ -276,8 +100,10 @@ export const BatchLabelPrintSection: React.FC = () => {
             const storageZone = locUpper.includes('-ZB-')
               ? 'ZONE_B (MÁT 2-8°C)'
               : locUpper.includes('-ZC-')
-              ? 'ZONE_C (ĐÔNG/HÓA)'
-              : 'ZONE_A (KHÔ & THIẾT BỊ)';
+              ? 'ZONE_C (GIÁ TRỊ CAO)'
+              : locUpper.includes('QUA')
+              ? 'ZONE_QUA (CÁCH LY)'
+              : 'ZONE_A (KHÔ & TIÊU DÙNG)';
 
             grouped.set(key, {
               id: `STK-${s.id || idx}`,
@@ -286,9 +112,9 @@ export const BatchLabelPrintSection: React.FC = () => {
               productName: s.name,
               barcode: s.barcode || s.sku,
               manufactureDate: s.manufactureDate || '',
-              expiryDate: expStr || 'Không thời hạn',
+              expiryDate: expStr,
               storageZone,
-              supplierName: 'Nhà cung cấp chuẩn',
+              supplierName: '',
               stockQuantity: s.onHandQty || 0,
               warehouseCode: whCode,
               warehouseName: s.warehouseName || whCode,
@@ -323,6 +149,7 @@ export const BatchLabelPrintSection: React.FC = () => {
 
         const res = await apiClient.get<{ success: boolean; data: any[] }>('/masterdata/products');
         if (res.data?.data && res.data.data.length > 0) {
+          const defaultWh = whList[0];
           const mapped: ProductBatchItem[] = res.data.data.map((p, idx) => ({
             id: `API-${p.id || idx}`,
             batchNumber: `LOT-${p.sku?.replace(/SKU-/i, '') || '01'}-01`,
@@ -330,12 +157,12 @@ export const BatchLabelPrintSection: React.FC = () => {
             productName: p.name,
             barcode: p.barcode || p.sku,
             manufactureDate: '',
-            expiryDate: '2027-12-31',
+            expiryDate: '',
             storageZone: 'ZONE_A (KHÔ & THIẾT BỊ)',
-            supplierName: p.brand || 'Chính hãng',
+            supplierName: p.brand || '',
             stockQuantity: 0,
-            warehouseCode: 'WH01',
-            warehouseName: 'Kho Tổng Tân Bình',
+            warehouseCode: defaultWh?.code || '',
+            warehouseName: defaultWh?.name || '',
             status: 'ACTIVE',
           }));
           setBatchesList(mapped);
@@ -356,7 +183,9 @@ export const BatchLabelPrintSection: React.FC = () => {
       const matchZone =
         selectedZone === 'ALL' ||
         (selectedZone === 'ZONE_A' && b.storageZone?.includes('ZONE_A')) ||
-        (selectedZone === 'ZONE_B' && b.storageZone?.includes('ZONE_B'));
+        (selectedZone === 'ZONE_B' && b.storageZone?.includes('ZONE_B')) ||
+        (selectedZone === 'ZONE_C' && b.storageZone?.includes('ZONE_C')) ||
+        (selectedZone === 'ZONE_QUA' && b.storageZone?.includes('ZONE_QUA'));
 
       let computedStatus: 'ACTIVE' | 'NEAR_EXPIRY' | 'EXPIRED' = b.status;
       if (b.expiryDate) {
@@ -427,15 +256,15 @@ export const BatchLabelPrintSection: React.FC = () => {
 
   // Tính thống kê nhanh
   const stats = useMemo(() => {
-    const today = new Date('2026-11-21');
+    const today = new Date();
     let active = 0;
     let near = 0;
     let expired = 0;
 
     batchesList.forEach((b) => {
-      if (b.expiryDate) {
-        const expDate = new Date(b.expiryDate);
-        const diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      const expTime = b.expiryDate ? new Date(b.expiryDate).getTime() : NaN;
+      if (!Number.isNaN(expTime)) {
+        const diffDays = Math.ceil((expTime - today.getTime()) / (1000 * 60 * 60 * 24));
         if (diffDays < 0) expired++;
         else if (diffDays <= 45) near++;
         else active++;
@@ -499,8 +328,11 @@ export const BatchLabelPrintSection: React.FC = () => {
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:border-emerald-600 outline-none"
             >
               <option value="ALL">Toàn bộ chi nhánh kho ({batchesList.length})</option>
-              <option value="WH01">WH01 - Kho Tổng Tân Bình</option>
-              <option value="WH02">WH02 - Kho VSIP Bắc Ninh</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.code}>
+                  {w.code} - {w.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -513,8 +345,10 @@ export const BatchLabelPrintSection: React.FC = () => {
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 focus:border-emerald-600 outline-none"
             >
               <option value="ALL">Tất cả phân khu</option>
-              <option value="ZONE_A">Khu A (Hàng Khô & Thiết bị)</option>
+              <option value="ZONE_A">Khu A (Hàng Khô &amp; Thiết bị)</option>
               <option value="ZONE_B">Khu B (Kho Lạnh / Mát 2-8°C)</option>
+              <option value="ZONE_C">Khu C (Hàng Giá Trị Cao &amp; An ninh)</option>
+              <option value="ZONE_QUA">Khu QUA (Cách Ly &amp; Chờ Xử Lý)</option>
             </select>
           </div>
 
@@ -626,11 +460,12 @@ export const BatchLabelPrintSection: React.FC = () => {
                       const isPreviewing = previewBatchNumber === row.batchNumber;
 
                       // Tính hạn dùng
-                      const today = new Date('2026-11-21');
-                      const expDate = row.expiryDate ? new Date(row.expiryDate) : null;
-                      const diffDays = expDate ? Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : 999;
-                      const isExpired = diffDays < 0;
-                      const isNear = diffDays >= 0 && diffDays <= 45;
+                      const today = new Date();
+                      const parsedExp = row.expiryDate && row.expiryDate !== 'Không thời hạn' ? new Date(row.expiryDate) : null;
+                      const expDate = parsedExp && !Number.isNaN(parsedExp.getTime()) ? parsedExp : null;
+                      const diffDays = expDate ? Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : null;
+                      const isExpired = diffDays !== null && diffDays < 0;
+                      const isNear = diffDays !== null && diffDays >= 0 && diffDays <= 45;
 
                       return (
                         <tr
@@ -685,7 +520,11 @@ export const BatchLabelPrintSection: React.FC = () => {
                               {row.expiryDate || 'Không giới hạn'}
                             </div>
                             <div className="text-[10px] text-slate-400">
-                              {isExpired ? `Quá hạn ${Math.abs(diffDays)} ngày` : `Còn ${diffDays} ngày`}
+                              {diffDays === null
+                                ? 'Không có hạn'
+                                : isExpired
+                                ? `Quá hạn ${Math.abs(diffDays)} ngày`
+                                : `Còn ${diffDays} ngày`}
                             </div>
                           </td>
 
@@ -695,10 +534,20 @@ export const BatchLabelPrintSection: React.FC = () => {
                               className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-extrabold uppercase ${
                                 row.storageZone?.includes('ZONE_B')
                                   ? 'bg-blue-100 text-blue-900 border border-blue-200'
+                                  : row.storageZone?.includes('ZONE_C')
+                                  ? 'bg-indigo-100 text-indigo-900 border border-indigo-200'
+                                  : row.storageZone?.includes('ZONE_QUA')
+                                  ? 'bg-rose-100 text-rose-900 border border-rose-200'
                                   : 'bg-amber-100 text-amber-900 border border-amber-200'
                               }`}
                             >
-                              {row.storageZone?.includes('ZONE_B') ? 'ZONE_B (LẠNH)' : 'ZONE_A (KHÔ)'}
+                              {row.storageZone?.includes('ZONE_B')
+                                ? 'ZONE_B (MÁT)'
+                                : row.storageZone?.includes('ZONE_C')
+                                ? 'ZONE_C (AN NINH)'
+                                : row.storageZone?.includes('ZONE_QUA')
+                                ? 'ZONE_QUA (CÁCH LY)'
+                                : 'ZONE_A (KHÔ)'}
                             </span>
                             <div className="text-[10px] text-slate-500 font-mono mt-0.5">
                               Tồn: <strong>{row.stockQuantity}</strong>
@@ -839,8 +688,8 @@ export const BatchLabelPrintSection: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="text-[10px] text-slate-500 italic">
-                * Công thức: {selectedBatches.length} lô × {printCopies} tem/lô = {selectedBatches.length * printCopies} tem in.
+              <div className="text-[10px] text-slate-500">
+                Tổng: {selectedBatches.length * printCopies} tem ({selectedBatches.length} lô × {printCopies} tem/lô)
               </div>
             </div>
 

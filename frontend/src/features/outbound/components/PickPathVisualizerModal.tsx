@@ -104,37 +104,7 @@ export const PickPathVisualizerModal: React.FC<PickPathVisualizerModalProps> = (
       .map((wp, idx) => ({ ...wp, id: `wp-${idx + 1}`, stepNumber: idx + 1 }));
   }, [order]);
 
-  // Fallback: nếu chưa ALLOCATED (không có allocations) thì dùng items trực tiếp
-  const fallbackWaypoints: PickWaypoint[] = useMemo(() => {
-    if (!order?.items?.length) return [];
-    return order.items.slice(0, 4).map((item, idx) => {
-      const unit = item.unit || getOrderUnitLabel(item.sku, item.productName);
-      const aisleKeys = Object.keys(AISLE_SVG_MAP);
-      const aisleKey = aisleKeys[idx % aisleKeys.length];
-      const svgPos = AISLE_SVG_MAP[aisleKey];
-      const shelfKeys = Object.keys(SHELF_Y_MAP);
-      const shelfKey = shelfKeys[idx % shelfKeys.length];
-      return {
-        id: `wp-fb-${idx + 1}`,
-        stepNumber: idx + 1,
-        productName: item.productName,
-        sku: item.sku,
-        locationBarcode: `WH01-ZA-${aisleKey}-R01-${shelfKey}-B01`,
-        qty: item.requestedQty,
-        unit,
-        batchNumber: 'LOT-2026-FEFO',
-        expiryDate: '31/12/2027',
-        x: svgPos.x,
-        y: SHELF_Y_MAP[shelfKey],
-        zone: svgPos.zoneLabel,
-        rack: `Dãy ${aisleKey} • Kệ R01`,
-        shelf: `Tầng ${shelfKey} • Ô B01`,
-        rackKey: aisleKey,
-      };
-    });
-  }, [order]);
-
-  const defaultWaypoints = realWaypoints.length > 0 ? realWaypoints : fallbackWaypoints;
+  const defaultWaypoints = realWaypoints;
 
   // Tính toán lộ trình theo thứ tự vị trí
   const routeInfo = useMemo(() => {
@@ -169,7 +139,7 @@ export const PickPathVisualizerModal: React.FC<PickPathVisualizerModalProps> = (
           <div class="font-bold">${wp.productName}</div>
           <div style="font-size: 10px; color: #64748b;" class="font-mono">SKU: ${wp.sku}</div>
           <div style="font-size: 9.5px; color: #4338ca; font-family: monospace; font-weight: 700; margin-top: 2px;">
-            Số Lô: ${wp.batchNumber || 'LOT-2026-X1'} • HSD: ${wp.expiryDate || '31/12/2027'} (FEFO)
+            Số Lô: ${wp.batchNumber || '—'} • HSD: ${wp.expiryDate || '—'}
           </div>
         </td>
         <td class="text-right font-mono" style="white-space: nowrap;">
@@ -251,18 +221,18 @@ export const PickPathVisualizerModal: React.FC<PickPathVisualizerModalProps> = (
         <tbody>
           <tr style="background-color: #eff6ff;">
             <td class="text-center font-mono font-bold" style="color: #2563eb;">0</td>
-            <td class="font-mono font-bold" style="color: #1e40af;">WH01-DOCK-01</td>
+            <td class="font-mono font-bold" style="color: #1e40af;">DOCK-01</td>
             <td>Cửa Tiếp Nhận #01</td>
-            <td style="color: #475569; font-style: italic;">Nhận xe nâng / xe kéo & pallet xuất rỗng</td>
+            <td style="color: #475569; font-style: italic;">Chuẩn bị xe đẩy và pallet xuất hàng</td>
             <td class="text-right font-mono">-</td>
             <td class="text-center font-mono" style="color: #94a3b8;">[ &nbsp;&nbsp; ]</td>
           </tr>
           ${routeRows}
           <tr style="background-color: #f0fdf4;">
             <td class="text-center font-mono font-bold" style="color: #059669;">#${defaultWaypoints.length + 1}</td>
-            <td class="font-mono font-bold" style="color: #065f46;">WH01-QC-DESK</td>
+            <td class="font-mono font-bold" style="color: #065f46;">QC-DESK</td>
             <td>Khu Đóng Gói &amp; Kiểm Hàng</td>
-            <td style="color: #475569; font-style: italic;">Bàn giao toàn bộ pallet đã lấy để kiểm đếm và đóng gói xuất kho</td>
+            <td style="color: #475569; font-style: italic;">Bàn giao hàng kiểm đếm và đóng gói xuất kho</td>
             <td class="text-right font-mono">-</td>
             <td class="text-center font-mono" style="color: #94a3b8;">[ &nbsp;&nbsp; ]</td>
           </tr>
@@ -270,9 +240,7 @@ export const PickPathVisualizerModal: React.FC<PickPathVisualizerModalProps> = (
       </table>
 
       <div class="notice-box">
-        <div style="font-weight: 700; color: #1e293b; margin-bottom: 2px;">Quy định an toàn & vận hành xe nâng trong kho:</div>
-        <div>1. Di chuyển đúng theo hành lang an toàn quy định, tốc độ tối đa không quá 8 km/h.</div>
-        <div>2. Quét mã QR/Barcode ô kệ trước khi lấy hàng để tránh nhầm lẫn vị trí hoặc lô date cận hạn (FEFO).</div>
+        <div>Quét mã ô kệ và kiểm tra hạn sử dụng trước khi lấy hàng.</div>
       </div>
 
       <div class="signatures">

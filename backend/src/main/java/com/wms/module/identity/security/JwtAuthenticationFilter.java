@@ -1,5 +1,9 @@
 package com.wms.module.identity.security;
 
+import com.wms.module.identity.entity.Permission;
+import com.wms.module.identity.entity.Role;
+import com.wms.module.identity.entity.User;
+import com.wms.module.identity.repository.UserRepository;
 import com.wms.module.identity.service.UserSessionService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -14,11 +18,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * Bộ lọc kiểm tra JWT và trạng thái thu hồi phiên (Revocation / Session Invalidation)
+ * Bộ lọc kiểm tra JWT, trạng thái tài khoản (Active / Expiry), thu hồi phiên và nạp đầy đủ Roles + Permissions.
  */
 @Slf4j
 @Component
@@ -27,6 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final UserSessionService userSessionService;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -38,24 +45,57 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = authHeader.substring(7);
 
             if (jwtTokenProvider.validateToken(token)) {
-                // Kiểm tra xem Token có bị thu hồi / đá phiên (FIFO / Logout) không
                 if (userSessionService.isTokenRevoked(token)) {
                     log.warn("[SECURITY] Yêu cầu bị chặn: JWT Token đã bị thu hồi từ xa!");
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write("{\"success\":false,\"message\":\"Phiên làm việc đã bị thu hồi hoặc đã hết hạn!\",\"code\":401}");
+                    writeUnauthorized(response, "Phiên làm việc đã bị thu hồi hoặc đã hết hạn!");
                     return;
                 }
 
                 String username = jwtTokenProvider.getUsernameFromToken(token);
-                String role = jwtTokenProvider.getRoleFromToken(token);
-                if (role == null || role.isBlank()) role = "ROLE_OPERATOR";
-                if (!role.startsWith("ROLE_")) role = "ROLE_" + role;
 
-                // Tạo Authentication trong SecurityContext với đúng vai trò RBAC
-                List<SimpleGrantedAuthority> authorities = Collections.singletonList(
-                        new SimpleGrantedAuthority(role)
-                );
+                Set<SimpleGrantedAuthority> authorities = new LinkedHashSet<>();
+                Optional<User> userOpt = userRepository.findByUsername(username);
+                if (userOpt.isEmpty()) {
+                    writeUnauthorized(response, "Tài khoản không còn tồn tại!");
+                    return;
+                }
+
+                User user = userOpt.get();
+                if (Boolean.FALSE.equals(user.getIsActive())) {
+                    writeUnauthorized(response, "Tài khoản đã bị khóa!");
+                    return;
+                }
+                if (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now())) {
+                    writeUnauthorized(response, "Tài khoản đã hết hạn sử dụng!");
+                    return;
+                }
+                if (Boolean.TRUE.equals(user.getMustChangePassword()) && !isPasswordChangeExemptUri(request.getRequestURI())) {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"message\":\"Tài khoản bắt buộc phải đổi mật khẩu trước khi thực hiện thao tác!\",\"code\":403}");
+                    return;
+                }
+                if (user.getRoles() != null) {
+                    for (Role r : user.getRoles()) {
+                        if (r.getName() != null && !r.getName().isBlank()) {
+                            String normalized = r.getName().startsWith("ROLE_") ? r.getName() : "ROLE_" + r.getName();
+                            authorities.add(new SimpleGrantedAuthority(normalized));
+                        }
+                        if (r.getPermissions() != null) {
+                            for (Permission p : r.getPermissions()) {
+                                if (p.getCode() != null && !p.getCode().isBlank()) {
+                                    authorities.add(new SimpleGrantedAuthority(p.getCode()));
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (authorities.isEmpty()) {
+                    writeUnauthorized(response, "Tài khoản chưa được phân quyền hợp lệ!");
+                    return;
+                }
+
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(username, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -63,5 +103,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isPasswordChangeExemptUri(String uri) {
+        if (uri == null) return false;
+        String clean = uri.startsWith("/api/") ? uri.substring(4) : uri;
+        return clean.startsWith("/auth/")
+                || clean.equals("/users/change-password")
+                || clean.startsWith("/users/me");
+    }
+
+    private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"success\":false,\"message\":\"" + message + "\",\"code\":401}");
     }
 }

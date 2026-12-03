@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AuditSession, AuditItemDiscrepancy } from '../types';
 import { auditService } from '../services/auditService';
+import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';
 
 interface AuditDiscrepancyModalProps {
   session: AuditSession | null;
@@ -34,24 +35,24 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   onApproveAdjustment,
   onRefreshSession,
 }) => {
-  if (!session) return null;
-
   // Lắng nghe phím ESC để đóng modal thuận tiện
   useEffect(() => {
+    if (!session) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, session]);
 
   // Kích hoạt chế độ in chứng từ cách ly: chỉ in duy nhất biên bản này, ẩn toàn bộ trang nền
   useEffect(() => {
+    if (!session) return;
     document.body.classList.add('has-printable-voucher');
     return () => {
       document.body.classList.remove('has-printable-voucher');
     };
-  }, []);
+  }, [session]);
 
   const [activeTab, setActiveTab] = useState<'ALL' | 'DISCREPANCY' | 'MATCHED' | 'UNCOUNTED'>('ALL');
   const [recountingItemId, setRecountingItemId] = useState<number | null>(null);
@@ -62,34 +63,28 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   const [recountError, setRecountError] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
 
-  const isReconciled = session.status === 'RECONCILED';
-  const isAllCounted =
-    session.items &&
-    session.items.length > 0 &&
-    session.items.every((i) => i.countedQty !== null && i.countedQty !== undefined);
-  const canApprove = (session.status === 'PENDING_REVIEW' || isAllCounted) && isAllCounted && !isReconciled;
-  const progressPercent = Math.round((session.countedBins / (session.totalBins || 1)) * 100);
+  const sessionItems = session?.items ?? [];
 
   // Phân loại danh sách
   const discrepancies = useMemo(
     () =>
-      session.items.filter(
+      sessionItems.filter(
         (i) => i.countedQty !== null && i.differenceQty !== null && i.differenceQty !== 0
       ),
-    [session.items]
+    [sessionItems]
   );
 
   const matched = useMemo(
     () =>
-      session.items.filter(
+      sessionItems.filter(
         (i) => i.countedQty !== null && i.differenceQty === 0
       ),
-    [session.items]
+    [sessionItems]
   );
 
   const uncounted = useMemo(
-    () => session.items.filter((i) => i.countedQty === null),
-    [session.items]
+    () => sessionItems.filter((i) => i.countedQty === null),
+    [sessionItems]
   );
 
   const filteredItems = useMemo(() => {
@@ -101,9 +96,18 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
       case 'UNCOUNTED':
         return uncounted;
       default:
-        return session.items;
+        return sessionItems;
     }
-  }, [activeTab, session.items, discrepancies, matched, uncounted]);
+  }, [activeTab, sessionItems, discrepancies, matched, uncounted]);
+
+  if (!session) return null;
+
+  const isReconciled = session.status === 'RECONCILED';
+  const isAllCounted =
+    sessionItems.length > 0 &&
+    sessionItems.every((i) => i.countedQty !== null && i.countedQty !== undefined);
+  const canApprove = (session.status === 'PENDING_REVIEW' || isAllCounted) && isAllCounted && !isReconciled;
+  const progressPercent = Math.round((session.countedBins / (session.totalBins || 1)) * 100);
 
   const handleApprove = async () => {
     if (!canApprove) return;
@@ -156,14 +160,14 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
           <div className="flex justify-between items-start text-xs leading-tight">
             <div>
               <p className="font-extrabold text-xs uppercase tracking-wide text-slate-900">
-                TỔNG KHO VẬN SMART LOGISTICS VIỆT NAM
+                {getWarehouseDisplayName(session.warehouseId)}
               </p>
-              <p className="text-slate-600 text-[10px]">Kho Tổng Tân Bình - Lô A4, KCN Tân Bình, Tây Thạnh, Tân Phú, TP.HCM</p>
-              <p className="text-slate-600 text-[10px]">Hotline: 1900-8899 • Ban Kiểm Kê & Quản trị Tồn Kho WMS</p>
+              {getWarehouseDisplayAddress(session.warehouseId) && (
+                <p className="text-slate-600 text-[10px]">{getWarehouseDisplayAddress(session.warehouseId)}</p>
+              )}
             </div>
             <div className="text-right font-mono">
-              <p className="font-extrabold text-slate-900 text-xs">MẪU SỐ: 05-VT/WMS</p>
-              <p className="text-slate-500 text-[9px]">(Ban hành theo TT 200/2014/TT-BTC)</p>
+              <p className="font-extrabold text-slate-900 text-xs">BIÊN BẢN KIỂM KÊ</p>
               <p className="text-indigo-800 font-bold text-[11px]">Mã Đợt: {session.auditCode}</p>
             </div>
           </div>
@@ -456,6 +460,10 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                             <span className="inline-flex items-center gap-1 text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded text-2xs border border-slate-200">
                               <Clock className="w-3 h-3 text-slate-400" /> Chưa Đếm
                             </span>
+                          ) : item.differenceQty === null || item.differenceQty === undefined ? (
+                            <span className="inline-flex items-center gap-1 text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded text-2xs border border-slate-200">
+                              Đang ẩn (Blind)
+                            </span>
                           ) : isMatched ? (
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 text-2xs print:border-none print:bg-transparent print:p-0">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 print:hidden" /> 0 (Khớp)
@@ -637,7 +645,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
             <div>
               <h3 className="text-base font-bold text-slate-900">
                 {approvalError.includes('Phân tách nhiệm vụ') || approvalError.includes('Separation of Duties')
-                  ? 'Quy Tắc Phân Tách Nhiệm Vụ (SoD)'
+                  ? 'Quy Tắc Kiểm Soát Chéo'
                   : approvalError.includes('giữ chỗ') || approvalError.includes('thấp hơn số đang giữ')
                   ? 'Xung Đột Tồn Kho & Giữ Chỗ Đơn Hàng'
                   : 'Cảnh Báo Cân Đối Kho Hàng'}

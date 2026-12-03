@@ -26,27 +26,19 @@ const LOCK_REASONS_KEY = 'smart_wms_user_lock_info';
 export const getStoredLockInfo = (): Record<string, { reason: string; lockedAt: string; lockedBy: string }> => {
   try {
     const raw = localStorage.getItem(LOCK_REASONS_KEY);
-    return raw
-      ? JSON.parse(raw)
-      : {
-          '2': {
-            reason: 'Nghi ngờ vi phạm an toàn thông tin / Yêu cầu quản trị viên',
-            lockedAt: '22/11/2026 12:35',
-            lockedBy: 'Nguyễn Quản Trị (@admin)',
-          },
-        };
+    return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 };
 
-export const setStoredLockInfo = (userId: string, reason: string) => {
+export const setStoredLockInfo = (userId: string, reason: string, actorLabel?: string) => {
   try {
     const data = getStoredLockInfo();
     data[userId] = {
       reason,
       lockedAt: new Date().toLocaleString('vi-VN'),
-      lockedBy: 'Nguyễn Quản Trị (@admin)',
+      lockedBy: actorLabel || 'Quản trị viên',
     };
     localStorage.setItem(LOCK_REASONS_KEY, JSON.stringify(data));
   } catch (e) {
@@ -77,7 +69,7 @@ export const mapBackendUserToAccount = (
     username: u.username,
     fullName: overrides?.fullName || u.fullName,
     email: overrides?.email || u.email,
-    phone: overrides?.phone || ('09' + String(u.id).padStart(8, '0')),
+    phone: overrides?.phone || u.phone || '',
     role: (overrides?.role as UserRole) || (u.role as UserRole) || 'ROLE_OPERATOR',
     assignedWarehouse: overrides?.assignedWarehouse || u.primaryWarehouse || u.assignedWarehouse || 'Chưa gán kho',
     assignedWarehouses: u.assignedWarehouses && u.assignedWarehouses.length > 0 ? u.assignedWarehouses : [u.assignedWarehouse || u.primaryWarehouse || 'Chưa gán kho'],
@@ -86,18 +78,21 @@ export const mapBackendUserToAccount = (
       ? u.isTestAccount
       : (u.username.toLowerCase().startsWith('brute_') || u.username.toLowerCase().includes('victim')),
     permissions: u.permissions || [],
+    isActive: overrides?.isActive ?? Boolean(u.isActive),
     status: (overrides?.status as UserStatus) || (u.status as UserStatus) || (u.isExpired ? 'EXPIRED' : (u.isActive ? 'ACTIVE' : 'LOCKED')),
     expiresAt: u.expiresAt ? new Date(u.expiresAt).toLocaleDateString('vi-VN') : null,
     rawExpiresAt: u.expiresAt || null,
     isExpired: Boolean(u.isExpired),
-    lastLoginAt: u.updatedAt ? new Date(u.updatedAt).toLocaleString('vi-VN') : 'Vừa cập nhật',
-    lastLoginIp: '192.168.1.10' + (u.id % 10),
-    createdAt: u.createdAt ? new Date(u.createdAt).toLocaleDateString('vi-VN') : 'Hôm nay',
+    lastLoginAt: u.lastLoginAt
+      ? new Date(u.lastLoginAt).toLocaleString('vi-VN')
+      : 'Chưa đăng nhập',
+    lastLoginIp: u.lastLoginIp || '—',
+    createdAt: u.createdAt ? new Date(u.createdAt).toLocaleDateString('vi-VN') : '—',
     lockReason: isLocked
-      ? (overrides?.lockReason || lockInfo?.reason || 'Tạm khóa theo yêu cầu quản trị viên / An toàn bảo mật')
+      ? (overrides?.lockReason || lockInfo?.reason || 'Tài khoản đang bị tạm khóa')
       : undefined,
-    lockedAt: isLocked ? (overrides?.lockedAt || lockInfo?.lockedAt || 'Gần đây') : undefined,
-    lockedBy: isLocked ? (overrides?.lockedBy || lockInfo?.lockedBy || 'Nguyễn Quản Trị (@admin)') : undefined,
+    lockedAt: isLocked ? (overrides?.lockedAt || lockInfo?.lockedAt || '—') : undefined,
+    lockedBy: isLocked ? (overrides?.lockedBy || lockInfo?.lockedBy || 'Quản trị viên') : undefined,
   };
 };
 
@@ -184,9 +179,12 @@ export const userService = {
   /**
    * Đặt lại mật khẩu tài khoản
    */
-  async resetPassword(id: string, newPassword?: string, mustChangePassword: boolean = false): Promise<string> {
+  async resetPassword(id: string, newPassword: string, mustChangePassword: boolean = false): Promise<string> {
+    if (!newPassword?.trim()) {
+      throw new Error('Vui lòng nhập mật khẩu mới');
+    }
     const res = await apiClient.put<ApiResponse<string>>(`/users/${id}/reset-password`, {
-      newPassword: newPassword || '123456',
+      newPassword: newPassword.trim(),
       mustChangePassword,
     });
     if (!res.data.success) {
@@ -373,7 +371,7 @@ export const userService = {
    * Lấy danh sách dải IP mạng nội bộ tin cậy của các chi nhánh kho
    */
   async getTrustedNetworks(): Promise<Array<{ id: number; code: string; name: string; trustedIps?: string; isActive?: boolean }>> {
-    const res = await apiClient.get<ApiResponse<Array<{ id: number; code: string; name: string; trustedIps?: string; isActive?: boolean }>>>('/masterdata/warehouses');
+    const res = await apiClient.get<ApiResponse<Array<{ id: number; code: string; name: string; trustedIps?: string; isActive?: boolean }>>>('/users/trusted-networks');
     if (!res.data.success || !res.data.data) {
       return [];
     }
@@ -384,7 +382,7 @@ export const userService = {
    * Cập nhật dải IP tin cậy cho một chi nhánh kho
    */
   async updateTrustedNetwork(warehouseId: number, trustedIps: string): Promise<string> {
-    const res = await apiClient.put<ApiResponse<any>>(`/masterdata/warehouses/${warehouseId}`, { trustedIps });
+    const res = await apiClient.put<ApiResponse<any>>(`/users/trusted-networks/${warehouseId}`, { trustedIps });
     if (!res.data.success) {
       throw new Error(res.data.message || 'Không thể cập nhật dải IP mạng kho');
     }

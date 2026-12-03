@@ -103,20 +103,14 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
   const typeMeta = getWarehouseTypeMeta(warehouse.type);
   const regionName = getWarehouseRegionName(warehouse.region);
 
-  const capacity = warehouse.capacityPallets || 3000;
-  const occupancy = warehouse.currentOccupancy !== undefined ? warehouse.currentOccupancy : Math.round(capacity * 0.72);
-  const occupancyPct = Math.min(100, Math.round((occupancy / capacity) * 100));
+  const capacity = warehouse.capacityPallets || 0;
+  const occupancy = warehouse.currentOccupancy ?? 0;
+  const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
 
   const isOverloaded = occupancyPct >= 85;
   const isWarning = occupancyPct >= 75 && occupancyPct < 85;
 
-  const zones = warehouse.zonesList && warehouse.zonesList.length > 0
-    ? warehouse.zonesList
-    : [
-        'Khu đệm tiếp nhận & kiểm hàng',
-        'Phân khu A: Kệ tiêu chuẩn hàng lưu chuyển nhanh',
-        'Phân khu B: Kệ chuyên dụng hàng giá trị cao',
-      ];
+  const zones = warehouse.zonesList && warehouse.zonesList.length > 0 ? warehouse.zonesList : [];
 
   const handleGoToLayout = () => {
     onSelectActive(warehouse.code);
@@ -225,25 +219,25 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
               <span className="text-slate-400 block text-[11px]">Diện tích sàn</span>
               <span className="font-extrabold text-slate-900 text-sm font-mono mt-0.5 block">
-                {(warehouse.areaM2 || 7500).toLocaleString()} m²
+                {warehouse.areaM2 ? `${warehouse.areaM2.toLocaleString()} m²` : '—'}
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
               <span className="text-slate-400 block text-[11px]">Số cửa giao nhận</span>
               <span className="font-extrabold text-blue-600 text-sm font-mono mt-0.5 block">
-                {warehouse.dockCount || 6} Cửa xe
+                {warehouse.dockCount ? `${warehouse.dockCount} Cửa xe` : '—'}
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
               <span className="text-slate-400 block text-[11px]">Số phân khu</span>
               <span className="font-extrabold text-indigo-600 text-sm font-mono mt-0.5 block">
-                {warehouse.totalZones || zones.length} Khu
+                {(warehouse.totalZones || zones.length) > 0 ? `${warehouse.totalZones || zones.length} Khu` : '—'}
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
-              <span className="text-slate-400 block text-[11px]">Nhiệt độ chuẩn</span>
-              <span className="font-bold text-slate-800 text-[11px] mt-0.5 block truncate" title={warehouse.temperatureRange || '18°C - 25°C'}>
-                {warehouse.temperatureRange?.split('(')[0].trim() || '18°C - 25°C'}
+              <span className="text-slate-400 block text-[11px]">Nhiệt độ lưu trữ</span>
+              <span className="font-bold text-slate-800 text-[11px] mt-0.5 block truncate" title={warehouse.temperatureRange || ''}>
+                {warehouse.temperatureRange ? warehouse.temperatureRange.split('(')[0].trim() : 'Tiêu chuẩn'}
               </span>
             </div>
           </div>
@@ -265,7 +259,7 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
                 <div className="flex justify-between items-center pt-1 border-t border-slate-200/60">
                   <span className="text-slate-400">Trưởng kho phụ trách:</span>
                   <div className="text-right">
-                    <span className="font-bold text-slate-900 block">{warehouse.managerName || 'Trần Trưởng Kho'}</span>
+                    <span className="font-bold text-slate-900 block">{warehouse.managerName || 'Chưa phân công'}</span>
                     {warehouse.managerUsername && (
                       <span className="font-mono text-[11px] text-blue-600">@{warehouse.managerUsername}</span>
                     )}
@@ -277,10 +271,17 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Trạng thái vận hành:</span>
-                  <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                    Đang mở cửa xuất nhập
-                  </span>
+                  {warehouse.isActive === false ? (
+                    <span className="font-semibold text-rose-700 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
+                      Tạm ngừng hoạt động
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-700 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                      Đang mở cửa xuất nhập
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -313,31 +314,16 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>An Ninh Mạng & Dải IP Tin Cậy (Subnet Whitelist)</span>
-              </span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                TLS 1.3 / CIDR Protected
+                <span>Dải IP Tin Cậy</span>
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
-                <span className="text-slate-400 text-[11px] block">Dải IP trạm thao tác cho phép:</span>
-                <span className="font-mono font-bold text-slate-800 text-xs mt-0.5 block break-all">
-                  {warehouse.trustedIps || '192.168.1.0/24, 10.0.0.1'}
-                </span>
-              </div>
-              <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
-                <span className="text-slate-400 text-[11px] block">Thiết bị & Trạm kết nối:</span>
-                <span className="font-semibold text-slate-700 text-xs mt-0.5 block">
-                  Trạm Quản Trị Trung Tâm (192.168.1.100) & PDA Scanner
-                </span>
-              </div>
+            <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
+              <span className="text-slate-400 text-[11px] block">IP / CIDR được phép:</span>
+              <span className="font-mono font-bold text-slate-800 text-xs mt-0.5 block break-all">
+                {warehouse.trustedIps || 'Chưa giới hạn dải IP'}
+              </span>
             </div>
-
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              Chi nhánh kho đang vận hành an toàn. Chỉ các thiết bị kết nối từ dải IP tin cậy mới có thể kích hoạt xuất nhập và điều chuyển ô kệ.
-            </p>
           </div>
         </div>
 

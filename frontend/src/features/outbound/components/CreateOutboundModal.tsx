@@ -5,7 +5,7 @@ import { outboundService, cleanOutboundText } from '../services/outboundService'
 import { inventoryService } from '../../inventory/services/inventoryService';
 import { SupplierItem } from '../../products/types';
 import { WarehouseItem } from '../../masterdata/types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { GeminiAssistantContext } from '../../smartquery/components/GeminiAssistantDrawer';
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
 
 export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClose, onCreateOrder, onOpenGeminiAssistant }) => {
     const [orderType, setOrderType] = useState<'SO' | 'RTV'>('SO');
-    const [warehouses, setWarehouses] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+    const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
     const [warehouseId, setWarehouseId] = useState<number>(() => {
         if (initialWarehouseId && initialWarehouseId !== 'ALL') {
             const m = String(initialWarehouseId).match(/\d+/);
@@ -30,8 +30,8 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
     const [partners, setPartners] = useState<Pick<SupplierItem, 'id' | 'code' | 'name'>[]>([]);
     const [partnerId, setPartnerId] = useState('');
     const partner = partners.find(p => p.id === partnerId);
-    const [carrier, setCarrier] = useState('Đội xe nội bộ WMS Logistics');
-    const [vehiclePlate, setVehiclePlate] = useState(() => (warehouseId === 2 ? '99C-338.21' : '51C-892.44'));
+    const [carrier, setCarrier] = useState('');
+    const [vehiclePlate, setVehiclePlate] = useState('');
     const [notes, setNotes] = useState('');
     const [requiredDate, setRequiredDate] = useState(() => {
         const d = new Date();
@@ -45,7 +45,18 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
 
     useEffect(() => {
         warehouseService.getWarehouses().then((whs) => {
-            if (whs && whs.length > 0) setWarehouses(whs);
+            if (whs && whs.length > 0) {
+                setWarehouses(whs);
+                setWarehouseId((prev) => {
+                    if (initialWarehouseId && initialWarehouseId !== 'ALL') {
+                        const matched = whs.find(
+                            (w) => w.code === String(initialWarehouseId) || String(w.id) === String(initialWarehouseId)
+                        );
+                        if (matched) return Number(matched.id);
+                    }
+                    return whs.some((w) => Number(w.id) === prev) ? prev : Number(whs[0].id);
+                });
+            }
         });
     }, []);
 
@@ -53,7 +64,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
         setLoading(true);
         try {
             const [data, recipients] = await Promise.all([
-                inventoryService.getClosingBalances(whId),
+                inventoryService.getClosingBalances(whId, true),
                 outboundService.getWarehousePartners(whId),
             ]);
             setStock(data);
@@ -89,9 +100,12 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
         return hasCust ? (p.code?.startsWith('CUST-') || !p.code?.startsWith('SUP-')) : true;
     });
 
-    const products = stock.filter(p => p.warehouseId === warehouseId && p.availableQty > 0);
+    const getMaxQtyForOrder = (p?: OutboundStock) =>
+        !p ? 0 : (orderType === 'RTV' ? (p.rtvEligibleQty ?? 0) : p.availableQty);
+
+    const products = stock.filter(p => p.warehouseId === warehouseId && getMaxQtyForOrder(p) > 0);
     const valid = items.length > 0 && items.every(i => i.productId !== null && Number.isInteger(i.qty) && i.qty > 0
-        && i.qty <= (products.find(p => p.productId === i.productId)?.availableQty ?? 0));
+        && i.qty <= getMaxQtyForOrder(products.find(p => p.productId === i.productId)));
     const inputClass = 'w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-900 font-medium focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100';
 
     const submit = async (event: React.FormEvent) => {
@@ -100,13 +114,20 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
         setSaving(true);
         setError('');
         try {
+            const activeWhObj = warehouses.find(w => Number(w.id) === warehouseId || w.code === `WH${String(warehouseId).padStart(2, '0')}`);
+            const whCodePrefix = activeWhObj?.code || `WH${String(warehouseId).padStart(2, '0')}`;
+            const year = new Date().getFullYear();
             const prefix = orderType === 'RTV'
-                ? (warehouseId === 2 ? 'RTV-BN-2026' : 'RTV-2026')
-                : (warehouseId === 2 ? 'SO-BN-2026' : 'SO-2026');
-            const soCode = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
+                ? `RTV-${whCodePrefix}-${year}`
+                : `SO-${whCodePrefix}-${year}`;
+            const soCode = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
             const baseNote = notes || (orderType === 'RTV' ? 'Xuất trả hàng lỗi QC / bao bì móp méo theo biên bản tiếp nhận đơn PO' : '');
-            const fullNotes = `[Vận chuyển: ${carrier} | Biển số: ${vehiclePlate}] ${baseNote}`.trim();
+            const transportParts: string[] = [];
+            if (carrier) transportParts.push(`Vận chuyển: ${carrier}`);
+            if (vehiclePlate.trim()) transportParts.push(`Biển số: ${vehiclePlate.trim()}`);
+            const transportPrefix = transportParts.length > 0 ? `[${transportParts.join(' | ')}] ` : '';
+            const fullNotes = `${transportPrefix}${baseNote}`.trim();
 
             await onCreateOrder({
                 id: '',
@@ -139,7 +160,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
             onClose();
         } catch (err: any) {
             setError(err.response?.data?.message || err.message || 'Không tạo được đơn xuất kho.');
-            try { setStock(await inventoryService.getClosingBalances()); } catch { /* Retry */ }
+            try { setStock(await inventoryService.getClosingBalances(warehouseId, true)); } catch { /* Retry */ }
         } finally { setSaving(false); }
     };
 
@@ -219,6 +240,8 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                             type="button"
                             onClick={() => {
                                 setOrderType('SO');
+                                setItems([]);
+                                if (notes === 'Xuất trả hàng lỗi QC theo biên bản tiếp nhận') setNotes('');
                                 const firstCust = partners.find(p => p.code?.startsWith('CUST-')) || partners[0];
                                 if (firstCust) setPartnerId(firstCust.id);
                             }}
@@ -234,6 +257,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                             type="button"
                             onClick={() => {
                                 setOrderType('RTV');
+                                setItems([]);
                                 const firstSup = partners.find(p => !p.code?.startsWith('CUST-'));
                                 if (firstSup) setPartnerId(firstSup.id);
                                 if (!notes) setNotes('Xuất trả hàng lỗi QC theo biên bản tiếp nhận');
@@ -253,7 +277,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                             <div className="flex items-center gap-2">
                                 <span className="font-bold">Nguồn xuất hàng:</span>
                                 <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-[11px] border border-purple-300 font-mono">
-                                    Khu Biệt Trữ / Cách Ly Kiểm Định (Quarantine Zone)
+                                    Khu Biệt Trữ / Cách Ly Kiểm Định
                                 </span>
                             </div>
                             <span className="text-[11px] text-purple-700 italic">Xuất trừ hàng lỗi & giải phóng góc kho cách ly</span>
@@ -297,8 +321,8 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                             >
                                 <option value="" disabled>
                                     {orderType === 'RTV'
-                                        ? 'Chọn nhà cung ứng tiếp nhận hàng trả (VD: Vinamilk)'
-                                        : 'Chọn khách hàng / chuỗi bán lẻ tiếp nhận'}
+                                        ? 'Chọn nhà cung cấp tiếp nhận hàng trả'
+                                        : 'Chọn khách hàng / đơn vị nhận'}
                                 </option>
                                 {filteredPartners.map(p => {
                                     const isCust = p.code?.startsWith('CUST-');
@@ -322,7 +346,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                 value={requiredDate}
                                 onChange={e => setRequiredDate(e.target.value)}
                                 className={inputClass}
-                                placeholder="YYYY-MM-DD HH:mm (Ví dụ: 2026-11-30 18:00)"
+                                placeholder="YYYY-MM-DD HH:mm"
                                 required
                             />
                         </div>
@@ -335,11 +359,12 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                 value={carrier}
                                 onChange={e => setCarrier(e.target.value)}
                             >
-                                <option value="Đội xe nội bộ WMS Logistics">🚚 Đội xe nội bộ WMS Logistics</option>
-                                <option value="Viettel Post Logistics">📦 Viettel Post Logistics</option>
-                                <option value="Giao Hàng Tiết Kiệm (GHTK)">⚡ Giao Hàng Tiết Kiệm (GHTK)</option>
-                                <option value="J&T Express Logistics">🚛 J&T Express Logistics</option>
-                                <option value="Khách hàng tự điều xe lấy">🏢 Khách hàng tự điều xe đến nhận</option>
+                                <option value="">-- Chọn đơn vị vận chuyển --</option>
+                                <option value="Đội xe nội bộ">Đội xe nội bộ</option>
+                                <option value="Viettel Post Logistics">Viettel Post Logistics</option>
+                                <option value="Giao Hàng Tiết Kiệm (GHTK)">Giao Hàng Tiết Kiệm (GHTK)</option>
+                                <option value="J&T Express Logistics">J&T Express Logistics</option>
+                                <option value="Khách hàng tự điều xe lấy">Khách hàng tự điều xe lấy</option>
                             </select>
                         </div>
                     </div>
@@ -354,7 +379,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                 value={vehiclePlate}
                                 onChange={e => setVehiclePlate(e.target.value)}
                                 className={inputClass}
-                                placeholder="Ví dụ: 51C-892.44 - Lái xe Nguyễn Văn An"
+                                placeholder="VD: Biển số xe - Tên tài xế"
                             />
                         </div>
                         <div>
@@ -393,16 +418,17 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                     <tr>
                                         <th className="p-3">Sản phẩm (SKU)</th>
                                         <th className="p-3 text-right">Tồn Vật Lý</th>
-                                        <th className="p-3 text-right">Khả Dụng</th>
+                                        <th className="p-3 text-right">{orderType === 'RTV' ? 'Cách Ly / Hợp Lệ RTV' : 'Khả Dụng'}</th>
                                         <th className="p-3 text-center w-28">Số Lượng Xuất</th>
-                                        <th className="p-3 text-right">Khả Dụng Sau Giữ</th>
+                                        <th className="p-3 text-right">Còn Lại Sau Xuất</th>
                                         <th className="p-3 text-center w-12" />
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-200">
                                     {items.map((item, index) => {
                                         const p = products.find(p => p.productId === item.productId);
-                                        const remainingAvailable = p ? p.availableQty - item.qty : 0;
+                                        const maxForRow = getMaxQtyForOrder(p);
+                                        const remainingAvailable = p ? maxForRow - item.qty : 0;
                                         return (
                                             <tr key={index} className="hover:bg-slate-50/80">
                                                 <td className="p-3 min-w-56">
@@ -419,7 +445,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                                             .filter(prod => prod.productId === item.productId || !items.some(i => i.productId === prod.productId))
                                                             .map(prod => (
                                                                 <option key={prod.productId} value={prod.productId}>
-                                                                    {prod.name} ({prod.sku}) — Khả dụng: {prod.availableQty} {prod.unit}
+                                                                    {prod.name} ({prod.sku}) — {orderType === 'RTV' ? 'RTV' : 'Khả dụng'}: {getMaxQtyForOrder(prod)} {prod.unit}
                                                                 </option>
                                                             ))}
                                                     </select>
@@ -430,7 +456,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                                 </td>
 
                                                 <td className="p-3 text-right font-black tabular-nums text-blue-700">
-                                                    {p ? `${p.availableQty.toLocaleString('vi-VN')} ${p.unit}` : '—'}
+                                                    {p ? `${maxForRow.toLocaleString('vi-VN')} ${p.unit}` : '—'}
                                                 </td>
 
                                                 <td className="p-3 text-center">
@@ -439,7 +465,7 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
                                                             aria-label={`Số lượng xuất ${index + 1}`}
                                                             type="number"
                                                             min={1}
-                                                            max={p?.availableQty ?? 1}
+                                                            max={maxForRow || 1}
                                                             step={1}
                                                             required
                                                             disabled={saving || !p}
@@ -483,25 +509,26 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
 
                         {onOpenGeminiAssistant && items.some(it => {
                             const prod = products.find(pr => pr.productId === it.productId);
-                            return prod != null && it.qty > prod.availableQty;
+                            return prod != null && it.qty > getMaxQtyForOrder(prod);
                         }) && (() => {
                             const offending = items.find(it => {
                                 const prod = products.find(pr => pr.productId === it.productId);
-                                return prod != null && it.qty > prod.availableQty;
+                                return prod != null && it.qty > getMaxQtyForOrder(prod);
                             })!;
                             const prod = products.find(pr => pr.productId === offending.productId)!;
+                            const maxQty = getMaxQtyForOrder(prod);
                             const whObj = warehouses.find(
-                                (w) => Number(String(w.id).replace(/\D/g, '')) === warehouseId || w.code === `WH0${warehouseId}` || w.code === `WH${warehouseId}`
+                                (w) => Number(w.id) === warehouseId || w.code === `WH0${warehouseId}` || w.code === `WH${warehouseId}`
                             );
                             const whCode = whObj?.code || (warehouseId < 10 ? `WH0${warehouseId}` : `WH${warehouseId}`);
-                            const lockedOrReserved = Math.max(0, prod.onHandQty - prod.availableQty);
+                            const lockedOrReserved = Math.max(0, prod.onHandQty - maxQty);
                             return (
                                 <div role="status" className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                     <div className="text-xs text-amber-900 space-y-0.5">
                                         <div className="font-bold flex items-center gap-1.5">
                                             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                                             <span>
-                                                [{prod.sku}] chỉ còn {prod.availableQty.toLocaleString('vi-VN')} {prod.unit} khả dụng (cần xuất {offending.qty.toLocaleString('vi-VN')} {prod.unit})
+                                                [{prod.sku}] chỉ còn {maxQty.toLocaleString('vi-VN')} {prod.unit} {orderType === 'RTV' ? 'đủ điều kiện trả NCC' : 'khả dụng'} (cần xuất {offending.qty.toLocaleString('vi-VN')} {prod.unit})
                                             </span>
                                         </div>
                                         <p className="text-[11px] text-amber-800 pl-5">

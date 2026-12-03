@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ReportsHeader } from '../components/ReportsHeader';
 import { ReportTemplateSelector } from '../components/ReportTemplateSelector';
 import { ReportJobsFeed } from '../components/ReportJobsFeed';
@@ -7,6 +6,7 @@ import { ReportOverviewPanel } from '../components/ReportOverviewPanel';
 import { ReportJob, ReportTemplate } from '../types';
 import { reportService } from '../services/reportService';
 import { authService } from '../../auth/services/authService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 
 const reportMeta: Record<string, { title: string; category: string }> = {
   'RPT-LEDGER': { title: 'Toàn bộ giao dịch Nhập - Xuất - Điều chuyển', category: 'Kiểm toán & đối soát' },
@@ -17,11 +17,21 @@ const reportMeta: Record<string, { title: string; category: string }> = {
 };
 
 export const ReportsRealPage: React.FC = () => {
-  const navigate = useNavigate();
   const [jobs, setJobs] = useState<ReportJob[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const getActiveNumericWhId = (): number | undefined => {
+    const activeWh = warehouseService.getActiveWarehouseId();
+    if (!activeWh || activeWh === 'ALL') return undefined;
+    const m = String(activeWh).match(/\d+/);
+    return m ? Number(m[0]) : undefined;
+  };
 
   const loadJobs = async (monthOverride?: string) => {
     setIsRefreshing(true);
@@ -31,11 +41,21 @@ export const ReportsRealPage: React.FC = () => {
       setJobs(records.map((record) => {
         const info = reportMeta[record.reportName] || { title: record.reportName, category: 'Báo cáo kho' };
         const completed = record.status === 'COMPLETED';
+        const failed = record.status === 'FAILED';
+        const queued = record.status === 'QUEUED';
         return {
           id: record.id, reportCode: record.reportName, reportTitle: info.title, category: info.category,
-          format: 'EXCEL', status: completed ? 'COMPLETED' : record.status === 'FAILED' ? 'FAILED' : 'EXTRACTING',
-          statusLabel: record.status === 'FAILED' ? record.errorMessage || 'Xuất báo cáo thất bại' : completed ? 'Sẵn sàng tải về' : 'Đang tổng hợp dữ liệu...',
-          progress: completed ? 100 : 50, totalRows: 0,
+          reportMonth: record.reportMonth, warehouseId: record.warehouseId,
+          format: 'EXCEL',
+          status: completed ? 'COMPLETED' : failed ? 'FAILED' : queued ? 'INITIALIZING' : 'EXTRACTING',
+          statusLabel: failed
+            ? record.errorMessage || 'Xuất báo cáo thất bại'
+            : completed
+            ? 'Sẵn sàng tải về'
+            : queued
+            ? 'Đang chờ hàng đợi RabbitMQ...'
+            : 'RabbitMQ worker đang xử lý...',
+          progress: completed ? 100 : failed ? 0 : queued ? 25 : 65, totalRows: 0,
           createdAt: new Date(record.createdAt).toLocaleString('vi-VN'),
           completedAt: record.completedAt ? new Date(record.completedAt).toLocaleString('vi-VN') : undefined,
           requestedBy: authService.getCurrentSession()?.fullName || 'Người dùng hiện tại',
@@ -68,6 +88,15 @@ export const ReportsRealPage: React.FC = () => {
     return () => window.removeEventListener('smart_wms_warehouse_changed', onWhChange);
   }, [selectedMonth]);
 
+  useEffect(() => {
+    const hasPending = jobs.some((j) => j.status === 'INITIALIZING' || j.status === 'EXTRACTING');
+    if (!hasPending) return;
+    const timer = window.setTimeout(() => {
+      void loadJobs().catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [jobs, selectedMonth]);
+
   const downloadBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = filename;
@@ -76,36 +105,73 @@ export const ReportsRealPage: React.FC = () => {
 
   const handleTriggerExport = async (template: ReportTemplate) => {
     setIsProcessing(true);
+    setErrorMsg(null);
     try {
+      const whId = getActiveNumericWhId();
       const downloads: Record<string, () => Promise<Blob>> = {
-        'RPT-LEDGER': () => reportService.downloadTransactionsExcel(selectedMonth),
-        'RPT-INBOUND': () => reportService.downloadInboundExcel(selectedMonth),
-        'RPT-EXPIRY': () => reportService.downloadExpiryExcel(selectedMonth),
-        'RPT-SLOTTING': () => reportService.downloadSlottingExcel(selectedMonth),
-        'RPT-FULFILLMENT': () => reportService.downloadFulfillmentExcel(selectedMonth),
+        'RPT-LEDGER': () => reportService.downloadTransactionsExcel(selectedMonth, whId),
+        'RPT-INBOUND': () => reportService.downloadInboundExcel(selectedMonth, whId),
+        'RPT-EXPIRY': () => reportService.downloadExpiryExcel(selectedMonth, whId),
+        'RPT-SLOTTING': () => reportService.downloadSlottingExcel(selectedMonth, whId),
+        'RPT-FULFILLMENT': () => reportService.downloadFulfillmentExcel(selectedMonth, whId),
       };
       const blob = await downloads[template.code]?.();
-      if (blob) downloadBlob(blob, `${template.code.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      if (blob) downloadBlob(blob, `${template.code.toLowerCase()}-${localDate}.xlsx`);
       await loadJobs();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể xuất file báo cáo Excel.');
     } finally { setIsProcessing(false); }
   };
 
+  const handleTriggerAsyncExport = async (template: ReportTemplate) => {
+    setIsProcessing(true);
+    setErrorMsg(null);
+    try {
+      await reportService.triggerAsyncExport(template.code, selectedMonth, getActiveNumericWhId());
+      await loadJobs();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể đẩy tác vụ xuất báo cáo vào RabbitMQ.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const handleDownload = async (job: ReportJob) => {
-    const blob = await reportService.downloadJob(job.id);
-    downloadBlob(blob, `${job.reportCode.toLowerCase()}-${job.id}.xlsx`);
+    setErrorMsg(null);
+    try {
+      const targetWhId = job.warehouseId ?? getActiveNumericWhId();
+      const targetMonth = job.reportMonth || selectedMonth;
+      const blob = await reportService.downloadJob(job.id, targetWhId, targetMonth);
+      downloadBlob(blob, `${job.reportCode.toLowerCase()}-${job.id}.xlsx`);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể tải báo cáo này.');
+    }
   };
 
   const handleRemoveJob = async (id: string) => {
-    await reportService.deleteJob(id);
-    setJobs((prev) => prev.filter((job) => job.id !== id));
+    setErrorMsg(null);
+    try {
+      await reportService.deleteJob(id);
+      setJobs((prev) => prev.filter((job) => job.id !== id));
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể xóa lịch sử báo cáo.');
+    }
   };
 
   const completedCount = jobs.filter((job) => job.status === 'COMPLETED').length;
-  const activeCount = jobs.filter((job) => job.status !== 'COMPLETED').length;
+  const activeCount = jobs.filter((job) => job.status !== 'COMPLETED' && job.status !== 'FAILED').length;
 
   return <div className="space-y-4 pb-8">
     <ReportsHeader completedJobsCount={completedCount} activeJobsCount={activeCount} reportPeriod={selectedMonth} onRefresh={() => void loadJobs()} isRefreshing={isRefreshing} />
-    <ReportTemplateSelector onTriggerExport={handleTriggerExport} isProcessing={isProcessing} />
+    {errorMsg && (
+      <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 text-xs font-medium flex items-center justify-between">
+        <span>{errorMsg}</span>
+        <button type="button" onClick={() => setErrorMsg(null)} className="font-bold hover:underline cursor-pointer">Đóng</button>
+      </div>
+    )}
+    <ReportTemplateSelector onTriggerExport={handleTriggerExport} onTriggerAsyncExport={handleTriggerAsyncExport} isProcessing={isProcessing} />
     <div className="flex items-center justify-end gap-3 bg-white border border-slate-200 rounded-xl px-4 py-3">
       <label htmlFor="report-month" className="text-sm font-semibold text-slate-700">Tháng báo cáo</label>
       <select

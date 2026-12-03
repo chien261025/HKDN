@@ -1,17 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Copy,
   Database,
   Download,
   ShieldAlert,
-  Terminal,
 } from 'lucide-react';
 import { ChatMessage } from '../types';
 import { KoraAvatar } from './KoraAvatar';
@@ -92,15 +87,6 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   message,
   onNavigateAction,
 }) => {
-  const [copied, setCopied] = useState(false);
-  const [showSql, setShowSql] = useState(false);
-
-  const handleCopySql = (sql: string) => {
-    navigator.clipboard.writeText(sql);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   const isUser = message.sender === 'user';
   const isRejected = message.astStatus === 'REJECTED';
   const hasTable = !isRejected && Boolean(message.tableData && message.tableData.length > 0);
@@ -150,70 +136,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 space-y-2">
             <div className="flex items-center gap-2 text-rose-800 font-semibold text-xs">
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Truy vấn bị từ chối bởi chính sách chỉ đọc (Read-Only)</span>
+              <span>Yêu cầu vượt quá phạm vi tra cứu chỉ đọc</span>
             </div>
             <p className="text-xs text-rose-800/90 leading-relaxed">
               {message.astRejectionReason ||
-                'Hệ thống chỉ cho phép câu lệnh SELECT đọc số liệu tồn kho. Các thao tác thay đổi dữ liệu đều bị chặn.'}
+                'Hệ thống chỉ hỗ trợ truy vấn tra cứu số liệu chỉ đọc.'}
             </p>
-            {message.sqlQuery && (
-              <div className="p-2.5 rounded-lg bg-white border border-rose-200 font-mono text-xs text-rose-700 line-through">
-                {message.sqlQuery}
-              </div>
-            )}
-          </div>
-        )}
-
-        {!isRejected && message.sqlQuery && (
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between px-3.5 py-2 text-xs text-slate-600 bg-slate-50/70 gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
-                <Terminal className="w-3.5 h-3.5 text-blue-600" />
-                <span className="font-medium text-slate-700">SQL đã kiểm duyệt AST</span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                  {(() => {
-                    const m = message.sqlQuery?.match(/\bLIMIT\s+(\d+)\b/i);
-                    return m ? `LIMIT ${m[1]}` : 'LIMIT 50';
-                  })()}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleCopySql(message.sqlQuery!)}
-                  className="flex items-center gap-1 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-600 font-medium">Đã chép</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Chép SQL</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSql((prev) => !prev)}
-                  className="flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium transition-colors cursor-pointer"
-                >
-                  <span>{showSql ? 'Ẩn SQL' : 'Xem SQL'}</span>
-                  {showSql ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-
-            {showSql && (
-              <div className="p-3.5 bg-slate-900 border-t border-slate-200 overflow-x-auto">
-                <pre className="text-slate-100 font-mono text-xs whitespace-pre-wrap leading-relaxed">
-                  {message.sqlQuery}
-                </pre>
-              </div>
-            )}
           </div>
         )}
 

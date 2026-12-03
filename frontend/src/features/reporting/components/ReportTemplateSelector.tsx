@@ -12,6 +12,7 @@ import { ReportTemplate } from '../types';
 
 interface ReportTemplateSelectorProps {
   onTriggerExport: (template: ReportTemplate) => void;
+  onTriggerAsyncExport?: (template: ReportTemplate) => void;
   isProcessing: boolean;
 }
 
@@ -70,6 +71,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
 
 export const ReportTemplateSelector: React.FC<ReportTemplateSelectorProps> = ({
   onTriggerExport,
+  onTriggerAsyncExport,
   isProcessing,
 }) => {
   return (
@@ -145,17 +147,30 @@ export const ReportTemplateSelector: React.FC<ReportTemplateSelectorProps> = ({
                 </div>
               </div>
 
-              {/* Action Button */}
+              {/* Action Buttons */}
               <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div className="text-[11px] text-slate-500 font-medium">
-                  Định dạng: <strong className="text-slate-700 font-semibold">{tmpl.estimatedSize}</strong>
-                </div>
+                {onTriggerAsyncExport ? (
+                  <button
+                    type="button"
+                    onClick={() => onTriggerAsyncExport(tmpl)}
+                    disabled={isProcessing}
+                    title="Đẩy tác vụ sang hàng đợi RabbitMQ xử lý bất đồng bộ"
+                    className="py-2 px-2.5 rounded-xl text-xs font-semibold flex items-center gap-1 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Xuất Ngầm</span>
+                  </button>
+                ) : (
+                  <div className="text-[11px] text-slate-500 font-medium">
+                    Định dạng: <strong className="text-slate-700 font-semibold">{tmpl.estimatedSize}</strong>
+                  </div>
+                )}
 
                 <button
                   type="button"
                   onClick={() => onTriggerExport(tmpl)}
                   disabled={isProcessing}
-                  className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed ${btnClasses}`}
+                  className={`py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${btnClasses}`}
                 >
                   <FileDown className="w-3.5 h-3.5" />
                   <span>Xuất Báo Cáo</span>

@@ -26,8 +26,6 @@ public class AiSqlGuard {
             throw new BusinessException(ErrorCode.FORBIDDEN,
                     "Trợ lý Gemini chỉ được đọc dữ liệu từ các view kho đã được cho phép");
         }
-        String safeSql = sanitizer.sanitizeAndEnforceLimit(normalized);
-        if (safeSql.toLowerCase(Locale.ROOT).contains("limit ")) return safeSql;
-        return safeSql;
+        return sanitizer.sanitizeAndValidateTables(normalized, SqlAstSanitizer.defaultAllowedViews());
     }
 }

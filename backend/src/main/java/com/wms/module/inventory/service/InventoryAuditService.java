@@ -18,4 +18,5 @@ public interface InventoryAuditService {
     InventoryAuditResponse recordCount(Long auditId, Long itemId, Long locationId, Long productId, Integer countedQty, String notes);
     InventoryAuditResponse recountItem(Long auditId, Long itemId, Integer recountQty, String notes);
     InventoryAuditResponse reconcileAudit(Long id);
+    InventoryAuditResponse cancelAudit(Long id, String reason);
 }

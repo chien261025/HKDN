@@ -7,16 +7,16 @@ import { RackElevationGrid } from '../components/layout/RackElevationGrid';
 import { BinDetailPanel } from '../components/layout/BinDetailPanel';
 import { StockTransferModal } from '../../inventory/components/StockTransferModal';
 import { locationService } from '../services/locationService';
-import { warehouseService, DEFAULT_WAREHOUSES, filterWarehousesForCurrentUser } from '../services/warehouseService';
+import { warehouseService, filterWarehousesForCurrentUser } from '../services/warehouseService';
 import { WarehouseItem } from '../types';
-import { StockItem } from '../../labels/types';
+import { StockItem } from '../../inventory/types';
 
 export const LocationLayoutPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialZone = searchParams.get('zone') || 'ALL';
   const initialWh = searchParams.get('warehouse') || warehouseService.getActiveWarehouseId();
   const [activeWarehouseId, setActiveWarehouseId] = useState<string>(() => initialWh);
-  const [warehouses, setWarehouses] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [locations, setLocations] = useState<BinLocation[]>([]);
   const [selectedZone, setSelectedZone] = useState<string>(() => initialZone);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'EMPTY' | 'OCCUPIED' | 'EXPIRING'>('ALL');
@@ -102,50 +102,11 @@ export const LocationLayoutPage: React.FC = () => {
     warehouseService.setActiveWarehouseId(code);
   };
 
-  // Lọc nghiêm ngặt theo đúng Chi nhánh kho đang chọn (Tuyệt đối không lẫn mã kho)
-  const branchLocations = useMemo(() => {
-    const isAll = !activeWarehouseId || activeWarehouseId === 'ALL';
-    const targetWhId =
-      activeWarehouseId === 'WH01'
-        ? 1
-        : activeWarehouseId === 'WH02'
-        ? 2
-        : activeWarehouseId === 'WH03'
-        ? 3
-        : activeWarehouseId === 'WH04'
-        ? 4
-        : isAll
-        ? 1 // Nếu chọn ALL, mặc định hiển thị kho chính Tân Bình
-        : Number(activeWarehouseId);
-
-    const targetCode =
-      targetWhId === 2
-        ? 'WH02'
-        : targetWhId === 3
-        ? 'WH03'
-        : targetWhId === 4
-        ? 'WH04'
-        : 'WH01';
-
-    return locations.filter((l) => {
-      if (l.warehouseId) {
-        return l.warehouseId === targetWhId;
-      }
-      if (l.warehouseCode) {
-        return l.warehouseCode === targetCode;
-      }
-      if (l.barcode) {
-        return l.barcode.startsWith(targetCode);
-      }
-      return targetWhId === 1;
-    });
-  }, [locations, activeWarehouseId]);
-
   // Thông tin chi nhánh hiện tại
   const currentWarehouse = useMemo(() => {
     const isAll = !activeWarehouseId || activeWarehouseId === 'ALL';
     if (isAll) {
-      return warehouses.find((w) => w.code === 'WH01') || warehouses[0] || DEFAULT_WAREHOUSES[0];
+      return warehouses[0];
     }
     return (
       warehouses.find(
@@ -155,6 +116,18 @@ export const LocationLayoutPage: React.FC = () => {
       ) || warehouses[0]
     );
   }, [warehouses, activeWarehouseId]);
+
+  const branchLocations = useMemo(() => {
+    if (!currentWarehouse) return locations;
+    const targetWhId = Number(currentWarehouse.id);
+    const targetCode = currentWarehouse.code;
+    return locations.filter((l) => {
+      if (l.warehouseId) return l.warehouseId === targetWhId;
+      if (l.warehouseCode) return l.warehouseCode === targetCode;
+      if (l.barcode && targetCode) return l.barcode.startsWith(targetCode);
+      return false;
+    });
+  }, [locations, currentWarehouse]);
 
   // Các Zone có thực tế trong kho này
   const availableZones = useMemo(() => {
@@ -218,17 +191,18 @@ export const LocationLayoutPage: React.FC = () => {
     const reserved = bin.reservedQty != null ? bin.reservedQty : (bin.status === 'RESERVED' ? onHand : 0);
     const available = bin.availableQty != null ? bin.availableQty : Math.max(0, onHand - reserved);
 
+    if (!bin.productId) return;
     const stockItem: StockItem = {
       id: bin.id,
-      productId: bin.productId || 1,
+      productId: bin.productId,
       batchId: bin.batchId,
-      warehouseId: bin.warehouseId || (bin.barcode?.startsWith('WH02') ? 2 : bin.barcode?.startsWith('WH03') ? 3 : bin.barcode?.startsWith('WH04') ? 4 : 1),
+      warehouseId: bin.warehouseId || (currentWarehouse ? Number(currentWarehouse.id) : undefined),
       locationId: bin.id,
-      sku: bin.sku || 'SKU-GENERAL',
-      name: bin.productName || 'Hàng hóa lưu kho',
+      sku: bin.sku || '',
+      name: bin.productName || '',
       locationBarcode: bin.barcode,
-      batchNumber: bin.batch || 'BATCH-01',
-      expiryDate: bin.expiry || 'N/A',
+      batchNumber: bin.batch || '',
+      expiryDate: bin.expiry || '',
       onHandQty: onHand,
       reservedQty: reserved,
       availableQty: available,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, UserCheck, Shield, AlertTriangle, Building2, Phone, Mail, User, Loader2, Clock } from 'lucide-react';
 import { UserAccount, UserRole, UpdateUserPayload } from '../types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 
 interface EditUserModalProps {
   isOpen: boolean;
@@ -22,14 +22,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<UserRole>('ROLE_OPERATOR');
-  const [warehouseList, setWarehouseList] = useState<{ id: number; code: string; name: string; desc: string }[]>(
-    DEFAULT_WAREHOUSES.map((w) => ({
-      id: Number(w.id),
-      code: w.code,
-      name: w.name,
-      desc: w.address || w.shortName || 'Chi nhánh kho',
-    }))
-  );
+  const [warehouseList, setWarehouseList] = useState<{ id: number; code: string; name: string; desc: string }[]>([]);
   const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<number[]>([1]);
   const [primaryWarehouseId, setPrimaryWarehouseId] = useState<number>(1);
   const [expiresAt, setExpiresAt] = useState('');
@@ -72,15 +65,15 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
           const match = warehouseList.find((w) => whName.includes(w.name) || whName.includes(w.code) || w.name.includes(whName));
           if (match && !ids.includes(match.id)) ids.push(match.id);
         });
-        setSelectedWarehouseIds(ids.length > 0 ? ids : (warehouseList[0] ? [warehouseList[0].id] : [1]));
+        setSelectedWarehouseIds(ids.length > 0 ? ids : (warehouseList[0] ? [warehouseList[0].id] : []));
 
         const primaryMatch = warehouseList.find((w) =>
           user.primaryWarehouse ? user.primaryWarehouse.includes(w.name) : false
         );
-        setPrimaryWarehouseId(primaryMatch ? primaryMatch.id : (ids[0] || (warehouseList[0] ? warehouseList[0].id : 1)));
+        setPrimaryWarehouseId(primaryMatch ? primaryMatch.id : (ids[0] || (warehouseList[0] ? warehouseList[0].id : 0)));
       } else {
-        const defaultId = warehouseList[0] ? warehouseList[0].id : 1;
-        setSelectedWarehouseIds([defaultId]);
+        const defaultId = warehouseList[0] ? warehouseList[0].id : 0;
+        setSelectedWarehouseIds(defaultId ? [defaultId] : []);
         setPrimaryWarehouseId(defaultId);
       }
     }
@@ -255,7 +248,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
             </select>
             {!isAdmin && (
               <p className="text-[11px] text-slate-500">
-                Theo nguyên tắc SoD, Quản lý kho không có thẩm quyền thăng cấp hoặc thay đổi vai trò tài khoản.
+                Quản lý kho không thể thay đổi vai trò tài khoản.
               </p>
             )}
           </div>

@@ -41,9 +41,16 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
   }, [selectedBin?.id]);
 
   const isLocked = selectedBin ? selectedBin.isActive === false : false;
+  const isQuarantineBin = selectedBin
+    ? selectedBin.zone === 'ZONE_QUA' || (selectedBin.barcode || '').toUpperCase().includes('-ZQ-QUA-')
+    : false;
   const hasReservedStock = selectedBin
     ? (selectedBin.reservedQty != null && selectedBin.reservedQty > 0) || selectedBin.status === 'RESERVED'
     : false;
+  const hasPhysicalStock = selectedBin
+    ? (selectedBin.onHandQty != null ? selectedBin.onHandQty : (selectedBin.qty || 0)) > 0
+    : false;
+  const lockBlocked = !isLocked && (isQuarantineBin || hasReservedStock || hasPhysicalStock);
 
   const handleToggleLock = async () => {
     if (!selectedBin || updatingStatus) return;
@@ -168,20 +175,24 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
         </div>
         <button
           type="button"
-          disabled={updatingStatus || (!isLocked && hasReservedStock)}
+          disabled={updatingStatus || lockBlocked}
           onClick={handleToggleLock}
           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
             isLocked
               ? 'bg-rose-600 text-white border-rose-700 hover:bg-rose-700 shadow-rose-200 cursor-pointer'
-              : hasReservedStock
+              : lockBlocked
               ? 'bg-amber-50 text-amber-800 border-amber-300'
               : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 hover:text-slate-900 cursor-pointer'
           }`}
           title={
             isLocked
               ? 'Bấm để Mở Khóa ô kệ'
+              : isQuarantineBin
+              ? 'Không được phép khóa bảo trì ô kệ cách ly hệ thống ZONE_QUA'
               : hasReservedStock
               ? 'Không thể khóa bảo trì ô đang có hàng giữ cho đơn xuất kho'
+              : hasPhysicalStock
+              ? 'Không thể khóa bảo trì ô đang chứa tồn kho (vui lòng chuyển hàng trước)'
               : 'Bấm để Khóa Bảo Trì ô kệ này'
           }
         >
@@ -293,7 +304,7 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
             <div className="pt-2 border-t border-blue-100 space-y-1 font-mono text-2xs">
               <div className="flex justify-between items-center text-slate-700">
                 <span className="font-semibold">Tồn Thực Tế:</span>
-                <span className="font-bold text-slate-900">{selectedBin.onHandQty != null ? selectedBin.onHandQty : (selectedBin.qty || 0)} cái</span>
+                <span className="font-bold text-slate-900">{selectedBin.onHandQty != null ? selectedBin.onHandQty : (selectedBin.qty || 0)} {selectedBin.unit || 'đơn vị'}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-slate-500">Đang Giữ Đơn:</span>
@@ -302,7 +313,7 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
                     ? 'text-amber-600'
                     : 'text-slate-500'
                 }`}>
-                  {selectedBin.reservedQty != null ? selectedBin.reservedQty : (selectedBin.status === 'RESERVED' ? selectedBin.qty : 0)} cái
+                  {selectedBin.reservedQty != null ? selectedBin.reservedQty : (selectedBin.status === 'RESERVED' ? selectedBin.qty : 0)} {selectedBin.unit || 'đơn vị'}
                 </span>
               </div>
               <div className="flex justify-between items-center pt-1 border-t border-blue-100/60 font-sans">
@@ -312,7 +323,7 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
                     ? 'text-emerald-700'
                     : 'text-rose-600'
                 }`}>
-                  {selectedBin.availableQty != null ? selectedBin.availableQty : (selectedBin.status === 'RESERVED' ? 0 : selectedBin.qty || 0)} cái
+                  {selectedBin.availableQty != null ? selectedBin.availableQty : (selectedBin.status === 'RESERVED' ? 0 : selectedBin.qty || 0)} {selectedBin.unit || 'đơn vị'}
                 </span>
               </div>
             </div>

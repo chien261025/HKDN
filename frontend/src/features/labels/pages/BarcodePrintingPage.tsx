@@ -5,6 +5,7 @@ import { BinLabelPrintSection } from '../components/BinLabelPrintSection';
 import { BatchLabelPrintSection } from '../components/BatchLabelPrintSection';
 import { CustomLabelPrintSection } from '../components/CustomLabelPrintSection';
 import { LabelScannerInspectorModal } from '../components/LabelScannerInspectorModal';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 
 interface BarcodePrintingPageProps {
   onOpenScanner?: () => void;
@@ -14,6 +15,27 @@ export const BarcodePrintingPage: React.FC<BarcodePrintingPageProps> = ({ onOpen
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [showInspectorModal, setShowInspectorModal] = useState<boolean>(false);
+  const [activeWarehouseCode, setActiveWarehouseCode] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const syncWarehouseCode = async () => {
+      const activeId = warehouseService.getActiveWarehouseId();
+      if (!activeId || activeId === 'ALL') {
+        setActiveWarehouseCode(undefined);
+        return;
+      }
+      try {
+        const list = await warehouseService.getWarehouses();
+        const found = list.find((w) => String(w.id) === String(activeId) || w.code === activeId);
+        setActiveWarehouseCode(found?.code);
+      } catch {
+        setActiveWarehouseCode(undefined);
+      }
+    };
+    syncWarehouseCode();
+    window.addEventListener('smart_wms_warehouse_changed', syncWarehouseCode);
+    return () => window.removeEventListener('smart_wms_warehouse_changed', syncWarehouseCode);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<'BINS' | 'BATCHES' | 'PALLETS'>(
     tabParam === 'BATCHES' ? 'BATCHES' : tabParam === 'PALLETS' ? 'PALLETS' : 'BINS'
@@ -121,7 +143,7 @@ export const BarcodePrintingPage: React.FC<BarcodePrintingPageProps> = ({ onOpen
       <LabelScannerInspectorModal
         isOpen={showInspectorModal}
         onClose={() => setShowInspectorModal(false)}
-        activeWarehouseCode="WH01"
+        activeWarehouseCode={activeWarehouseCode}
       />
     </div>
   );

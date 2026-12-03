@@ -1,4 +1,4 @@
-export type ZoneType = 'ZONE_A' | 'ZONE_B' | 'ZONE_C' | 'ALL';
+export type ZoneType = 'ZONE_A' | 'ZONE_B' | 'ZONE_C' | 'ZONE_QUA' | 'ALL';
 
 export interface BinLocation {
   id: number;
@@ -19,6 +19,8 @@ export interface BinLocation {
   batchId?: number;
   productName?: string;
   sku?: string;
+  unit?: string;
+  batchCount?: number;
   qty?: number;
   onHandQty?: number;
   reservedQty?: number;

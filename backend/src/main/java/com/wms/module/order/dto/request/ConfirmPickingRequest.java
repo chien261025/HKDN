@@ -23,6 +23,7 @@ public class ConfirmPickingRequest {
     @AllArgsConstructor
     public static class ItemPickingRequest {
         private Long orderItemId;
+        private Long pickAllocationId;
         private Integer pickedQty;
     }
 }

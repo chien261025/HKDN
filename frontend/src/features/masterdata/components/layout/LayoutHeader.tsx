@@ -204,9 +204,9 @@ export const LayoutHeader: React.FC<LayoutHeaderProps> = ({
                 {z === 'ZONE_A'
                   ? 'Khu A: Hàng Khô & Tiêu Dùng'
                   : z === 'ZONE_B'
-                  ? 'Khu B: Kho Mát (2-8°C)'
+                  ? 'Khu B: Kho Mát / Lạnh (2-8°C)'
                   : z === 'ZONE_C'
-                  ? 'Khu C: Hàng Giá Trị Cao & Điện Tử'
+                  ? 'Khu C: Kho An Ninh Cao (Giá Trị Lớn)'
                   : z === 'ZONE_QUA'
                   ? 'Khu Q: Khu Cách Ly & Hàng Chờ Xử Lý'
                   : z}

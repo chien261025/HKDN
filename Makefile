@@ -1,4 +1,4 @@
-.PHONY: up down restart logs build ps clean test
+.PHONY: up down restart logs logs-backend logs-mq build ps clean test
 
 up:
 	docker compose up -d

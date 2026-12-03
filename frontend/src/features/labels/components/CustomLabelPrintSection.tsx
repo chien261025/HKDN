@@ -19,7 +19,7 @@ import { useSearchParams } from 'react-router-dom';
 import { PalletLabelCard, PalletLabelData } from './PalletLabelCard';
 import { Pagination } from '../../../components/common';
 import { inboundService } from '../../inbound/services/inboundService';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 import { locationService } from '../../masterdata/services/locationService';
 import { WarehouseItem } from '../../masterdata/types';
 
@@ -37,7 +37,7 @@ export const CustomLabelPrintSection: React.FC = () => {
   const targetPalletParam = searchParams.get('pallet');
 
   const [palletsList, setPalletsList] = useState<PalletItem[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseItem[]>(DEFAULT_WAREHOUSES);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'QC_PASSED' | 'PENDING_PUTAWAY' | 'STOCKED'>('ALL');
@@ -585,13 +585,12 @@ export const CustomLabelPrintSection: React.FC = () => {
                     value={printCopies}
                     onChange={(e) => setPrintCopies(Math.max(1, Number(e.target.value)))}
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-800 outline-none focus:border-indigo-600"
-                    title="Quy chuẩn GS1: In 2 bản dán 2 mặt đối diện của kiện pallet"
+                    title="Số lượng phiếu in cho mỗi pallet"
                   />
                 </div>
               </div>
-              <div className="text-[10px] text-slate-500 italic space-y-0.5">
-                <div>* Chuẩn GS1: Mặc định in 2 bản để dán vào 2 mặt liền kề của kiện Pallet.</div>
-                <div>* Công thức: {selectedPallets.length} kiện × {printCopies} phiếu/kiện = {selectedPallets.length * printCopies} phiếu in.</div>
+              <div className="text-[10px] text-slate-500">
+                Tổng cộng: {selectedPallets.length * printCopies} phiếu ({selectedPallets.length} kiện × {printCopies} bản/kiện)
               </div>
             </div>
 

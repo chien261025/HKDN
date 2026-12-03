@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { PackagePlus, Clock, Truck, CheckCircle2, Plus, Building2 } from 'lucide-react';
 import { InboundOrder } from '../types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
+import { WarehouseItem } from '../../masterdata/types';
 
-export type InboundFilterStatus = 'ALL' | 'PENDING' | 'RECEIVED' | 'STOCKED' | 'QC_ISSUE';
+export type InboundFilterStatus = 'ALL' | 'PENDING' | 'RECEIVED' | 'PARTIALLY_STOCKED' | 'STOCKED' | 'SHORT_CLOSED' | 'QC_ISSUE';
 
 interface InboundHeaderProps {
   orders: InboundOrder[];
@@ -22,7 +23,7 @@ export const InboundHeader: React.FC<InboundHeaderProps> = ({
   onWarehouseChange,
   onOpenCreateModal,
 }) => {
-  const [warehouses, setWarehouses] = useState(DEFAULT_WAREHOUSES);
+  const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
 
   useEffect(() => {
     warehouseService
@@ -37,9 +38,13 @@ export const InboundHeader: React.FC<InboundHeaderProps> = ({
   const receivedCount = orders.filter((o) => o.status === 'RECEIVED').length;
   const stockedCount = orders.filter((o) => o.status === 'STOCKED').length;
 
-  // Chuẩn hóa ID kho cho <select>
+  // Chuẩn hóa ID/mã kho cho <select> (ưu tiên tra cứu chính xác theo danh sách kho thực tế, hỗ trợ kho id >= 100)
   const normalizedWh = (() => {
     if (!selectedWarehouse || selectedWarehouse === 'ALL') return 'ALL';
+    const byExact = warehouses.find(
+      (w) => w.code === selectedWarehouse || String(w.id) === String(selectedWarehouse)
+    );
+    if (byExact) return byExact.code;
     const match = selectedWarehouse.match(/\d+/);
     if (!match) return 'ALL';
     const num = match[0];

@@ -3,8 +3,11 @@ package com.wms.unit;
 import com.wms.common.exception.BusinessException;
 import com.wms.common.exception.ErrorCode;
 import com.wms.module.inventory.entity.Inventory;
+import com.wms.module.inventory.entity.ProductBatch;
 import com.wms.module.inventory.repository.InventoryRepository;
+import com.wms.module.inventory.repository.ProductBatchRepository;
 import com.wms.module.inventory.service.InventoryLockService;
+import com.wms.module.masterdata.repository.LocationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,8 +27,24 @@ public class InventoryLockServiceUnitTest {
     @Mock
     private InventoryRepository inventoryRepository;
 
+    @Mock
+    private ProductBatchRepository productBatchRepository;
+
+    @Mock
+    private LocationRepository locationRepository;
+
     @InjectMocks
     private InventoryLockService inventoryLockService;
+
+    private ProductBatch activeBatch(Long id) {
+        return ProductBatch.builder()
+                .id(id)
+                .productId(1L)
+                .batchNumber("B-" + id)
+                .status("ACTIVE")
+                .expiryDate(LocalDate.now().plusDays(90))
+                .build();
+    }
 
     @Test
     @DisplayName("Giu hang thanh cong khi so luong ton kha dung du")
@@ -43,6 +63,7 @@ public class InventoryLockServiceUnitTest {
                 .reservedQty(5) // Kha dung: 20 - 5 = 15
                 .build();
 
+        when(productBatchRepository.findById(batchId)).thenReturn(Optional.of(activeBatch(batchId)));
         when(inventoryRepository.findByProductLocationAndBatchForUpdate(productId, locationId, batchId))
                 .thenReturn(Optional.of(inventory));
 
@@ -71,6 +92,7 @@ public class InventoryLockServiceUnitTest {
                 .reservedQty(8) // Kha dung con lai: 2
                 .build();
 
+        when(productBatchRepository.findById(batchId)).thenReturn(Optional.of(activeBatch(batchId)));
         when(inventoryRepository.findByProductLocationAndBatchForUpdate(productId, locationId, batchId))
                 .thenReturn(Optional.of(inventory));
 
@@ -88,6 +110,7 @@ public class InventoryLockServiceUnitTest {
         Long locationId = 999L;
         Long batchId = 999L;
 
+        when(productBatchRepository.findById(batchId)).thenReturn(Optional.of(activeBatch(batchId)));
         when(inventoryRepository.findByProductLocationAndBatchForUpdate(productId, locationId, batchId))
                 .thenReturn(Optional.empty());
 

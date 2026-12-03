@@ -17,8 +17,17 @@ public interface ProductBatchRepository extends JpaRepository<ProductBatch, Long
      * Chỉ chọn các lô đang ở trạng thái ACTIVE (loại trừ QUARANTINE, RECALLED, EXPIRED)
      * Đối với các lô không có HSD (expiryDate IS NULL), đẩy về cuối danh sách (NULLS LAST)
      */
-    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.status = 'ACTIVE' AND (b.expiryDate IS NULL OR b.expiryDate >= :currentDate) ORDER BY b.expiryDate ASC NULLS LAST")
+    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.status = 'ACTIVE' AND (b.expiryDate IS NULL OR b.expiryDate >= :currentDate) ORDER BY b.expiryDate ASC NULLS LAST, b.createdAt ASC, b.id ASC")
     List<ProductBatch> findActiveBatchesOrderByExpiryAsc(
+            @Param("productId") Long productId,
+            @Param("currentDate") LocalDate currentDate
+    );
+
+    /**
+     * Sắp xếp các lô hàng theo thứ tự Nhập trước xuất trước (FIFO: Ngày sản xuất / Ngày tạo lô tăng dần)
+     */
+    @Query("SELECT b FROM ProductBatch b WHERE b.productId = :productId AND b.status = 'ACTIVE' AND (b.expiryDate IS NULL OR b.expiryDate >= :currentDate) ORDER BY b.manufactureDate ASC NULLS LAST, b.createdAt ASC, b.id ASC")
+    List<ProductBatch> findActiveBatchesOrderByFifoAsc(
             @Param("productId") Long productId,
             @Param("currentDate") LocalDate currentDate
     );
@@ -33,6 +42,10 @@ public interface ProductBatchRepository extends JpaRepository<ProductBatch, Long
     );
 
     java.util.Optional<ProductBatch> findByProductIdAndBatchNumber(Long productId, String batchNumber);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM ProductBatch b WHERE b.id = :id")
+    java.util.Optional<ProductBatch> findByIdForUpdate(@Param("id") Long id);
 
     List<ProductBatch> findByProductId(Long productId);
 }

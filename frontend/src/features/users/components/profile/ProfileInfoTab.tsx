@@ -4,9 +4,7 @@ import {
   Shield,
   MapPin,
   Clock,
-  Smartphone,
-  CheckCircle2,
-  AlertCircle
+  Smartphone
 } from 'lucide-react';
 import { AuthSession } from '../../../auth/types';
 
@@ -59,12 +57,12 @@ export const ProfileInfoTab: React.FC<ProfileInfoTabProps> = ({ session }) => {
           <span className="text-slate-500 font-medium">Kho Phụ Trách:</span>
           <span className="font-semibold text-slate-800 flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-indigo-600" />
-            {session.warehouse || 'Kho Tổng Tân Bình'}
+            {session.warehouse || 'Chưa gán kho'}
           </span>
         </div>
         <div className="flex items-center justify-between border-t border-slate-200 pt-2.5">
           <span className="text-slate-500 font-medium">Email Công Vụ:</span>
-          <span className="font-mono text-slate-700">{session.email || `${session.username}@smartwms.vn`}</span>
+          <span className="font-mono text-slate-700">{session.email || '—'}</span>
         </div>
         <div className="flex items-center justify-between border-t border-slate-200 pt-2.5">
           <span className="text-slate-500 font-medium">Thời Gian Đăng Nhập:</span>
@@ -78,37 +76,8 @@ export const ProfileInfoTab: React.FC<ProfileInfoTabProps> = ({ session }) => {
           <span className="font-mono text-slate-700 text-xs sm:text-sm">
             {session.expiresAt
               ? `${new Date(session.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ngày ${new Date(session.expiresAt).toLocaleDateString('vi-VN')}`
-              : '24 giờ'}
+              : '—'}
           </span>
-        </div>
-      </div>
-
-      {/* Danh sách quyền hạn */}
-      <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
-        <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-          Quyền Hạn Tài Khoản
-        </h4>
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Xem danh mục hàng hóa &amp; kho</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Nhập / Xuất Kho</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Kiểm kê & Điều chỉnh</span>
-          </div>
-          <div className={`flex items-center gap-1.5 font-medium ${session.role === 'ROLE_ADMIN' ? 'text-emerald-700' : 'text-slate-400'}`}>
-            {session.role === 'ROLE_ADMIN' ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            )}
-            <span>Quản trị người dùng</span>
-          </div>
         </div>
       </div>
     </div>

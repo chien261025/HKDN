@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ProductItem } from '../types';
 import { getCategoryBadge, getZoneBadge } from '../utils/productBadges';
-import { StockItem } from '../../labels/types';
+import { StockItem } from '../../inventory/types';
 import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
 
 interface ProductDetailModalProps {
@@ -425,8 +425,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                 )}
                 {!canViewCostPrice() && (
-                  <p className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded-lg border border-amber-200 mt-1 leading-relaxed">
-                    * Giá vốn và biên lợi nhuận được che giấu theo chính sách bảo mật cho nhân viên tác nghiệp kho.
+                  <p className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded-lg border border-amber-200 mt-1">
+                    Giá vốn được ẩn theo phân quyền.
                   </p>
                 )}
               </div>
@@ -513,19 +513,19 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
               <div>
-                <span className="font-bold text-slate-800">Cách Quản Lý: </span>
+                <span className="font-bold text-slate-800">Kiểm Soát Tồn: </span>
                 <span className="text-slate-600">
                   {product.trackingMethod === 'SERIAL_IMEI' ? (
                     <>
                       <strong className="text-cyan-700">Serial / IMEI từng thiết bị</strong> |{' '}
-                      Hạn dùng: <strong>{product.isExpiryManaged ? `${product.shelfLifeDays || 365} ngày` : 'Theo bảo hành'}</strong> |{' '}
-                      Ưu tiên xuất: <strong className="text-indigo-700">Nhập trước xuất trước (FIFO)</strong>
+                      Hạn dùng: <strong>{product.isExpiryManaged ? (product.shelfLifeDays ? `${product.shelfLifeDays} ngày` : 'Chưa thiết lập') : 'Theo bảo hành'}</strong> |{' '}
+                      Ưu tiên xuất: <strong className="text-indigo-700">FIFO</strong>
                     </>
                   ) : (
                     <>
-                      Số lô: <strong>{product.isBatchManaged !== false ? 'Bắt buộc' : 'Không bắt buộc'}</strong> |{' '}
-                      Hạn dùng: <strong>{product.isExpiryManaged !== false ? `${product.shelfLifeDays || 45} ngày` : 'Không áp dụng'}</strong> |{' '}
-                      Ưu tiên xuất: <strong className="text-indigo-700">{product.outboundStrategy === 'FEFO' ? 'Cận hạn xuất trước (FEFO)' : 'Nhập trước xuất trước (FIFO)'}</strong>
+                      Số lô: <strong>{product.isBatchManaged !== false ? 'Bắt buộc' : 'Không'}</strong> |{' '}
+                      Hạn dùng: <strong>{product.isExpiryManaged !== false ? (product.shelfLifeDays ? `${product.shelfLifeDays} ngày` : 'Chưa thiết lập') : 'Không'}</strong> |{' '}
+                      Ưu tiên xuất: <strong className="text-indigo-700">{product.outboundStrategy === 'FEFO' ? 'FEFO' : 'FIFO'}</strong>
                     </>
                   )}
                 </span>
@@ -651,7 +651,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                             {getWarehouseDisplayName(batch)}
                           </td>
                           <td className="py-2 px-2 font-bold text-indigo-700">
-                            {batch.batchNumber || 'BATCH-STD-01'}
+                            {batch.batchNumber || '—'}
                           </td>
                           <td className="py-2 px-2">
                             <div className="flex items-center gap-1 text-slate-700">

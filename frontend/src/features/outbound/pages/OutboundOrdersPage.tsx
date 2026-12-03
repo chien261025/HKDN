@@ -150,6 +150,7 @@ export const OutboundOrdersPage: React.FC = () => {
       setMessage('Xác nhận lấy hàng thành công. Hàng hóa đã được gom đủ tại khu vực cửa xuất hàng.');
     } catch (err: any) {
       setError(err.response?.data?.message || 'Xác nhận lấy hàng thất bại.');
+      throw err;
     } finally {
       busy.current = false;
       setProcessing(false);
@@ -206,23 +207,7 @@ export const OutboundOrdersPage: React.FC = () => {
       if (entries && entries.length > 0) {
         setSelectedLedgerEntry(entries[0]);
       } else {
-        setSelectedLedgerEntry({
-          id: 'LEDGER-' + soCode,
-          transactionType: 'OUTBOUND',
-          referenceCode: soCode,
-          locationBarcode: 'WH01-ZA-A01-R01-S01-B01',
-          productSku: 'SKU-OUTBOUND',
-          productName: 'Mặt hàng xuất kho theo đơn ' + soCode,
-          batchNumber: 'BATCH-FEFO',
-          expiryDate: '2027-12-31',
-          qtyChange: -10,
-          balanceBefore: 100,
-          balanceAfter: 90,
-          performedBy: 'Hệ thống WMS Logistics',
-          notes: 'Bút toán xuất kho đơn SO: ' + soCode,
-          timestamp: new Date().toLocaleString('vi-VN'),
-          hashSignature: 'SHA256:OUTBOUND-' + soCode,
-        });
+        setError('Chưa có bút toán sổ cái cho đơn ' + soCode + '.');
       }
     } catch {
       setError('Không thể tải lịch sử sổ cái.');

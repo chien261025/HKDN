@@ -53,10 +53,15 @@ export const ChangePasswordTab: React.FC<ChangePasswordTabProps> = ({
         newPassword,
       });
 
-      onSuccess(msg || 'Đổi mật khẩu thành công! Hãy ghi nhớ mật khẩu mới.');
+      onSuccess(msg || 'Đổi mật khẩu thành công! Hệ thống sẽ chuyển về trang đăng nhập...');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setTimeout(() => {
+        localStorage.removeItem('smart_wms_token');
+        localStorage.removeItem('smart_wms_session');
+        window.location.href = '/login?password_changed=true';
+      }, 1200);
     } catch (err: any) {
       console.error('Lỗi khi đổi mật khẩu:', err);
       onError(err.message || 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu cũ!');

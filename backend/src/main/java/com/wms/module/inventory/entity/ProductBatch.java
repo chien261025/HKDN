@@ -40,6 +40,9 @@ public class ProductBatch {
     @Column(name = "supplier_id")
     private Long supplierId;
 
+    @Column(name = "notes", length = 255)
+    private String notes;
+
     @Column(name = "created_at")
     @Builder.Default
     private Instant createdAt = Instant.now();

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  Barcode,
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
@@ -28,7 +27,6 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
   const [selectedItemIndex, setSelectedItemIndex] = useState<number>(0);
   const [countedQty, setCountedQty] = useState<number>(0);
   const [notes, setNotes] = useState<string>('');
-  const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const items = session.items || [];
@@ -36,18 +34,10 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
 
   useEffect(() => {
     if (currentItem) {
-      setCountedQty(currentItem.countedQty ?? currentItem.systemQty ?? 0);
+      setCountedQty(currentItem.countedQty ?? 0);
       setNotes(currentItem.notes || '');
     }
   }, [selectedItemIndex, currentItem]);
-
-  const handleSimulateScan = () => {
-    if (!currentItem) return;
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-    }, 400);
-  };
 
   const handleSaveCount = async () => {
     if (!currentItem?.itemId) return;
@@ -69,7 +59,9 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
   };
 
   const isAllCounted = items.length > 0 && items.every((i) => i.countedQty !== null);
-  const diff = currentItem ? countedQty - currentItem.systemQty : 0;
+  const diff = (currentItem && currentItem.systemQty !== null && currentItem.systemQty !== undefined)
+    ? countedQty - currentItem.systemQty
+    : 0;
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-in fade-in duration-200">
@@ -108,7 +100,7 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
             onSelectItem={(idx) => setSelectedItemIndex(idx)}
           />
 
-          {/* Right Column: Simulator Scanner */}
+          {/* Right Column: Physical Count Input */}
           <div className="md:col-span-7 p-5 overflow-y-auto space-y-4">
             {currentItem ? (
               <>
@@ -123,14 +115,6 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
                         {currentItem.locationBarcode}
                       </div>
                     </div>
-                    <button
-                      onClick={handleSimulateScan}
-                      disabled={isScanning}
-                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                    >
-                      <Barcode className="w-4 h-4" />
-                      <span>{isScanning ? 'Đang Quét...' : 'Quét Mã Vạch'}</span>
-                    </button>
                   </div>
 
                   <div className="pt-2 border-t border-slate-200 text-xs text-slate-600 space-y-1">
@@ -208,7 +192,7 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
                     {!session.blindCount && currentItem.systemQty !== null && (
                       <button
                         type="button"
-                        onClick={() => setCountedQty(currentItem.systemQty)}
+                        onClick={() => { if (currentItem.systemQty !== null) setCountedQty(currentItem.systemQty); }}
                         className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-mono font-bold text-xs border border-emerald-200 transition-colors cursor-pointer"
                         title="Gán nhanh bằng số dư hệ thống"
                       >
@@ -221,7 +205,7 @@ export const AuditCountingModal: React.FC<AuditCountingModalProps> = ({
                     {session.blindCount || currentItem.systemQty === null ? (
                       <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-blue-900 flex items-center gap-2 text-xs font-medium">
                         <CheckCircle2 className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                        <span>Chế độ kiểm kê mù: Nhập số lượng thực đếm tại hiện trường để đảm bảo tính khách quan tuyệt đối.</span>
+                        <span>Chế độ kiểm kê mù: Nhập số lượng thực đếm.</span>
                       </div>
                     ) : diff === 0 ? (
                       <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2 text-xs font-semibold">

@@ -20,11 +20,17 @@ public interface StockLedgerRepository extends JpaRepository<StockLedger, Long> 
            "(:locationId IS NULL OR l.locationId = :locationId) AND " +
            "(:batchId IS NULL OR l.batchId = :batchId) AND " +
            "(:transactionType IS NULL OR l.transactionType = :transactionType) " +
-           "ORDER BY l.createdAt DESC")
+           "ORDER BY l.createdAt DESC, l.id DESC")
     List<StockLedger> findTargetedLedgers(
             @Param("productId") Long productId,
             @Param("locationId") Long locationId,
             @Param("batchId") Long batchId,
             @Param("transactionType") String transactionType
     );
+
+    @Query("SELECT l.locationId, l.productId, l.batchId, MAX(l.createdAt) " +
+           "FROM StockLedger l " +
+           "WHERE l.transactionType IN ('INBOUND', 'OUTBOUND') " +
+           "GROUP BY l.locationId, l.productId, l.batchId")
+    List<Object[]> findLastInboundOrOutboundMovement();
 }

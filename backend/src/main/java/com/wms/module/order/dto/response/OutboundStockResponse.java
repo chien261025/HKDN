@@ -19,4 +19,5 @@ public class OutboundStockResponse {
     private int reservedQty;      // Đã khóa/giữ trước cho đơn xuất
     private int unavailableQty;   // Chưa giữ cho đơn nhưng không thể xuất (hết hạn / cách ly / khóa kệ)
     private int availableQty;     // Tồn khả dụng có thể cấp phát ngay (OnHand - Reserved - Unavailable)
+    private int rtvEligibleQty;   // Tồn tại ZONE_QUA hoặc lô cách ly/hết hạn đủ điều kiện xuất trả NCC (RTV)
 }

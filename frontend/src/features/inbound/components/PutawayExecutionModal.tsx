@@ -4,6 +4,7 @@ import { Modal } from '../../../components/common';
 import { InboundOrder, remainingToStock } from '../types';
 import { inboundService } from '../services/inboundService';
 import { LocationDto, operatorService } from '../../operator/services/operatorService';
+import { apiClient } from '../../../services/api';
 
 type Placement = Omit<Parameters<typeof inboundService.executePutaway>[0], 'orderId'>;
 interface Props {
@@ -12,7 +13,14 @@ interface Props {
   onConfirmPutaway: (id: string, placement: Placement) => Promise<void>;
 }
 
-const zones: Record<string, string> = { AMBIENT: 'ZONE_A', COOL: 'ZONE_B', COLD: 'ZONE_C', SECURE: 'ZONE_D' };
+const zones: Record<string, string> = {
+  AMBIENT: 'ZONE_A',
+  COOL: 'ZONE_B',
+  COLD: 'ZONE_B',
+  SECURE: 'ZONE_C',
+  QUARANTINE: 'ZONE_QUA',
+  EXPIRED: 'ZONE_QUA',
+};
 
 export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfirmPutaway }) => {
   const pending = order.items.filter(i => remainingToStock(i) > 0);
@@ -22,7 +30,7 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
   const unitWeight = item?.weightKg || 1;
   const targetZone = zones[item?.storageCondition ?? ''] || 'ZONE_A';
 
-  const [locations, setLocations] = useState<LocationDto[]>([]);
+  const [locations, setLocations] = useState<(LocationDto & { currentWeight?: number })[]>([]);
   const [locationId, setLocationId] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,17 +39,38 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
   useEffect(() => {
     let active = true;
     const targetWh = order.warehouseId || 1;
-    operatorService.getLocations().then(all => {
-      if (active) setLocations(all.filter(l => l.isActive && (l.warehouseId === targetWh || !order.warehouseId)));
-    }).catch(() => { if (active) setError('Không tải được danh sách kệ của kho.'); })
-      .finally(() => { if (active) setLoading(false); });
+    Promise.all([
+      operatorService.getLocations(),
+      apiClient.get('/masterdata/locations/occupancy').catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([all, occRes]) => {
+        if (!active) return;
+        const occMap = new Map<number, number>();
+        const occList = occRes?.data?.data;
+        if (Array.isArray(occList)) {
+          occList.forEach((o: any) => occMap.set(Number(o.id), Number(o.currentWeight || 0)));
+        }
+        setLocations(
+          all
+            .filter((l) => l.isActive && (l.warehouseId === targetWh || !order.warehouseId))
+            .map((l) => ({ ...l, currentWeight: occMap.get(l.id) ?? 0 }))
+        );
+      })
+      .catch(() => {
+        if (active) setError('Không tải được danh sách kệ của kho.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => { active = false; };
   }, [order.warehouseId]);
 
   const zoneLocations = locations.filter(l => l.zoneCode === targetZone);
+  const getRemainingWeight = (l: LocationDto & { currentWeight?: number }) =>
+    Math.max(0, (l.maxWeightKg || 0) - (l.currentWeight || 0));
   const maxRackWeight = zoneLocations.length > 0
-    ? Math.max(...zoneLocations.map(l => l.maxWeightKg || 0))
-    : (locations.length > 0 ? Math.max(...locations.map(l => l.maxWeightKg || 0)) : 400);
+    ? Math.max(...zoneLocations.map(getRemainingWeight))
+    : (locations.length > 0 ? Math.max(...locations.map(getRemainingWeight)) : 400);
   const maxSafeBinQty = Math.max(1, Math.floor(maxRackWeight / unitWeight));
 
   const [quantity, setQuantity] = useState(() => Math.min(remaining, maxSafeBinQty));
@@ -54,18 +83,19 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
 
   const weight = quantity * unitWeight;
   const selectedLocation = locations.find(l => l.id === locationId);
-  const isOverWeight = selectedLocation ? weight > selectedLocation.maxWeightKg : false;
-  const maxAllowedInSelected = selectedLocation ? Math.floor(selectedLocation.maxWeightKg / unitWeight) : 0;
+  const selectedRemainingWeight = selectedLocation ? getRemainingWeight(selectedLocation) : 0;
+  const isOverWeight = selectedLocation ? weight > selectedRemainingWeight : false;
+  const maxAllowedInSelected = selectedLocation ? Math.max(0, Math.floor(selectedRemainingWeight / unitWeight)) : 0;
 
   const canSubmit = item?.productId && Number.isInteger(quantity) && quantity > 0 && quantity <= remaining
     && locationId > 0 && !isOverWeight;
 
   const suggest = async () => {
     const whId = order.warehouseId || 1;
-    if (!whId || !item || !zones[item.storageCondition ?? ''] || weight <= 0) return;
+    if (!whId || !item || weight <= 0) return;
     setBusy(true); setError(''); setLocationId(0);
     try {
-      const loc = await inboundService.suggestLocation(whId, zones[item.storageCondition!], weight);
+      const loc = await inboundService.suggestLocation(whId, targetZone, weight);
       if (loc?.id && locations.some(l => l.id === loc.id)) {
         setLocationId(loc.id);
       } else {
@@ -167,11 +197,12 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
             >
               <option value={0}>{loading ? 'Đang tải danh sách kệ…' : 'Chọn ô kệ thực tế'}</option>
               {locations.map(l => {
-                const maxUnits = Math.floor((l.maxWeightKg || 0) / unitWeight);
+                const remW = getRemainingWeight(l);
+                const maxUnits = Math.floor(remW / unitWeight);
                 const isMatchZone = l.zoneCode === targetZone;
                 return (
                   <option key={l.id} value={l.id}>
-                    {l.binBarcode} · {l.zoneCode} {isMatchZone ? '✓ [Đúng Zone]' : ''} (Tải trọng: {l.maxWeightKg} kg ~ chứa tối đa {maxUnits} {item?.unit || 'kiện'})
+                    {l.binBarcode} · {l.zoneCode} {isMatchZone ? '✓ [Đúng Zone]' : ''} (Trống: {remW.toLocaleString()} / {l.maxWeightKg} kg ~ chứa tối đa {maxUnits} {item?.unit || 'kiện'})
                   </option>
                 );
               })}
@@ -181,15 +212,17 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
               <div className="text-xs text-rose-600 font-bold mt-1.5 flex items-center justify-between p-2 rounded-lg bg-rose-50 border border-rose-200">
                 <div className="flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>Vượt tải trọng ô kệ: {weight.toLocaleString()} kg &gt; {selectedLocation?.maxWeightKg} kg!</span>
+                  <span>Vượt tải trọng trống của ô kệ: {weight.toLocaleString()} kg &gt; {selectedRemainingWeight.toLocaleString()} kg!</span>
                 </div>
-                <button
-                  type="button"
-                  className="text-xs text-blue-700 underline font-bold cursor-pointer hover:text-blue-900"
-                  onClick={() => setQuantity(maxAllowedInSelected)}
-                >
-                  Chỉnh thành {maxAllowedInSelected} {item?.unit || 'kiện'}
-                </button>
+                {maxAllowedInSelected > 0 && (
+                  <button
+                    type="button"
+                    className="text-xs text-blue-700 underline font-bold cursor-pointer hover:text-blue-900"
+                    onClick={() => setQuantity(maxAllowedInSelected)}
+                  >
+                    Chỉnh thành {maxAllowedInSelected} {item?.unit || 'kiện'}
+                  </button>
+                )}
               </div>
             )}
           </label>
@@ -198,14 +231,14 @@ export const PutawayExecutionModal: React.FC<Props> = ({ order, onClose, onConfi
             <button
               type="button"
               className="text-indigo-700 underline text-xs font-semibold cursor-pointer disabled:opacity-50"
-              disabled={loading || !zones[item?.storageCondition ?? ''] || weight <= 0}
+              disabled={loading || weight <= 0}
               onClick={suggest}
             >
               Gợi ý ô kệ theo phân khu và trọng lượng
             </button>
             {selectedLocation && !isOverWeight && (
               <span className="text-xs text-emerald-700 font-medium">
-                ✓ Ô kệ còn dư tải trọng: {(selectedLocation.maxWeightKg - weight).toLocaleString()} kg
+                ✓ Ô kệ còn dư tải trọng sau khi cất: {(selectedRemainingWeight - weight).toLocaleString()} kg
               </span>
             )}
           </div>

@@ -26,7 +26,7 @@ export const getRealLocation = async (): Promise<RealLocationData> => {
       const geoUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=vi`;
       const res = await fetch(geoUrl, { signal: AbortSignal.timeout(3000) });
       
-      let publicIp = '127.0.0.1';
+      let publicIp = '';
       try {
         const ipRes = await fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(2000) });
         if (ipRes.ok) {
@@ -39,7 +39,7 @@ export const getRealLocation = async (): Promise<RealLocationData> => {
         const data = await res.json();
         const ward = data.locality || '';
         const district = data.localityInfo?.administrative?.find((a: any) => a.adminLevel === 6)?.name || '';
-        const city = data.city || data.principalSubdivision || 'TP. Hồ Chí Minh';
+        const city = data.city || data.principalSubdivision || '';
         
         const parts = [ward, district, city].filter(Boolean);
         const locationText = parts.length > 0 ? parts.join(', ') : 'Việt Nam';
@@ -60,7 +60,7 @@ export const getRealLocation = async (): Promise<RealLocationData> => {
     if (ipRes.ok) {
       const data = await ipRes.json();
       if (data.success) {
-        let city = data.city || 'TP. Hồ Chí Minh';
+        let city = data.city || '';
         if (/ho chi minh|saigon|sai gon/i.test(city)) city = 'TP. Hồ Chí Minh';
         else if (/ha noi|hanoi/i.test(city)) city = 'Hà Nội';
         else if (/da nang/i.test(city)) city = 'Đà Nẵng';
@@ -92,8 +92,8 @@ export const getRealLocation = async (): Promise<RealLocationData> => {
           : '';
 
         return {
-          locationName: `${ward}${city}, VN${coords}${ispSuffix}`,
-          ipAddress: data.ip || '127.0.0.1',
+          locationName: `${ward}${city ? city + ', ' : ''}VN${coords}${ispSuffix}`,
+          ipAddress: data.ip || '',
         };
       }
     }
@@ -103,7 +103,7 @@ export const getRealLocation = async (): Promise<RealLocationData> => {
 
   // 3. Fallback an toàn nếu hoàn toàn mất mạng ngoài
   return {
-    locationName: 'TP. Hồ Chí Minh, Việt Nam (Mạng Nội Bộ)',
-    ipAddress: '127.0.0.1',
+    locationName: 'Mạng Nội Bộ',
+    ipAddress: '',
   };
 };

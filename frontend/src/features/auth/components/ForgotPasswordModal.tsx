@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { X, KeyRound, AlertCircle } from 'lucide-react';
 import { authService } from '../services/authService';
 import { StepIdentifier } from './forgot-password/StepIdentifier';
@@ -9,6 +9,7 @@ import { useOtpInput } from '../hooks/useOtpInput';
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
+  initialIdentifier?: string;
   onClose: () => void;
   onPrefillUsername?: (username: string) => void;
 }
@@ -17,11 +18,15 @@ type Step = 'INPUT_IDENTIFIER' | 'ENTER_OTP' | 'NEW_PASSWORD' | 'SUCCESS';
 
 export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   isOpen,
+  initialIdentifier = '',
   onClose,
   onPrefillUsername,
 }) => {
   const [step, setStep] = useState<Step>('INPUT_IDENTIFIER');
   const [identifier, setIdentifier] = useState('');
+  const [confirmedIdentifier, setConfirmedIdentifier] = useState('');
+  const confirmedIdentifierRef = useRef('');
+  const verifiedOtpRef = useRef('');
   const [targetEmail, setTargetEmail] = useState('');
 
   // New Password State
@@ -32,14 +37,31 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isOpen && step === 'INPUT_IDENTIFIER' && !identifier && initialIdentifier.trim()) {
+      setIdentifier(initialIdentifier.trim());
+    }
+  }, [isOpen, step, identifier, initialIdentifier]);
+
+  const resolveActiveIdentifier = useCallback(() => {
+    return (confirmedIdentifierRef.current || confirmedIdentifier || identifier).trim();
+  }, [confirmedIdentifier, identifier]);
+
   const executeVerifyOtp = useCallback(async (code: string) => {
     if (code.length < 6 || isSubmitting) return;
+
+    const activeId = resolveActiveIdentifier();
+    if (!activeId) {
+      setErrorMessage('Phiên khôi phục bị thiếu thông tin tài khoản. Vui lòng bấm Quay lại và nhập lại email.');
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage(null);
 
     try {
-      await authService.verifyForgotPasswordOtp(identifier.trim(), code);
+      await authService.verifyForgotPasswordOtp(activeId, code);
+      verifiedOtpRef.current = code;
       setIsSubmitting(false);
       setStep('NEW_PASSWORD');
     } catch (err: unknown) {
@@ -47,7 +69,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       const msg = err instanceof Error ? err.message : 'Mã xác thực không chính xác hoặc đã hết hạn.';
       setErrorMessage(msg);
     }
-  }, [identifier, isSubmitting]);
+  }, [resolveActiveIdentifier, isSubmitting]);
 
   const {
     otpDigits,
@@ -71,6 +93,9 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   const handleResetAll = () => {
     setStep('INPUT_IDENTIFIER');
     setIdentifier('');
+    setConfirmedIdentifier('');
+    confirmedIdentifierRef.current = '';
+    verifiedOtpRef.current = '';
     setTargetEmail('');
     resetOtp(180);
     setNewPassword('');
@@ -81,19 +106,29 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identifier.trim()) {
+    const submittedId = (step === 'INPUT_IDENTIFIER' ? identifier.trim() : resolveActiveIdentifier());
+    if (!submittedId) {
       setErrorMessage('Vui lòng nhập tên đăng nhập hoặc email.');
       return;
     }
 
+    confirmedIdentifierRef.current = submittedId;
+    setConfirmedIdentifier(submittedId);
+    setIdentifier(submittedId);
     setIsSubmitting(true);
     setErrorMessage(null);
 
     try {
-      const res = await authService.sendForgotPasswordOtp(identifier.trim());
+      const res = await authService.sendForgotPasswordOtp(submittedId);
       setIsSubmitting(false);
-      setTargetEmail(res.email || identifier.trim());
-      setCountdown(res.expiresInSeconds || 180);
+      if (!res.emailSent) {
+        setErrorMessage(
+          'Hệ thống chưa thể gửi email OTP lúc này. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau.'
+        );
+        return;
+      }
+      resetOtp(res.expiresInSeconds || 180);
+      setTargetEmail(res.email || submittedId);
       setStep('ENTER_OTP');
       focusFirst();
     } catch (err: unknown) {
@@ -130,11 +165,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const enteredCode = otpDigits.join('');
-      await authService.resetForgottenPassword(identifier.trim(), newPassword.trim(), enteredCode);
+      const activeId = resolveActiveIdentifier();
+      const enteredCode = verifiedOtpRef.current || otpDigits.join('');
+      await authService.resetForgottenPassword(activeId, newPassword.trim(), enteredCode);
       setStep('SUCCESS');
       if (onPrefillUsername) {
-        onPrefillUsername(identifier.trim());
+        onPrefillUsername(activeId);
       }
     } catch (err: unknown) {
       console.error('Lỗi đặt lại mật khẩu:', err);
@@ -188,7 +224,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
 
           {step === 'ENTER_OTP' && (
             <StepOtp
-              identifier={identifier}
+              identifier={confirmedIdentifier || identifier}
               targetEmail={targetEmail}
               otpDigits={otpDigits}
               otpInputRefs={otpInputRefs}
@@ -198,7 +234,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
               countdown={countdown}
               isSubmitting={isSubmitting}
               onResendOtp={handleSendOtp}
-              onBackToIdentifier={() => setStep('INPUT_IDENTIFIER')}
+              onBackToIdentifier={() => {
+                setErrorMessage(null);
+                resetOtp(180);
+                setStep('INPUT_IDENTIFIER');
+              }}
               onSubmit={handleVerifyOtp}
             />
           )}
@@ -216,7 +256,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
 
           {step === 'SUCCESS' && (
             <StepSuccess
-              identifier={identifier}
+              identifier={confirmedIdentifier || identifier}
               onFinish={handleResetAll}
             />
           )}

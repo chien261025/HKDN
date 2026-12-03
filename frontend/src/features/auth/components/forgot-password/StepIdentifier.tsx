@@ -31,6 +31,8 @@ export const StepIdentifier: React.FC<StepIdentifierProps> = ({
           <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
+            name="recoveryIdentifier"
+            autoComplete="username"
             required
             autoFocus
             placeholder="Nhập tên đăng nhập hoặc email"

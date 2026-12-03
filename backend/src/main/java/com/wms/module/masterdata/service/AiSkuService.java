@@ -34,7 +34,7 @@ public class AiSkuService {
               "sku": "SKU-[NHOM]-[TEN_TAT]-[RANDOM_3_SO]",
               "category": "FOOD_BEVERAGE|ELECTRONICS|CHEMICAL|PHARMACEUTICAL|FASHION|GENERAL",
               "categoryLabel": "Tên tiếng Việt hiển thị của ngành hàng",
-              "storageZone": "ZONE_A|ZONE_B|ZONE_C|ZONE_D",
+              "storageZone": "ZONE_A|ZONE_B|ZONE_C",
               "storageCondition": "AMBIENT|COOL|COLD|SECURE",
               "unit": "Đơn vị tính phù hợp (Cái, Chai, Thùng, Hộp, Chiếc, Đôi, Can...)",
               "isExpiryManaged": true hoặc false,
@@ -46,7 +46,7 @@ public class AiSkuService {
             - Bàn, ghế, tủ, giường, nội thất: SKU-FURN-, category GENERAL, Zone A (Kho Khô), Không quản lý hạn dùng (FIFO), ĐVT Cái/Bộ.
             - Thực phẩm khô (nước mắm, gạo, mì, bia): SKU-FOOD-, category FOOD_BEVERAGE, Zone A, quản lý hạn dùng (FEFO).
             - Thực phẩm mát/lạnh (sữa chua, bơ, phô mai, thịt): SKU-FOOD-, category FOOD_BEVERAGE, Zone B (Mát 2-8C), FEFO.
-            - Điện thoại, laptop, thiết bị điện tử giá trị: SKU-ELEC-, category ELECTRONICS, Zone D (An ninh cao) hoặc Zone A, FIFO, ĐVT Chiếc.
+            - Điện thoại, laptop, thiết bị điện tử giá trị: SKU-ELEC-, category ELECTRONICS, Zone C (An ninh cao) hoặc Zone A, FIFO, ĐVT Chiếc.
             - Quần áo, thời trang: SKU-FASH-, category FASHION, Zone A, FIFO, ĐVT Cái/Đôi.
             - Hóa mỹ phẩm, nước giặt, sơn: SKU-CHEM-, category CHEMICAL, Zone A, FEFO, ĐVT Chai/Can.
             - Dược phẩm, thuốc, y tế: SKU-MED-, category PHARMACEUTICAL, Zone A/B, FEFO, ĐVT Hộp/Vỉ.
@@ -96,7 +96,7 @@ public class AiSkuService {
         }
         String cleanSku = baseSku.trim().toUpperCase();
 
-        if (productRepository.findBySkuAndDeletedAtIsNull(cleanSku).isEmpty()) {
+        if (productRepository.findBySkuIgnoreCase(cleanSku).isEmpty()) {
             return cleanSku;
         }
 
@@ -119,7 +119,7 @@ public class AiSkuService {
         }
 
         String candidate = prefix + sep + nextNum;
-        while (productRepository.findBySkuAndDeletedAtIsNull(candidate).isPresent()) {
+        while (productRepository.findBySkuIgnoreCase(candidate).isPresent()) {
             nextNum++;
             candidate = prefix + sep + nextNum;
         }
@@ -193,13 +193,13 @@ public class AiSkuService {
                     .sku("SKU-ELEC-" + tag + "-" + randomSuffix)
                     .category("ELECTRONICS")
                     .categoryLabel("Thiết Bị & Linh Kiện Điện Tử")
-                    .storageZone(isHighValue ? "ZONE_D" : "ZONE_A")
+                    .storageZone(isHighValue ? "ZONE_C" : "ZONE_A")
                     .storageCondition(isHighValue ? "SECURE" : "AMBIENT")
                     .unit("Chiếc")
                     .isExpiryManaged(false)
                     .outboundStrategy("FIFO")
                     .shelfLifeDays(0)
-                    .reason("AI Semantic Engine: Nhận diện Thiết Bị Công Nghệ (" + (isHighValue ? "Kho An Ninh Cao Zone D" : "Kho Khô Zone A") + ")")
+                    .reason("AI Semantic Engine: Nhận diện Thiết Bị Công Nghệ (" + (isHighValue ? "Kho An Ninh Cao Zone C" : "Kho Khô Zone A") + ")")
                     .aiPowered(false)
                     .build();
         }

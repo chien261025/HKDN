@@ -1,4 +1,5 @@
 import { apiClient } from '../../../services/api';
+import { canViewCostPrice } from '../../auth/utils/permissionUtils';
 import { InboundOrder, InboundStatus, ReceiptLine } from '../types';
 
 export const inboundService = {
@@ -22,11 +23,13 @@ export const inboundService = {
                 stockedQty: i.stockedQty,
                 weightKg: i.product?.weightKg,
                 storageCondition: i.product?.storageCondition,
+                isExpiryManaged: i.product?.isExpiryManaged,
+                overDeliveryTolerancePct: i.overDeliveryTolerancePct != null ? Number(i.overDeliveryTolerancePct) : 10,
                 status: i.status,
                 batchNumber: i.batchNumber || '',
                 expiryDate: i.expiryDate || '',
-                unitPrice: Number(i.unitPrice || i.product?.purchasePrice || 0),
-                unit: i.product?.unit || i.unit || 'Cái',
+                unitPrice: i.unitPrice != null ? Number(i.unitPrice) : (i.product?.purchasePrice != null ? Number(i.product.purchasePrice) : null),
+                unit: i.product?.unit || i.unit || '',
               }))
             : [];
 
@@ -38,11 +41,11 @@ export const inboundService = {
             poCode: o.orderCode || `PO-${o.id}`,
             supplierCode: o.supplier?.code || `SUP-${o.supplierId}`,
             supplierName: o.supplier?.name || `Nhà cung cấp #${o.supplierId}`,
-            expectedDeliveryDate: o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : '2026-09-25',
+            expectedDeliveryDate: o.expectedDate ? String(o.expectedDate) : (o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : ''),
             createdAt: o.createdAt ? new Date(o.createdAt).toLocaleString('vi-VN') : '',
             rawCreatedAt: o.createdAt || '',
             status: (o.status || 'PENDING') as InboundStatus,
-            approvedBy: 'Trần Trưởng Kho',
+            approvedBy: o.approvedBy || '',
             notes: o.notes || '',
             items,
             totalValue,
@@ -63,12 +66,13 @@ export const inboundService = {
       supplierId: order.supplierId,
       status: 'PENDING',
       notes: order.notes,
+      expectedDate: order.expectedDeliveryDate || null,
       items: (order.items || []).map((it: any) => ({
         productId: it.productId,
         expectedQty: it.expectedQty,
         batchNumber: it.batchNumber || null,
         expiryDate: it.expiryDate || null,
-        unitPrice: it.unitPrice || 0,
+        unitPrice: canViewCostPrice() && it.unitPrice != null ? Number(it.unitPrice) : undefined,
       })),
     };
     const res = await apiClient.post('/orders/inbound', payload);
@@ -85,22 +89,22 @@ export const inboundService = {
       stockedQty: 0,
       batchNumber: item.batchNumber,
       status: item.status,
-      unitPrice: Number(item.unitPrice || 0),
+      unitPrice: item.unitPrice != null ? Number(item.unitPrice) : null,
       expiryDate: item.expiryDate,
-      unit: item.product?.unit || 'Cái',
+      unit: item.product?.unit || '',
     }));
     return {
       id: String(saved.id),
       poCode: saved.orderCode,
       supplierCode: order.supplierCode!,
       supplierName: order.supplierName!,
-      expectedDeliveryDate: order.expectedDeliveryDate || '2026-09-30',
+      expectedDeliveryDate: saved.expectedDate ? String(saved.expectedDate) : (order.expectedDeliveryDate || ''),
       createdAt: new Date().toLocaleString('vi-VN'),
       status: 'PENDING',
       items,
       totalValue: items.reduce((sum: number, it: any) => sum + (it.expectedQty * (it.unitPrice || 0)), 0),
       notes: order.notes,
-      approvedBy: order.approvedBy || 'Trần Trưởng Kho',
+      approvedBy: order.approvedBy || '',
     };
   },
 
@@ -111,12 +115,13 @@ export const inboundService = {
     });
   },
 
-  async suggestLocation(warehouseId: number, preferredZone: string, totalWeightKg: number) {
+  async suggestLocation(warehouseId: number, preferredZone: string, totalWeightKg: number, excludeLocationIds?: number[]) {
     try {
       const res = await apiClient.post('/orders/inbound/suggest-location', {
         warehouseId,
         preferredZone,
         totalWeightKg,
+        excludeLocationIds: excludeLocationIds && excludeLocationIds.length > 0 ? excludeLocationIds : undefined,
       });
       return res.data?.data;
     } catch (err) {

@@ -75,6 +75,7 @@ export const ChatInputSection: React.FC<ChatInputSectionProps> = ({
         <input
           type="text"
           value={input}
+          maxLength={1000}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
           placeholder="Hỏi Kora AI về đơn SO, tồn khả dụng, lô cận hạn, PO chờ cất kệ..."
@@ -101,7 +102,7 @@ export const ChatInputSection: React.FC<ChatInputSectionProps> = ({
       </form>
 
       <p className="text-center text-[11px] text-slate-400">
-        Kora AI (Powered by Gemini) có thể sai sót · Dữ liệu chỉ đọc theo quyền RBAC
+        Kora AI có thể sai sót · Dữ liệu chỉ đọc theo phân quyền kho
       </p>
     </div>
   );

@@ -102,8 +102,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [reorderPoint, setReorderPoint] = useState<number>(50);
   const [safetyStock, setSafetyStock] = useState<number>(20);
   const [maxStock, setMaxStock] = useState<number>(500);
-  const [purchasePrice, setPurchasePrice] = useState<number>(150000);
-  const [sellingPrice, setSellingPrice] = useState<number>(195000);
+  const [purchasePrice, setPurchasePrice] = useState<string>('');
+  const [sellingPrice, setSellingPrice] = useState<string>('');
   const [businessStatus, setBusinessStatus] = useState<ProductBusinessStatus>('ACTIVE');
 
   // Master Data Policies
@@ -144,8 +144,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     setReorderPoint(50);
     setSafetyStock(20);
     setMaxStock(500);
-    setPurchasePrice(150000);
-    setSellingPrice(195000);
+    setPurchasePrice('');
+    setSellingPrice('');
     setBusinessStatus('ACTIVE');
     setTrackingMethod('FEFO_BATCH');
     setIsBatchManaged(true);
@@ -184,13 +184,6 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setOutboundStrategy('FEFO');
       setShelfLifeDays((d) => (d > 0 ? d : 45));
     } else if (zone === 'ZONE_C') {
-      setStorageCondition('COLD');
-      setTrackingMethod('FEFO_BATCH');
-      setIsBatchManaged(true);
-      setIsExpiryManaged(true);
-      setOutboundStrategy('FEFO');
-      setShelfLifeDays((d) => (d > 0 ? d : 90));
-    } else if (zone === 'ZONE_D') {
       setStorageCondition('SECURE');
       setTrackingMethod('SERIAL_IMEI');
       setIsBatchManaged(false);
@@ -279,10 +272,13 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     return Math.round(cbm * 10000) / 10000;
   }, [lengthCm, widthCm, heightCm]);
 
+  const numericPurchasePrice = Number(purchasePrice) || 0;
+  const numericSellingPrice = Number(sellingPrice) || 0;
+
   const profitMarginPct = useMemo(() => {
-    if (sellingPrice <= 0 || purchasePrice <= 0) return 0;
-    return Math.round(((sellingPrice - purchasePrice) / sellingPrice) * 100);
-  }, [purchasePrice, sellingPrice]);
+    if (numericSellingPrice <= 0 || numericPurchasePrice <= 0) return 0;
+    return Math.round(((numericSellingPrice - numericPurchasePrice) / numericSellingPrice) * 100);
+  }, [numericPurchasePrice, numericSellingPrice]);
 
   const isSkuDuplicate = useMemo(() => {
     if (!sku.trim()) return false;
@@ -388,7 +384,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       return '';
     }
 
-    if (purchasePrice < 0 || sellingPrice < 0) {
+    if (numericPurchasePrice < 0 || numericSellingPrice < 0) {
       return 'Giá nhập và giá bán đề xuất không được là số âm!';
     }
     if (mrpValidationError) {
@@ -464,8 +460,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       reorderPoint: Number(reorderPoint),
       safetyStock: Number(safetyStock),
       maxStock: Number(maxStock),
-      purchasePrice: Number(purchasePrice),
-      sellingPrice: Number(sellingPrice),
+      purchasePrice: numericPurchasePrice,
+      sellingPrice: numericSellingPrice,
       businessStatus,
       trackingMethod,
       isBatchManaged,
@@ -738,7 +734,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
               {/* Nhà cung cấp (Chỉ NCC SUP-*, lọc bỏ Khách hàng CUST-*) */}
               <SelectField
-                label="Nhà Cung Cấp Mặc Định"
+                label="Nhà Cung Cấp"
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
                 options={activeSuppliers.map((s) => ({
@@ -750,7 +746,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
               {/* Thương hiệu */}
               <InputField
                 label="Thương Hiệu / Hãng Sản Xuất"
-                placeholder="VD: Heineken, Samsung, Vinamilk..."
+                placeholder="Nhập thương hiệu..."
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
               />
@@ -758,7 +754,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
               {/* Xuất xứ */}
               <InputField
                 label="Xuất Xứ (Quốc Gia / Vùng)"
-                placeholder="VD: Việt Nam, Hà Lan, Hàn Quốc, Mỹ..."
+                placeholder="Nhập xuất xứ..."
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
               />
@@ -879,9 +875,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 }}
                 options={[
                   { value: 'ZONE_A', label: 'Khu A - Hàng khô thường' },
-                  { value: 'ZONE_B', label: 'Khu B - Kho mát (2°C - 8°C)' },
-                  { value: 'ZONE_C', label: 'Khu C - Kho đông (-18°C)' },
-                  { value: 'ZONE_D', label: 'Khu D - Hàng giá trị cao' },
+                  { value: 'ZONE_B', label: 'Khu B - Kho mát / lạnh (2°C - 8°C)' },
+                  { value: 'ZONE_C', label: 'Khu C - Hàng giá trị cao & An ninh' },
                 ]}
               />
 
@@ -902,7 +897,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
               <div className="md:col-span-2 space-y-2">
                 <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-blue-600" />
-                  <span>Cách Quản Lý Tồn Kho</span>
+                  <span>Kiểm Soát Tồn Kho</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {/* Option 1: FEFO_BATCH */}
@@ -1028,7 +1023,6 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         min="1"
                         value={shelfLifeDays}
                         onChange={(e) => setShelfLifeDays(parseInt(e.target.value, 10) || 0)}
-                        helperText="VD: 45 ngày (sữa chua), 180 ngày (sữa tươi)"
                       />
                     )}
 
@@ -1059,9 +1053,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 type="number"
                 step="1000"
                 min="0"
+                placeholder="0"
                 value={purchasePrice}
                 onChange={(e) => {
-                  setPurchasePrice(parseFloat(e.target.value) || 0);
+                  setPurchasePrice(e.target.value);
                   setFormError('');
                 }}
                 icon={<DollarSign className="w-3.5 h-3.5 text-emerald-600" />}
@@ -1073,9 +1068,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 type="number"
                 step="1000"
                 min="0"
+                placeholder="0"
                 value={sellingPrice}
                 onChange={(e) => {
-                  setSellingPrice(parseFloat(e.target.value) || 0);
+                  setSellingPrice(e.target.value);
                   setFormError('');
                 }}
                 icon={<DollarSign className="w-3.5 h-3.5 text-blue-600" />}
@@ -1083,14 +1079,14 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
               <div
                 className={`md:col-span-2 p-3 rounded-xl border text-xs flex items-center justify-between font-mono ${
-                  sellingPrice > 0 && purchasePrice > sellingPrice
+                  numericSellingPrice > 0 && numericPurchasePrice > numericSellingPrice
                     ? 'bg-amber-50 border-amber-300 text-amber-800'
                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 }`}
               >
                 <span>
-                  Lợi nhuận dự kiến: <b>{(sellingPrice - purchasePrice).toLocaleString()} ₫</b>
-                  {sellingPrice > 0 && purchasePrice > sellingPrice && (
+                  Lợi nhuận dự kiến: <b>{(numericSellingPrice - numericPurchasePrice).toLocaleString()} ₫</b>
+                  {numericSellingPrice > 0 && numericPurchasePrice > numericSellingPrice && (
                     <span className="ml-2 font-sans font-semibold text-rose-700">(⚠ Giá bán thấp hơn giá nhập)</span>
                   )}
                 </span>

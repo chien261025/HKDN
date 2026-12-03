@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardCheck, Clock, AlertTriangle, CheckCircle2, Plus, Building2, RefreshCw } from 'lucide-react';
 import { AuditSession } from '../types';
-import { warehouseService, DEFAULT_WAREHOUSES } from '../../masterdata/services/warehouseService';
+import { warehouseService } from '../../masterdata/services/warehouseService';
 
 export type AuditFilterStatus = 'ALL' | 'COUNTING' | 'PENDING_REVIEW' | 'RECONCILED';
 
@@ -30,7 +30,6 @@ export const AuditHeader: React.FC<AuditHeaderProps> = ({
 }) => {
   const [warehouseList, setWarehouseList] = useState<any[]>([
     { id: 'ALL', code: 'ALL', name: 'Toàn bộ chi nhánh kho (Hệ Thống)' },
-    ...DEFAULT_WAREHOUSES.map((w) => ({ id: w.code, code: w.code, name: w.name })),
   ]);
 
   useEffect(() => {

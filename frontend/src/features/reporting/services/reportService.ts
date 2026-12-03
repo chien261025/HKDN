@@ -3,6 +3,8 @@ import { apiClient } from '../../../services/api';
 export interface ReportJobRecord {
   id: string;
   reportName: string;
+  reportMonth?: string;
+  warehouseId?: number;
   status: string;
   createdAt: string;
   completedAt?: string;
@@ -14,31 +16,65 @@ export const reportService = {
     const response = await apiClient.get('/reports/jobs', { params: month ? { month } : undefined });
     return response.data;
   },
-  async downloadJob(id: string): Promise<Blob> {
-    const response = await apiClient.get(`/reports/jobs/${id}/download`, { responseType: 'blob' });
+  async downloadJob(id: string, warehouseId?: number, month?: string): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (warehouseId) params.warehouseId = warehouseId;
+    if (month) params.month = month;
+    const response = await apiClient.get(`/reports/jobs/${id}/download`, {
+      params: Object.keys(params).length > 0 ? params : undefined,
+      responseType: 'blob',
+      timeout: 60000,
+    });
     return response.data;
   },
   async deleteJob(id: string): Promise<void> {
     await apiClient.delete(`/reports/jobs/${id}`);
   },
-  async downloadTransactionsExcel(month?: string): Promise<Blob> {
-    const response = await apiClient.get('/reports/transactions/excel', { params: month ? { month } : undefined, responseType: 'blob' });
+  async triggerAsyncExport(
+    reportType: string,
+    month?: string,
+    warehouseId?: number
+  ): Promise<{ jobId: string; status: string; reportName?: string }> {
+    const response = await apiClient.post('/reports/export', {
+      reportType,
+      month: month || undefined,
+      warehouseId: warehouseId || undefined,
+    });
+    return response.data?.data;
+  },
+  async downloadTransactionsExcel(month?: string, warehouseId?: number): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (month) params.month = month;
+    if (warehouseId) params.warehouseId = warehouseId;
+    const response = await apiClient.get('/reports/transactions/excel', { params, responseType: 'blob', timeout: 60000 });
     return response.data;
   },
-  async downloadInboundExcel(month?: string): Promise<Blob> {
-    const response = await apiClient.get('/reports/inbound/excel', { params: month ? { month } : undefined, responseType: 'blob' });
+  async downloadInboundExcel(month?: string, warehouseId?: number): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (month) params.month = month;
+    if (warehouseId) params.warehouseId = warehouseId;
+    const response = await apiClient.get('/reports/inbound/excel', { params, responseType: 'blob', timeout: 60000 });
     return response.data;
   },
-  async downloadExpiryExcel(month?: string): Promise<Blob> {
-    const response = await apiClient.get('/reports/expiry/excel', { params: month ? { month } : undefined, responseType: 'blob' });
+  async downloadExpiryExcel(month?: string, warehouseId?: number): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (month) params.month = month;
+    if (warehouseId) params.warehouseId = warehouseId;
+    const response = await apiClient.get('/reports/expiry/excel', { params, responseType: 'blob', timeout: 60000 });
     return response.data;
   },
-  async downloadSlottingExcel(month?: string): Promise<Blob> {
-    const response = await apiClient.get('/reports/slotting/excel', { params: month ? { month } : undefined, responseType: 'blob' });
+  async downloadSlottingExcel(month?: string, warehouseId?: number): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (month) params.month = month;
+    if (warehouseId) params.warehouseId = warehouseId;
+    const response = await apiClient.get('/reports/slotting/excel', { params, responseType: 'blob', timeout: 60000 });
     return response.data;
   },
-  async downloadFulfillmentExcel(month?: string): Promise<Blob> {
-    const response = await apiClient.get('/reports/fulfillment/excel', { params: month ? { month } : undefined, responseType: 'blob' });
+  async downloadFulfillmentExcel(month?: string, warehouseId?: number): Promise<Blob> {
+    const params: Record<string, any> = {};
+    if (month) params.month = month;
+    if (warehouseId) params.warehouseId = warehouseId;
+    const response = await apiClient.get('/reports/fulfillment/excel', { params, responseType: 'blob', timeout: 60000 });
     return response.data;
   },
 };
