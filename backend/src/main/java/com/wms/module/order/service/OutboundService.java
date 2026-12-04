@@ -84,7 +84,8 @@ public class OutboundService {
                 .sorted((a, b) -> {
                     boolean aCust = a.getCode().startsWith("CUST-");
                     boolean bCust = b.getCode().startsWith("CUST-");
-                    if (aCust != bCust) return aCust ? -1 : 1;
+                    if (aCust != bCust)
+                        return aCust ? -1 : 1;
                     return a.getName().compareToIgnoreCase(b.getName());
                 })
                 .toList();
@@ -149,7 +150,8 @@ public class OutboundService {
         } else if (warehouseAccessService != null) {
             var allowedOpt = warehouseAccessService.getAllowedWarehouseIds();
             if (allowedOpt.isPresent()) {
-                orders = orders.stream().filter(o -> allowedOpt.get().contains(o.getWarehouseId())).collect(Collectors.toList());
+                orders = orders.stream().filter(o -> allowedOpt.get().contains(o.getWarehouseId()))
+                        .collect(Collectors.toList());
             }
         }
         orders.sort((a, b) -> b.getId().compareTo(a.getId()));
@@ -177,21 +179,30 @@ public class OutboundService {
         }
         if (warehouseRepository != null) {
             var wh = warehouseRepository.findById(warehouseId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chi nhánh kho ID: " + warehouseId));
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
+                            "Không tìm thấy chi nhánh kho ID: " + warehouseId));
             if (!Boolean.TRUE.equals(wh.getIsActive())) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "Kho '" + wh.getName() + "' đang tạm ngừng hoạt động, không thể lập đơn xuất!");
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        "Kho '" + wh.getName() + "' đang tạm ngừng hoạt động, không thể lập đơn xuất!");
             }
         }
         boolean isRtv = isRtvOrderCode(request.getOrderCode());
         if (request.getPartnerId() != null) {
             Supplier partner = getWarehousePartners(warehouseId).stream()
                     .filter(p -> p.getId().equals(request.getPartnerId())).findFirst()
-                    .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "Đơn vị nhận không phải đối tác đang hoạt động của kho!"));
+                    .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST,
+                            "Đơn vị nhận không phải đối tác đang hoạt động của kho!"));
             if (isRtv && partner.getCode() != null && partner.getCode().toUpperCase(Locale.ROOT).startsWith("CUST-")) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST,
                         "Đơn xuất trả Nhà Cung Cấp (RTV) bắt buộc chọn đối tác Nhà cung cấp (SUP-*), không chọn Khách hàng!");
             }
             request.setCustomerName(partner.getName());
+        } else if (request.getCustomerName() == null || request.getCustomerName().trim().length() < 2
+                || request.getCustomerName().trim().length() > 100) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Vui lòng nhập tên khách hàng ngoài danh mục (2–100 ký tự)!");
+        } else {
+            request.setCustomerName(request.getCustomerName().trim());
         }
         Map<Long, Integer> available = (isRtv ? getStockProducts(true) : getAvailableProducts()).stream()
                 .filter(p -> warehouseId.equals(p.getWarehouseId()))
@@ -204,13 +215,18 @@ public class OutboundService {
         for (CreateOutboundOrderRequest.ItemRequest item : request.getItems()) {
             if (item == null || item.getProductId() == null || item.getRequestedQty() == null
                     || item.getRequestedQty() <= 0 || !seen.add(item.getProductId())) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "Sản phẩm không hợp lệ, bị trùng hoặc số lượng xuất không hợp lệ!");
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        "Sản phẩm không hợp lệ, bị trùng hoặc số lượng xuất không hợp lệ!");
             }
             Product product = productRepository.findById(item.getProductId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm: " + item.getProductId()));
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
+                            "Không tìm thấy sản phẩm: " + item.getProductId()));
             loadedProducts.put(product.getId(), product);
-            if (!Boolean.TRUE.equals(product.getIsActive()) || product.getDeletedAt() != null || "DISCONTINUED".equalsIgnoreCase(product.getBusinessStatus())) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "Sản phẩm đã ngừng kinh doanh (DISCONTINUED) hoặc bị vô hiệu hóa, không thể tạo đơn xuất: " + product.getName());
+            if (!Boolean.TRUE.equals(product.getIsActive()) || product.getDeletedAt() != null
+                    || "DISCONTINUED".equalsIgnoreCase(product.getBusinessStatus())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        "Sản phẩm đã ngừng kinh doanh (DISCONTINUED) hoặc bị vô hiệu hóa, không thể tạo đơn xuất: "
+                                + product.getName());
             }
             if (item.getRequestedQty() > available.getOrDefault(item.getProductId(), 0)) {
                 String prodName = product.getName() != null ? product.getName() : "ID " + item.getProductId();
@@ -219,9 +235,11 @@ public class OutboundService {
                 int curAvail = available.getOrDefault(item.getProductId(), 0);
                 throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
                         isRtv
-                                ? String.format("Sản phẩm '%s' (%s) không đủ tồn cách ly/hết hạn hợp lệ để xuất trả NCC (RTV)! (Yêu cầu: %d %s, Có thể trả: %d %s)",
+                                ? String.format(
+                                        "Sản phẩm '%s' (%s) không đủ tồn cách ly/hết hạn hợp lệ để xuất trả NCC (RTV)! (Yêu cầu: %d %s, Có thể trả: %d %s)",
                                         prodName, prodSku, item.getRequestedQty(), unit, curAvail, unit)
-                                : String.format("Sản phẩm '%s' (%s) không đủ tồn khả dụng trong kho đã chọn! (Yêu cầu: %d %s, Khả dụng: %d %s)",
+                                : String.format(
+                                        "Sản phẩm '%s' (%s) không đủ tồn khả dụng trong kho đã chọn! (Yêu cầu: %d %s, Khả dụng: %d %s)",
                                         prodName, prodSku, item.getRequestedQty(), unit, curAvail, unit));
             }
         }
@@ -260,9 +278,12 @@ public class OutboundService {
                 java.math.BigDecimal fallbackPrice = loadedProd == null
                         ? java.math.BigDecimal.ZERO
                         : (isRtv
-                            ? (loadedProd.getPurchasePrice() != null ? loadedProd.getPurchasePrice() : java.math.BigDecimal.ZERO)
-                            : (loadedProd.getSellingPrice() != null ? loadedProd.getSellingPrice() : java.math.BigDecimal.ZERO));
-                java.math.BigDecimal resolvedPrice = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : fallbackPrice;
+                                ? (loadedProd.getPurchasePrice() != null ? loadedProd.getPurchasePrice()
+                                        : java.math.BigDecimal.ZERO)
+                                : (loadedProd.getSellingPrice() != null ? loadedProd.getSellingPrice()
+                                        : java.math.BigDecimal.ZERO));
+                java.math.BigDecimal resolvedPrice = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice()
+                        : fallbackPrice;
                 OutboundOrderItem item = OutboundOrderItem.builder()
                         .outboundOrder(order)
                         .productId(itemReq.getProductId())
@@ -290,11 +311,12 @@ public class OutboundService {
                     for (PickAllocation oldAlloc : oldAllocs) {
                         if (!"CANCELLED".equals(oldAlloc.getStatus()) && !"PICKED".equals(oldAlloc.getStatus())) {
                             inventoryRepository.findByProductLocationAndBatchForUpdate(
-                                    oldAlloc.getProductId(), oldAlloc.getLocationId(), oldAlloc.getBatchId()
-                            ).ifPresent(inv -> {
-                                inv.setReservedQty(Math.max(0, inv.getReservedQty() - oldAlloc.getAllocatedQty()));
-                                inventoryRepository.save(inv);
-                            });
+                                    oldAlloc.getProductId(), oldAlloc.getLocationId(), oldAlloc.getBatchId())
+                                    .ifPresent(inv -> {
+                                        inv.setReservedQty(
+                                                Math.max(0, inv.getReservedQty() - oldAlloc.getAllocatedQty()));
+                                        inventoryRepository.save(inv);
+                                    });
                         }
                     }
                 }
@@ -315,18 +337,21 @@ public class OutboundService {
                 }
 
                 int required = item.getRequestedQty();
-                if (required <= 0) throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng xuất phải lớn hơn 0!");
+                if (required <= 0)
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng xuất phải lớn hơn 0!");
                 boolean isRtv = isRtvOrder(order);
                 LocalDate today = LocalDate.now();
                 List<ProductBatch> candidateBatches;
                 if (isRtv) {
                     candidateBatches = productBatchRepository.findAll().stream()
                             .filter(b -> item.getProductId().equals(b.getProductId()))
-                            .sorted(Comparator.comparing(b -> b.getExpiryDate() == null ? LocalDate.MAX : b.getExpiryDate()))
+                            .sorted(Comparator
+                                    .comparing(b -> b.getExpiryDate() == null ? LocalDate.MAX : b.getExpiryDate()))
                             .toList();
                 } else {
                     Product prodForStrat = productRepository.findById(item.getProductId()).orElse(null);
-                    boolean isFifo = prodForStrat != null && "FIFO".equalsIgnoreCase(prodForStrat.getOutboundStrategy());
+                    boolean isFifo = prodForStrat != null
+                            && "FIFO".equalsIgnoreCase(prodForStrat.getOutboundStrategy());
                     candidateBatches = isFifo
                             ? productBatchRepository.findActiveBatchesOrderByFifoAsc(item.getProductId(), today)
                             : productBatchRepository.findActiveBatchesOrderByExpiryAsc(item.getProductId(), today);
@@ -337,24 +362,32 @@ public class OutboundService {
                     String prodSku = prod != null ? prod.getSku() : "";
                     throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
                             isRtv
-                                    ? String.format("Sản phẩm '%s' (%s) không có lô hàng nào để xuất trả NCC!", prodName, prodSku)
-                                    : String.format("Sản phẩm '%s' (%s) không có lô hàng nào còn hạn dùng khả dụng!", prodName, prodSku));
+                                    ? String.format("Sản phẩm '%s' (%s) không có lô hàng nào để xuất trả NCC!",
+                                            prodName, prodSku)
+                                    : String.format("Sản phẩm '%s' (%s) không có lô hàng nào còn hạn dùng khả dụng!",
+                                            prodName, prodSku));
                 }
 
                 int remaining = required;
                 for (ProductBatch batch : candidateBatches) {
-                    if (remaining <= 0) break;
-                    boolean batchBlockedOrExpired = (batch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(batch.getStatus()))
+                    if (remaining <= 0)
+                        break;
+                    boolean batchBlockedOrExpired = (batch.getStatus() != null
+                            && !"ACTIVE".equalsIgnoreCase(batch.getStatus()))
                             || (batch.getExpiryDate() != null && batch.getExpiryDate().isBefore(today));
-                    List<Inventory> batchInvs = inventoryRepository.findByProductIdAndBatchId(item.getProductId(), batch.getId());
+                    List<Inventory> batchInvs = inventoryRepository.findByProductIdAndBatchId(item.getProductId(),
+                            batch.getId());
                     if (batchInvs == null || batchInvs.isEmpty()) {
                         batchInvs = inventoryRepository.findAll().stream()
-                                .filter(i -> i.getProductId().equals(item.getProductId()) && i.getBatchId().equals(batch.getId()))
+                                .filter(i -> i.getProductId().equals(item.getProductId())
+                                        && i.getBatchId().equals(batch.getId()))
                                 .toList();
                     }
                     for (Inventory inv : batchInvs) {
-                        if (remaining <= 0) break;
-                        if (!isInWarehouse(inv, order.getWarehouseId(), isRtv)) continue;
+                        if (remaining <= 0)
+                            break;
+                        if (!isInWarehouse(inv, order.getWarehouseId(), isRtv))
+                            continue;
                         if (isRtv) {
                             Location loc = locationRepository.findById(inv.getLocationId()).orElse(null);
                             if (!batchBlockedOrExpired && !isQuarantineLocation(loc)) {
@@ -363,16 +396,20 @@ public class OutboundService {
                         }
                         Inventory locked = inventoryRepository.findByProductLocationAndBatchForUpdate(
                                 inv.getProductId(), inv.getLocationId(), inv.getBatchId())
-                                .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_STOCK, "Không tìm thấy tồn kho!"));
+                                .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                                        "Không tìm thấy tồn kho!"));
                         int avail = locked.getAvailableQty();
-                        if (avail <= 0) continue;
+                        if (avail <= 0)
+                            continue;
                         int toTake = Math.min(avail, remaining);
 
                         // Khóa tồn an toàn (cho phép lô QUARANTINE/hết hạn nếu là đơn xuất trả NCC RTV)
                         if (isRtv) {
-                            inventoryLockService.reserveStock(item.getProductId(), inv.getLocationId(), batch.getId(), toTake, true);
+                            inventoryLockService.reserveStock(item.getProductId(), inv.getLocationId(), batch.getId(),
+                                    toTake, true);
                         } else {
-                            inventoryLockService.reserveStock(item.getProductId(), inv.getLocationId(), batch.getId(), toTake);
+                            inventoryLockService.reserveStock(item.getProductId(), inv.getLocationId(), batch.getId(),
+                                    toTake);
                         }
 
                         // Lưu bản ghi Phân bổ Lô FEFO thực tế (PickAllocation)
@@ -413,7 +450,8 @@ public class OutboundService {
                     String prodSku = prod != null ? prod.getSku() : "";
                     String unit = prod != null && prod.getUnit() != null ? prod.getUnit() : "đơn vị";
                     throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
-                            String.format("Không đủ tồn kho khả dụng để cấp phát FEFO cho sản phẩm '%s' (%s)! Thiếu: %d %s",
+                            String.format(
+                                    "Không đủ tồn kho khả dụng để cấp phát FEFO cho sản phẩm '%s' (%s)! Thiếu: %d %s",
                                     prodName, prodSku, remaining, unit));
                 }
 
@@ -445,7 +483,8 @@ public class OutboundService {
             notificationService.broadcast(NotificationMessage.builder()
                     .type("OUTBOUND_ORDER_ALLOCATED")
                     .title("Cấp Phát Lô FEFO " + order.getOrderCode())
-                    .message("Đơn xuất " + order.getOrderCode() + " đã được cấp phát tự động theo hạn dùng FEFO thành công.")
+                    .message("Đơn xuất " + order.getOrderCode()
+                            + " đã được cấp phát tự động theo hạn dùng FEFO thành công.")
                     .severity("INFO")
                     .referenceCode(order.getOrderCode())
                     .warehouseId(saved.getWarehouseId())
@@ -465,13 +504,15 @@ public class OutboundService {
         }
 
         if (!Set.of("ALLOCATED", "PICKING").contains(order.getStatus())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Chỉ đơn ở trạng thái Đã Giữ Hàng (ALLOCATED) mới có thể chuyển sang Đang Lấy Hàng (PICKING)!");
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Chỉ đơn ở trạng thái Đã Giữ Hàng (ALLOCATED) mới có thể chuyển sang Đang Lấy Hàng (PICKING)!");
         }
 
         order.setStatus("PICKING");
         order.setUpdatedAt(Instant.now());
 
-        // Ghi nhận danh tính nhân viên nhặt hàng và ghi chú gom hàng vào lịch sử đơn xuất (Audit Trail)
+        // Ghi nhận danh tính nhân viên nhặt hàng và ghi chú gom hàng vào lịch sử đơn
+        // xuất (Audit Trail)
         if (request != null) {
             StringBuilder auditTrail = new StringBuilder();
             String existing = order.getNotes();
@@ -480,7 +521,8 @@ public class OutboundService {
                 auditTrail.append("[Thủ kho nhặt: ").append(request.getPickerName().trim()).append("]");
             }
             if (request.getNotes() != null && !request.getNotes().isBlank()) {
-                if (auditTrail.length() > 0) auditTrail.append(" ");
+                if (auditTrail.length() > 0)
+                    auditTrail.append(" ");
                 auditTrail.append("[Ghi chú gom hàng: ").append(request.getNotes().trim()).append("]");
             }
             if (auditTrail.length() > 0) {
@@ -492,7 +534,8 @@ public class OutboundService {
             }
         }
 
-        // Tạo map số lượng thực nhặt theo từng pickAllocationId (chính xác từng bin/lô) và fallback theo orderItemId
+        // Tạo map số lượng thực nhặt theo từng pickAllocationId (chính xác từng bin/lô)
+        // và fallback theo orderItemId
         Map<Long, Integer> allocPickedMap = new HashMap<>();
         Map<Long, Integer> itemPickedMap = new HashMap<>();
         if (request != null && request.getItems() != null) {
@@ -510,17 +553,20 @@ public class OutboundService {
 
         int grandTotalPicked = 0;
         if (order.getItems() != null) {
-            List<com.wms.module.inventory.entity.StockReservation> orderReservations =
-                    (stockReservationRepository != null && order.getId() != null)
-                            ? stockReservationRepository.findByOutboundOrderId(order.getId()) : Collections.emptyList();
+            List<com.wms.module.inventory.entity.StockReservation> orderReservations = (stockReservationRepository != null
+                    && order.getId() != null)
+                            ? stockReservationRepository.findByOutboundOrderId(order.getId())
+                            : Collections.emptyList();
 
             for (OutboundOrderItem item : order.getItems()) {
                 List<PickAllocation> allocations = pickAllocationRepository.findByOutboundOrderItemId(item.getId());
-                boolean hasExplicitAllocMode = allocations != null && allocations.stream().anyMatch(a -> allocPickedMap.containsKey(a.getId()));
+                boolean hasExplicitAllocMode = allocations != null
+                        && allocations.stream().anyMatch(a -> allocPickedMap.containsKey(a.getId()));
                 int requestedItemPickQty = itemPickedMap.getOrDefault(item.getId(), item.getAllocatedQty());
                 if (!hasExplicitAllocMode && requestedItemPickQty > item.getAllocatedQty()) {
                     throw new BusinessException(ErrorCode.BAD_REQUEST,
-                            "Số lượng thực lấy (" + requestedItemPickQty + ") không được vượt quá số lượng đã cấp phát (" + item.getAllocatedQty() + ")!");
+                            "Số lượng thực lấy (" + requestedItemPickQty
+                                    + ") không được vượt quá số lượng đã cấp phát (" + item.getAllocatedQty() + ")!");
                 }
                 int totalItemPicked = 0;
 
@@ -534,24 +580,26 @@ public class OutboundService {
                                 int requestedAllocQty = allocPickedMap.getOrDefault(alloc.getId(), 0);
                                 if (requestedAllocQty > allocatedQty) {
                                     throw new BusinessException(ErrorCode.BAD_REQUEST,
-                                            "Số lượng thực lấy tại vị trí (" + requestedAllocQty + ") vượt quá phân bổ (" + allocatedQty + ")!");
+                                            "Số lượng thực lấy tại vị trí (" + requestedAllocQty
+                                                    + ") vượt quá phân bổ (" + allocatedQty + ")!");
                                 }
                                 actualPickQty = requestedAllocQty;
                             } else {
                                 actualPickQty = Math.min(allocatedQty, remainingToPickForAllocations);
                             }
 
-                            // Nếu nhặt ít hơn phân bổ ban đầu (Short-picking), giải phóng phần dôi dư an toàn
+                            // Nếu nhặt ít hơn phân bổ ban đầu (Short-picking), giải phóng phần dôi dư an
+                            // toàn
                             if (actualPickQty < allocatedQty) {
                                 int unpickedDiff = allocatedQty - actualPickQty;
                                 inventoryLockService.releaseStock(
                                         alloc.getProductId(),
                                         alloc.getLocationId(),
                                         alloc.getBatchId(),
-                                        unpickedDiff
-                                );
+                                        unpickedDiff);
                                 syncReservationOnPick(orderReservations, item.getId(), alloc, actualPickQty);
-                                // Giữ allocatedQty > 0 để tuân thủ CHECK wms_pick_allocation_chk_1 khi actualPickQty == 0
+                                // Giữ allocatedQty > 0 để tuân thủ CHECK wms_pick_allocation_chk_1 khi
+                                // actualPickQty == 0
                                 if (actualPickQty == 0) {
                                     alloc.setStatus("CANCELLED");
                                     alloc.setPickedQty(0);
@@ -606,7 +654,8 @@ public class OutboundService {
     private void syncReservationOnPick(
             List<com.wms.module.inventory.entity.StockReservation> reservations,
             Long itemId, PickAllocation alloc, int actualQty) {
-        if (stockReservationRepository == null || reservations == null) return;
+        if (stockReservationRepository == null || reservations == null)
+            return;
         for (var sr : reservations) {
             if ("RESERVED".equalsIgnoreCase(sr.getStatus())
                     && itemId.equals(sr.getOutboundOrderItemId())
@@ -638,7 +687,8 @@ public class OutboundService {
         boolean wasPicking = "PICKING".equalsIgnoreCase(order.getStatus());
         boolean missingAllocations = !wasPicking && order.getItems().stream()
                 .allMatch(it -> pickAllocationRepository.findByOutboundOrderItemId(it.getId()).isEmpty());
-        // Direct dispatch runs warehouse-scoped FEFO allocation for PENDING orders (or legacy allocated orders without pick rows).
+        // Direct dispatch runs warehouse-scoped FEFO allocation for PENDING orders (or
+        // legacy allocated orders without pick rows).
         if ("PENDING".equals(order.getStatus()) || missingAllocations) {
             performFefoAllocation(order);
             order = outboundOrderRepository.saveAndFlush(order);
@@ -658,27 +708,33 @@ public class OutboundService {
                 continue;
             }
             if (allocated <= 0 || (!wasPicking && allocated != item.getRequestedQty())) {
-                throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK, "Đơn hàng chưa có phân bổ hợp lệ hoặc chưa đủ số lượng yêu cầu để xuất!");
+                throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                        "Đơn hàng chưa có phân bổ hợp lệ hoặc chưa đủ số lượng yêu cầu để xuất!");
             }
             int totalPickedForItem = 0;
             for (PickAllocation alloc : allocations) {
-                if ("CANCELLED".equals(alloc.getStatus())) continue;
+                if ("CANCELLED".equals(alloc.getStatus()))
+                    continue;
                 int deduct = alloc.getPickedQty() > 0 ? alloc.getPickedQty() : alloc.getAllocatedQty();
-                if (deduct <= 0) continue;
+                if (deduct <= 0)
+                    continue;
 
                 Inventory inv = inventoryRepository.findByProductLocationAndBatchForUpdate(
                         alloc.getProductId(), alloc.getLocationId(), alloc.getBatchId())
-                        .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_STOCK, "Không tìm thấy tồn kho đã phân bổ!"));
+                        .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                                "Không tìm thấy tồn kho đã phân bổ!"));
                 boolean batchValid = isRtv
                         ? productBatchRepository.findById(alloc.getBatchId()).isPresent()
                         : productBatchRepository.findActiveBatchesOrderByExpiryAsc(item.getProductId(), LocalDate.now())
                                 .stream().anyMatch(batch -> batch.getId().equals(alloc.getBatchId()));
-                if (!item.getProductId().equals(alloc.getProductId()) || !isInWarehouse(inv, order.getWarehouseId(), isRtv)
+                if (!item.getProductId().equals(alloc.getProductId())
+                        || !isInWarehouse(inv, order.getWarehouseId(), isRtv)
                         || !batchValid || deduct <= 0 || inv.getOnHandQty() < deduct || inv.getReservedQty() < deduct) {
                     Product prod = productRepository.findById(item.getProductId()).orElse(null);
                     String prodName = prod != null ? prod.getName() : "ID " + item.getProductId();
                     throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
-                            "Tồn kho thực tế hoặc số lượng giữ chỗ (Reserved) của sản phẩm '" + prodName + "' không đủ để xuất kho!");
+                            "Tồn kho thực tế hoặc số lượng giữ chỗ (Reserved) của sản phẩm '" + prodName
+                                    + "' không đủ để xuất kho!");
                 }
                 inv.setOnHandQty(inv.getOnHandQty() - deduct);
                 inv.setReservedQty(inv.getReservedQty() - deduct);
@@ -706,7 +762,8 @@ public class OutboundService {
             totalOrderPicked += totalPickedForItem;
         }
         if (totalOrderPicked <= 0) {
-            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK, "Đơn hàng không có sản phẩm nào đủ điều kiện xuất kho!");
+            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                    "Đơn hàng không có sản phẩm nào đủ điều kiện xuất kho!");
         }
         if (stockReservationRepository != null && order.getId() != null) {
             for (var sr : stockReservationRepository.findByOutboundOrderId(order.getId())) {
@@ -720,7 +777,8 @@ public class OutboundService {
         order.setUpdatedAt(Instant.now());
         OutboundOrder saved = outboundOrderRepository.save(order);
         if (notificationService != null) {
-            String notifTitle = isRtv ? "Xuất Trả Hàng (RTV) " + order.getOrderCode() : "Xuất Kho " + order.getOrderCode();
+            String notifTitle = isRtv ? "Xuất Trả Hàng (RTV) " + order.getOrderCode()
+                    : "Xuất Kho " + order.getOrderCode();
             String notifMsg = isRtv
                     ? "Đã hoàn tất xuất trả hàng lỗi/QC cho nhà cung cấp và ghi sổ cái Stock Ledger."
                     : "Đã xuất đủ hàng và cập nhật tồn cuối kho.";
@@ -743,7 +801,8 @@ public class OutboundService {
         }
 
         if ("DISPATCHED".equalsIgnoreCase(order.getStatus())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Đơn xuất đã hoàn tất xuất xưởng (DISPATCHED), không thể hủy!");
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Đơn xuất đã hoàn tất xuất xưởng (DISPATCHED), không thể hủy!");
         }
 
         if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
@@ -752,7 +811,8 @@ public class OutboundService {
 
         boolean wasPicking = "PICKING".equalsIgnoreCase(order.getStatus());
 
-        // Nếu đơn đã phân bổ (ALLOCATED hoặc PICKING), giải phóng số lượng đã giữ trong Inventory
+        // Nếu đơn đã phân bổ (ALLOCATED hoặc PICKING), giải phóng số lượng đã giữ trong
+        // Inventory
         if (order.getItems() != null) {
             for (OutboundOrderItem item : order.getItems()) {
                 List<PickAllocation> allocations = pickAllocationRepository.findByOutboundOrderItemId(item.getId());
@@ -763,8 +823,7 @@ public class OutboundService {
                                     alloc.getProductId(),
                                     alloc.getLocationId(),
                                     alloc.getBatchId(),
-                                    alloc.getAllocatedQty()
-                            );
+                                    alloc.getAllocatedQty());
                             alloc.setStatus("CANCELLED");
                             alloc.setPickedQty(0);
                             pickAllocationRepository.save(alloc);
@@ -788,7 +847,8 @@ public class OutboundService {
         if (wasPicking) {
             String putbackNote = "[YÊU CẦU TRẢ HÀNG VỀ KỆ - PUTBACK]: Đơn bị hủy khi đang lấy hàng (PICKING). Thủ kho cần chuyển hoàn hàng từ khu đệm Dock về lại các ô kệ ban đầu theo bảng kê.";
             String existingNotes = order.getNotes();
-            order.setNotes(existingNotes != null && !existingNotes.isBlank() ? existingNotes + " | " + putbackNote : putbackNote);
+            order.setNotes(existingNotes != null && !existingNotes.isBlank() ? existingNotes + " | " + putbackNote
+                    : putbackNote);
         }
 
         order.setStatus("CANCELLED");
@@ -800,8 +860,10 @@ public class OutboundService {
                     ? "Cảnh Báo Hủy Đơn Đang Lấy (Cần Putback): " + order.getOrderCode()
                     : "Hủy Đơn Xuất Kho " + order.getOrderCode();
             String message = wasPicking
-                    ? "Đơn xuất " + order.getOrderCode() + " bị hủy khi đang gom hàng. Thủ kho BẮT BUỘC trả hàng từ khu đệm Dock về lại các ô kệ ban đầu."
-                    : "Đơn xuất " + order.getOrderCode() + " đã được hủy thành công và giải phóng toàn bộ số lượng hàng giữ trước (Reserved).";
+                    ? "Đơn xuất " + order.getOrderCode()
+                            + " bị hủy khi đang gom hàng. Thủ kho BẮT BUỘC trả hàng từ khu đệm Dock về lại các ô kệ ban đầu."
+                    : "Đơn xuất " + order.getOrderCode()
+                            + " đã được hủy thành công và giải phóng toàn bộ số lượng hàng giữ trước (Reserved).";
             String severity = wasPicking ? "ERROR" : "WARNING";
 
             notificationService.broadcast(NotificationMessage.builder()
@@ -838,7 +900,8 @@ public class OutboundService {
         int stepOrder = 1;
 
         for (ProductBatch batch : activeBatches) {
-            if (remainingToPick <= 0) break;
+            if (remainingToPick <= 0)
+                break;
 
             List<Inventory> batchInvs = inventoryRepository.findByProductIdAndBatchId(productId, batch.getId());
             if (batchInvs == null || batchInvs.isEmpty()) {
@@ -860,12 +923,14 @@ public class OutboundService {
                         if (!Boolean.TRUE.equals(l.getIsActive()) || isQuarantineLocation(l)) {
                             return false;
                         }
-                        return allowedOpt.isEmpty() || (l.getWarehouseId() != null && allowedOpt.get().contains(l.getWarehouseId()));
+                        return allowedOpt.isEmpty()
+                                || (l.getWarehouseId() != null && allowedOpt.get().contains(l.getWarehouseId()));
                     })
                     .toList();
 
             for (Inventory inv : inventories) {
-                if (remainingToPick <= 0) break;
+                if (remainingToPick <= 0)
+                    break;
 
                 int available = inv.getAvailableQty();
                 int takeQty = Math.min(available, remainingToPick);
@@ -901,20 +966,25 @@ public class OutboundService {
     private static final DateTimeFormatter REQUIRED_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /**
-     * Parses UI strings ("yyyy-MM-dd HH:mm", "yyyy-MM-dd", or ISO-8601) into LocalDateTime.
+     * Parses UI strings ("yyyy-MM-dd HH:mm", "yyyy-MM-dd", or ISO-8601) into
+     * LocalDateTime.
      */
     private LocalDateTime parseRequiredDate(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+        if (raw == null || raw.isBlank())
+            return null;
         String trimmed = raw.trim();
         try {
             return LocalDateTime.parse(trimmed, REQUIRED_DATE_FORMAT);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+        }
         try {
             return LocalDateTime.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+        }
         try {
             return LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE).atTime(18, 0);
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+        }
         throw new BusinessException(ErrorCode.BAD_REQUEST,
                 "Định dạng thời hạn giao hàng không hợp lệ (dùng YYYY-MM-DD HH:mm hoặc YYYY-MM-DD): " + trimmed);
     }
@@ -945,7 +1015,9 @@ public class OutboundService {
             if (order.getItems() != null) {
                 for (OutboundOrderItem item : order.getItems()) {
                     Product prod = productMap.get(item.getProductId());
-                    Category cat = (prod != null && prod.getCategoryId() != null) ? categoryMap.get(prod.getCategoryId()) : null;
+                    Category cat = (prod != null && prod.getCategoryId() != null)
+                            ? categoryMap.get(prod.getCategoryId())
+                            : null;
 
                     List<PickAllocation> allocations = pickAllocationRepository.findByOutboundOrderItemId(item.getId());
                     List<PickAllocationResponse> allocResponses = new ArrayList<>();
@@ -1021,7 +1093,8 @@ public class OutboundService {
                     .createdBy(order.getCreatedBy())
                     .createdByName(user != null ? user.getFullName() : "Nhân viên kho #" + order.getCreatedBy())
                     .notes(order.getNotes())
-                    .requiredDate(order.getRequiredDate() != null ? order.getRequiredDate().format(REQUIRED_DATE_FORMAT) : null)
+                    .requiredDate(order.getRequiredDate() != null ? order.getRequiredDate().format(REQUIRED_DATE_FORMAT)
+                            : null)
                     .createdAt(order.getCreatedAt())
                     .updatedAt(order.getUpdatedAt())
                     .items(itemResponses)

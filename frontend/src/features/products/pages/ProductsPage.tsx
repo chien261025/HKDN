@@ -195,10 +195,11 @@ export const ProductsPage: React.FC = () => {
     try {
       await productService.createSupplier(newSupplier);
       await fetchData();
-      setNotice(`Đã thêm nhà cung cấp mới "${newSupplier.name}" (${newSupplier.code}) thành công.`);
+      const partnerLabel = newSupplier.code.startsWith('CUST-') ? 'khách hàng B2B' : 'nhà cung cấp';
+      setNotice(`Đã thêm ${partnerLabel} mới "${newSupplier.name}" (${newSupplier.code}) thành công.`);
       setError('');
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err.message || 'Không thể tạo nhà cung cấp.';
+      const msg = err?.response?.data?.message || err.message || 'Không thể tạo đối tác.';
       setError(msg);
       throw new Error(msg);
     }

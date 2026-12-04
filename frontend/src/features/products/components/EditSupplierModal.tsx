@@ -122,7 +122,7 @@ export const EditSupplierModal: React.FC<EditSupplierModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Cập Nhật Nhà Cung Cấp Đối Tác"
+      title="Cập Nhật Đối Tác"
       description={
         <span>
           Mã NCC: <strong className="font-mono text-indigo-600 font-bold">{code}</strong>
@@ -279,6 +279,7 @@ export const EditSupplierModal: React.FC<EditSupplierModalProps> = ({
             )}
           </div>
         </div>
+
 
         <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>

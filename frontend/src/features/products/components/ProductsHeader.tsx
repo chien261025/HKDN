@@ -185,7 +185,7 @@ export const ProductsHeader: React.FC<ProductsHeaderProps> = ({
               }`}
             >
               <Building2 className="w-4 h-4 text-blue-600" />
-              <span>Nhà Cung Cấp ({suppliers.length})</span>
+              <span>Đối Tác ({suppliers.length})</span>
             </button>
           </div>
 
@@ -234,7 +234,7 @@ export const ProductsHeader: React.FC<ProductsHeaderProps> = ({
                 {activeTab === 'PRODUCTS'
                   ? 'Thêm Sản Phẩm Mới'
                   : activeTab === 'SUPPLIERS'
-                  ? 'Thêm Nhà Cung Cấp'
+                  ? 'Thêm Đối Tác / Khách Hàng'
                   : 'Thêm Danh Mục Mới'}
               </span>
             </button>

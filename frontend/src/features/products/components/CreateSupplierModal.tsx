@@ -29,6 +29,8 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
   }, [activeCategories]);
 
   const [code, setCode] = useState('');
+  const [partnerType, setPartnerType] = useState<'SUPPLIER' | 'CUSTOMER'>('SUPPLIER');
+  const isCustomer = partnerType === 'CUSTOMER';
   const [name, setName] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [phone, setPhone] = useState('');
@@ -41,6 +43,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setCode('');
+      setPartnerType('SUPPLIER');
       setName('');
       setContactPerson('');
       setPhone('');
@@ -72,12 +75,16 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
       setFormError('Vui lòng nhập Tên Doanh Nghiệp / Đối Tác (tối thiểu 2 ký tự)!');
       return;
     }
-    if (cleanCode && cleanCode.startsWith('CUST-')) {
+    if (isCustomer && cleanCode && !/^CUST-.+/.test(cleanCode)) {
+      setFormError('Mã khách hàng B2B phải bắt đầu bằng CUST- và có phần mã phía sau.');
+      return;
+    }
+    if (!isCustomer && cleanCode && cleanCode.startsWith('CUST-')) {
       setFormError('Mã bắt đầu bằng "CUST-" dành riêng cho Khách hàng B2B! Nhà cung cấp phải dùng tiền tố khác (VD: SUP-*).');
       return;
     }
     if (isDuplicateCode) {
-      setFormError(`Mã nhà cung cấp "${cleanCode}" đã tồn tại trong hệ thống! Vui lòng nhập mã khác.`);
+      setFormError(`Mã đối tác "${cleanCode}" đã tồn tại trong hệ thống! Vui lòng nhập mã khác.`);
       return;
     }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -98,14 +105,14 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
 
     const newSupplier: SupplierItem & { categoryIds?: number[] } = {
       id: 'sup_' + Date.now(),
-      code: cleanCode || 'SUP-' + Math.floor(100 + Math.random() * 900),
+      code: cleanCode || (isCustomer ? 'CUST-' : 'SUP-') + Date.now(),
       name: cleanName,
       contactPerson: contactPerson.trim(),
       phone: phone.trim(),
       email: email.trim(),
       address: address.trim(),
       suppliedCategories: updatedCategoryNames,
-      categoryIds: selectedCategoryIds,
+      categoryIds: isCustomer ? [] : selectedCategoryIds,
       categories: chosenCategories.map((c) => ({ id: Number(c.id), code: c.code, name: c.name })),
       activeProductsCount: 0,
       status: 'ACTIVE',
@@ -117,7 +124,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
       await onAddSupplier(newSupplier);
       onClose();
     } catch (err: any) {
-      setFormError(err?.response?.data?.message || err?.message || 'Không thể đăng ký nhà cung cấp mới.');
+      setFormError(err?.response?.data?.message || err?.message || 'Không thể thêm đối tác mới.');
     } finally {
       setIsSubmitting(false);
     }
@@ -127,11 +134,27 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Thêm Nhà Cung Cấp Đối Tác Mới"
+      title={isCustomer ? 'Thêm Khách Hàng B2B' : 'Thêm Nhà Cung Cấp'}
       icon={<Building2 className="w-5 h-5" />}
       maxWidth="xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        <label className="block text-xs font-semibold text-slate-700">
+          Loại đối tác
+          <select
+            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+            value={partnerType}
+            disabled={isSubmitting}
+            onChange={(e) => {
+              setPartnerType(e.target.value as 'SUPPLIER' | 'CUSTOMER');
+              setCode('');
+              setFormError('');
+            }}
+          >
+            <option value="SUPPLIER">Nhà cung cấp</option>
+            <option value="CUSTOMER">Khách hàng B2B</option>
+          </select>
+        </label>
         {formError && (
           <div
             role="alert"
@@ -144,8 +167,8 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <InputField
-            label="Mã Nhà Cung Cấp"
-            placeholder="VD: SUP-VINAMILK"
+            label={isCustomer ? 'Mã Khách Hàng B2B' : 'Mã Nhà Cung Cấp'}
+            placeholder={isCustomer ? 'VD: CUST-WINMART' : 'VD: SUP-VINAMILK'}
             value={code}
             onChange={(e) => {
               setCode(e.target.value.toUpperCase());
@@ -154,9 +177,11 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
             error={
               isDuplicateCode
                 ? `Mã "${cleanCode}" đã tồn tại!`
-                : cleanCode.startsWith('CUST-')
-                ? 'Không dùng tiền tố CUST- cho Nhà cung cấp!'
-                : undefined
+                : isCustomer && cleanCode && !/^CUST-.+/.test(cleanCode)
+                  ? 'Mã khách hàng phải có dạng CUST-*'
+                  : !isCustomer && cleanCode.startsWith('CUST-')
+                    ? 'Không dùng tiền tố CUST- cho Nhà cung cấp!'
+                    : undefined
             }
             className="font-mono uppercase"
             helperText="* Không thể thay đổi sau khi tạo (để trống sẽ tự sinh)."
@@ -209,8 +234,9 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
           iconRight={<MapPin className="w-4 h-4 text-slate-400" />}
         />
 
+
         {/* Multi-Category Linkage */}
-        <div className="space-y-2 pt-1">
+        {!isCustomer && <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-indigo-600" />
@@ -241,18 +267,16 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
                         ? `${cat.name} đang tạm ngưng — không thể gán cho NCC mới`
                         : cat.name
                     }
-                    className={`flex items-center gap-2 p-2 rounded-lg border text-left text-xs transition-all ${
-                      isCatInactive
+                    className={`flex items-center gap-2 p-2 rounded-lg border text-left text-xs transition-all ${isCatInactive
                         ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
                         : isSelected
-                        ? 'bg-indigo-50 border-indigo-400 text-indigo-800 font-semibold shadow-2xs cursor-pointer'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer'
-                    }`}
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-800 font-semibold shadow-2xs cursor-pointer'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer'
+                      }`}
                   >
                     <div
-                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
-                      }`}
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                        }`}
                     >
                       {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                     </div>
@@ -268,14 +292,14 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
           <p className="text-[11px] text-slate-500">
             * Chỉ chọn được danh mục đang hoạt động.
           </p>
-        </div>
+        </div>}
 
         <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Hủy Bỏ
           </Button>
           <Button type="submit" variant="primary" isLoading={isSubmitting} leftIcon={<Plus className="w-4 h-4" />}>
-            Thêm Nhà Cung Cấp
+            {isCustomer ? 'Thêm Khách Hàng B2B' : 'Thêm Nhà Cung Cấp'}
           </Button>
         </div>
       </form>
