@@ -2,7 +2,7 @@ name: Deploy WMS on local Windows PC
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
