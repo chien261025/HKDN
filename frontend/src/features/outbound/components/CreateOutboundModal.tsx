@@ -29,7 +29,8 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
     const [stock, setStock] = useState<OutboundStock[]>([]);
     const [partners, setPartners] = useState<Pick<SupplierItem, 'id' | 'code' | 'name'>[]>([]);
     const [partnerId, setPartnerId] = useState('');
-    const partner = partners.find(p => p.id === partnerId);
+    const [customerInput, setCustomerInput] = useState('');
+    const partnerLabel = (p: Pick<SupplierItem, 'id' | 'code' | 'name'>) => `${cleanOutboundText(p.name)} (${p.code})`;
     const [carrier, setCarrier] = useState('');
     const [vehiclePlate, setVehiclePlate] = useState('');
     const [notes, setNotes] = useState('');
@@ -63,26 +64,57 @@ export const CreateOutboundModal: React.FC<Props> = ({ initialWarehouseId, onClo
     useEffect(() => {
         let active = true;
         setLoading(true);
-        try {
-            const [data, recipients] = await Promise.all([
-                inventoryService.getClosingBalances(whId, true),
-                outboundService.getWarehousePartners(whId),
-            ]);
-            setStock(data);
-            setPartners(recipients);
-        }).catch(() => {
-            if (!active) return;
-            setError('Không tải được tồn kho hoặc đối tác cho kho đã chọn.');
-        }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-}, [warehouseId]);
+        setError('');
+        Promise.all([
+            inventoryService.getClosingBalances(warehouseId, true),
+            outboundService.getWarehousePartners(warehouseId),
+        ])
+            .then(([data, recipients]) => {
+                if (!active) return;
+                setStock(data);
+                setPartners(recipients);
+                const hasCustomerPartner = recipients.some(item => item.code?.startsWith('CUST-'));
+                const suitable = recipients.filter(p => {
+                    if (orderType === 'RTV') return !p.code?.startsWith('CUST-');
+                    return hasCustomerPartner ? (p.code?.startsWith('CUST-') || !p.code?.startsWith('SUP-')) : true;
+                });
+                const defaultPartner = suitable[0] ?? recipients[0];
+                if (defaultPartner) {
+                    setPartnerId(defaultPartner.id);
+                    if (orderType === 'SO') {
+                        setCustomerInput((prev) => prev || partnerLabel(defaultPartner));
+                    }
+                } else {
+                    setPartnerId('');
+                }
+            })
+            .catch(() => {
+                if (!active) return;
+                setError('Không tải được tồn kho hoặc đối tác cho kho đã chọn.');
+            })
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [warehouseId]);
 
-const filteredPartners = partners.filter(p => {
-    if (orderType === 'RTV') {
-        return !p.code?.startsWith('CUST-');
-    }
-    return hasCust ? (p.code?.startsWith('CUST-') || !p.code?.startsWith('SUP-')) : true;
-});
+    const hasCust = partners.some(item => item.code?.startsWith('CUST-'));
+    const filteredPartners = partners.filter(p => {
+        if (orderType === 'RTV') {
+            return !p.code?.startsWith('CUST-');
+        }
+        return hasCust ? (p.code?.startsWith('CUST-') || !p.code?.startsWith('SUP-')) : true;
+    });
+
+    const matchedSoPartner = orderType === 'SO'
+        ? filteredPartners.find(p => partnerLabel(p) === customerInput.trim() || cleanOutboundText(p.name) === customerInput.trim())
+        : undefined;
+    const activePartner = orderType === 'SO' ? matchedSoPartner : partners.find(p => p.id === partnerId);
+    const isExternal = orderType === 'SO' && !activePartner;
+    const receiverName = orderType === 'SO'
+        ? (activePartner ? cleanOutboundText(activePartner.name) : customerInput.trim())
+        : (activePartner ? cleanOutboundText(activePartner.name) : '');
+    const validReceiver = orderType === 'SO'
+        ? (receiverName.length >= 2 && receiverName.length <= 100)
+        : Boolean(activePartner);
 
 const getMaxQtyForOrder = (p?: OutboundStock) =>
     !p ? 0 : (orderType === 'RTV' ? (p.rtvEligibleQty ?? 0) : p.availableQty);
@@ -118,7 +150,7 @@ const submit = async (event: React.FormEvent) => {
             soCode,
             warehouseId,
             customerName: receiverName,
-            partnerId: isExternal ? undefined : Number(partner!.id),
+            partnerId: isExternal ? undefined : Number(activePartner!.id),
             shippingAddress: orderType === 'RTV' ? 'Nhà máy / Kho trả hàng của Nhà cung cấp' : 'Địa chỉ giao hàng theo hợp đồng khách hàng',
             orderDate: new Date().toLocaleString('vi-VN'),
             requiredDate,
@@ -227,7 +259,10 @@ return (
                             setItems([]);
                             if (notes === 'Xuất trả hàng lỗi QC theo biên bản tiếp nhận') setNotes('');
                             const firstCust = partners.find(p => p.code?.startsWith('CUST-')) || partners[0];
-                            if (firstCust) setPartnerId(firstCust.id);
+                            if (firstCust) {
+                                setPartnerId(firstCust.id);
+                                setCustomerInput(partnerLabel(firstCust));
+                            }
                         }}
                         className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${orderType === 'SO'
                             ? 'bg-white text-blue-700 shadow-xs border border-slate-200/80'
@@ -280,6 +315,7 @@ return (
                             onChange={e => {
                                 setWarehouseId(Number(e.target.value));
                                 setPartnerId('');
+                                setCustomerInput('');
                                 setPartners([]);
                                 setStock([]);
                                 setItems([]);

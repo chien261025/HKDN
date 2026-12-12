@@ -1,6 +1,7 @@
 import React from 'react';
 import { PackageCheck, Clock, ShieldCheck, Plus, CheckCircle2, Sparkles } from 'lucide-react';
 import { OutboundOrder } from '../types';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 export type OutboundFilterStatus = 'ALL' | 'PENDING' | 'PICKING' | 'DISPATCHED';
 
@@ -19,6 +20,8 @@ export const OutboundHeader: React.FC<OutboundHeaderProps> = ({
   onOpenCreateModal,
   onOpenGeminiAssistant,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCreateSo = hasPermission('SO_CREATE');
   const totalCount = orders.length;
   const pendingCount = orders.filter((o) => o.status === 'PENDING').length;
   const pickingCount = orders.filter((o) => o.status === 'ALLOCATED' || o.status === 'PICKING').length;
@@ -63,13 +66,15 @@ export const OutboundHeader: React.FC<OutboundHeaderProps> = ({
               <span>Kora AI</span>
             </button>
           )}
-          <button
-            onClick={onOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-200 transition-all shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ Tạo Đơn Xuất Kho</span>
-          </button>
+          {canCreateSo && (
+            <button
+              onClick={onOpenCreateModal}
+              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-200 transition-all shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Tạo Đơn Xuất Kho</span>
+            </button>
+          )}
         </div>
       </div>
 

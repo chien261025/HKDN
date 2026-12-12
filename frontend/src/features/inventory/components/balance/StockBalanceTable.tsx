@@ -44,7 +44,7 @@ interface StockBalanceTableProps {
   stocks: StockItem[];
   selectedWarehouse?: string;
   onWarehouseChange?: (whId: string) => void;
-  onReserveItem: (
+  onReserveItem?: (
     item: StockItem,
     qty: number,
     details?: { soNumber?: string; reason?: string; duration?: string }
@@ -386,7 +386,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
   };
 
   const handleConfirmReserve = () => {
-    if (!reserveModalItem) return;
+    if (!reserveModalItem || !onReserveItem) return;
     if (!reserveQty || reserveQty <= 0 || reserveQty > reserveModalItem.availableQty) {
       return;
     }
@@ -872,7 +872,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                   <Ban className="w-3 h-3 text-rose-500" />
                                   <span>Khóa Xuất</span>
                                 </span>
-                              ) : (
+                              ) : onReserveItem ? (
                                 <button
                                   onClick={() => openReserveModal(item)}
                                   disabled={item.availableQty <= 0}
@@ -882,7 +882,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                   <Lock className="w-3 h-3 text-amber-600" />
                                   <span>Giữ Hàng</span>
                                 </button>
-                              )}
+                              ) : null}
                               {onReleaseItem && item.reservedQty > 0 && (
                                 <button
                                   onClick={() => openReleaseModal(item)}
@@ -1137,7 +1137,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-0.5 select-none" title="Khóa giữ chỗ do cách ly/hết hạn">
                                                   <Ban className="w-2.5 h-2.5 text-rose-500" /> Khóa Xuất
                                                 </span>
-                                              ) : (
+                                              ) : onReserveItem ? (
                                                 <button
                                                   onClick={() => openReserveModal(subItem)}
                                                   disabled={subItem.availableQty <= 0}
@@ -1146,7 +1146,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                                                 >
                                                   Giữ Hàng
                                                 </button>
-                                              )}
+                                              ) : null}
                                               {onTransfer && (() => {
                                                 const isBlocked = Boolean(subItem.isExpired || (subItem.batchStatus && subItem.batchStatus !== 'ACTIVE'));
                                                 const movableQty = Math.max(0, (subItem.onHandQty || 0) - (subItem.reservedQty || 0));
@@ -1478,7 +1478,7 @@ export const StockBalanceTable: React.FC<StockBalanceTableProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1.5">
-                              {!item.isExpired && (
+                              {!item.isExpired && onReserveItem && (
                                 <button
                                   onClick={() => openReserveModal(item)}
                                   disabled={item.availableQty <= 0}

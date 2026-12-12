@@ -26,7 +26,7 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'USER_VIEW'))")
     @Operation(summary = "Lấy danh sách tất cả người dùng trong hệ thống", description = "Truy vấn toàn bộ tài khoản người dùng và vai trò RBAC từ cơ sở dữ liệu MySQL")
     public ApiResponse<List<UserResponse>> getAllUsers() {
         log.info("API lay danh sach tat ca nguoi dung");
@@ -35,7 +35,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'USER_VIEW'))")
     @Operation(summary = "Lấy thông tin chi tiết một người dùng", description = "Tìm kiếm người dùng theo mã định danh ID")
     public ApiResponse<UserResponse> getUserById(@PathVariable Long id) {
         log.info("API lay thong tin nguoi dung id: {}", id);
@@ -186,7 +186,7 @@ public class UserController {
     }
 
     @GetMapping("/rbac/matrix")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Lấy ma trận phân quyền chi tiết Role-Permission Matrix", description = "Trả về toàn bộ quyền hạn theo từng phân hệ và vai trò")
     public ApiResponse<List<com.wms.module.identity.dto.response.RbacMatrixResponse>> getRbacMatrix() {
         log.info("API lay ma tran phan quyen RBAC chi tiet");

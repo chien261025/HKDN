@@ -23,7 +23,7 @@ import {
 import { InboundOrder } from '../types';
 import { Pagination } from '../../../components/common';
 import { getWarehouseDisplayName, warehouseService } from '../../masterdata/services/warehouseService';
-import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
+import { canViewCostPrice, formatMaskedPrice, useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 const PAGE_SIZE = 10;
 
@@ -77,6 +77,12 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
   onPrintVoucher,
   onResetWarehouse,
 }) => {
+  const { hasPermission, canViewCostPrice: canViewPriceHook } = useRbacPermissions();
+  const canCreatePo = hasPermission('PO_CREATE');
+  const canReceivePo = hasPermission('PO_RECEIVE');
+  const canPutawayPo = hasPermission('PO_PUTAWAY');
+  const canViewPrice = canViewPriceHook();
+
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [internalStatus, setInternalStatus] = useState<InboundListFilterStatus>('ALL');
@@ -893,15 +899,17 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                         <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                           {isPending && (
                             <>
-                              <button
-                                onClick={() => onReceiveClick(order)}
-                                disabled={busyOrderId === order.id}
-                                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
-                              >
-                                <Truck className="w-3.5 h-3.5 shrink-0" />
-                                <span>Nhận Vào Đệm</span>
-                              </button>
-                              {onCloseOrder && (
+                              {canReceivePo && (
+                                <button
+                                  onClick={() => onReceiveClick(order)}
+                                  disabled={busyOrderId === order.id}
+                                  className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
+                                >
+                                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Nhận Vào Đệm</span>
+                                </button>
+                              )}
+                              {canCreatePo && onCloseOrder && (
                                 <button
                                   onClick={() => onCloseOrder(order)}
                                   disabled={busyOrderId === order.id}
@@ -916,17 +924,19 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                           )}
                           {order.status === 'PARTIALLY_STOCKED' && (
                             <>
-                              <button
-                                onClick={() => onReceiveClick(order)}
-                                disabled={busyOrderId === order.id}
-                                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
-                                title="Nhà cung cấp chở xe tiếp theo tới giao bù"
-                              >
-                                <Truck className="w-3.5 h-3.5 shrink-0" />
-                                <span>Nhận Đợt Tiếp</span>
-                              </button>
+                              {canReceivePo && (
+                                <button
+                                  onClick={() => onReceiveClick(order)}
+                                  disabled={busyOrderId === order.id}
+                                  className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs whitespace-nowrap shrink-0"
+                                  title="Nhà cung cấp chở xe tiếp theo tới giao bù"
+                                >
+                                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Nhận Đợt Tiếp</span>
+                                </button>
+                              )}
 
-                              {onCloseOrder && (qc.totalReceived - qc.totalRejected <= qc.totalStocked) && (
+                              {canCreatePo && onCloseOrder && (qc.totalReceived - qc.totalRejected <= qc.totalStocked) && (
                                 <button
                                   onClick={() => onCloseOrder(order)}
                                   disabled={busyOrderId === order.id}
@@ -939,7 +949,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                               )}
                             </>
                           )}
-                          {(isReceived || (order.status === 'PARTIALLY_STOCKED' && (qc.totalReceived - qc.totalRejected > qc.totalStocked))) && (
+                          {canPutawayPo && (isReceived || (order.status === 'PARTIALLY_STOCKED' && (qc.totalReceived - qc.totalRejected > qc.totalStocked))) && (
                             <>
                               <button
                                 onClick={() => onPutawayClick(order)}
@@ -1031,7 +1041,7 @@ export const InboundOrderList: React.FC<InboundOrderListProps> = ({
                                         )}
                                       </td>
                                       <td className="py-2 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                                        {it.unitPrice ? `${it.unitPrice.toLocaleString('vi-VN')} đ` : '-'}
+                                        {canViewPrice ? (it.unitPrice ? `${it.unitPrice.toLocaleString('vi-VN')} đ` : '-') : '***'}
                                       </td>
                                     </tr>
                                   ))}

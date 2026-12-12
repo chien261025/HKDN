@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ClipboardCheck, Clock, AlertTriangle, CheckCircle2, Plus, Building2, RefreshCw } from 'lucide-react';
 import { AuditSession } from '../types';
 import { warehouseService } from '../../masterdata/services/warehouseService';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 export type AuditFilterStatus = 'ALL' | 'COUNTING' | 'PENDING_REVIEW' | 'RECONCILED';
 
@@ -28,6 +29,8 @@ export const AuditHeader: React.FC<AuditHeaderProps> = ({
   loading = false,
   lastUpdated,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCreateAudit = hasPermission('AUDIT_CREATE');
   const [warehouseList, setWarehouseList] = useState<any[]>([
     { id: 'ALL', code: 'ALL', name: 'Toàn bộ chi nhánh kho (Hệ Thống)' },
   ]);
@@ -120,13 +123,15 @@ export const AuditHeader: React.FC<AuditHeaderProps> = ({
             </div>
           )}
 
-          <button
-            onClick={onOpenCreateModal}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-200 transition-all shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tạo Đợt Kiểm Kê Mới</span>
-          </button>
+          {canCreateAudit && (
+            <button
+              onClick={onOpenCreateModal}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-blue-200 transition-all shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tạo Đợt Kiểm Kê Mới</span>
+            </button>
+          )}
         </div>
       </div>
 

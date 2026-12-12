@@ -36,6 +36,9 @@ apiClient.interceptors.response.use(
         window.location.href = '/login?expired=true';
       }
     }
+    if (error.response?.status === 403 && hadAuthHeader) {
+      window.dispatchEvent(new Event('smart_wms_force_perm_sync'));
+    }
 
     // Tự động giải nén thông điệp lỗi nghiệp vụ từ backend thay vì hiển thị "Request failed with status code 400"
     if (error.response?.data?.message) {

@@ -19,5 +19,12 @@ public class RbacMatrixResponse {
     private boolean adminAllowed;
     private boolean managerAllowed;
     private boolean operatorAllowed;
+    private boolean defaultManagerAllowed;
+    private boolean defaultOperatorAllowed;
+    private boolean managerEditable;
+    private boolean operatorEditable;
+    private String lockReasonManager;
+    private String lockReasonOperator;
+    private java.util.List<String> dependsOn;
 }
 

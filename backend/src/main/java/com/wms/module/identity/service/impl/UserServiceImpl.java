@@ -543,8 +543,15 @@ public class UserServiceImpl implements UserService {
                 .module(p.getModule())
                 .description(p.getDescription())
                 .adminAllowed(true)
-                .managerAllowed(managerPermIds.contains(p.getId()))
-                .operatorAllowed(operatorPermIds.contains(p.getId()))
+                .managerAllowed(com.wms.module.identity.security.RbacPolicy.isManagerEditable(p.getCode()) && managerPermIds.contains(p.getId()))
+                .operatorAllowed(com.wms.module.identity.security.RbacPolicy.isOperatorEditable(p.getCode()) && operatorPermIds.contains(p.getId()))
+                .defaultManagerAllowed(com.wms.module.identity.security.RbacPolicy.isDefaultManagerAllowed(p.getCode()))
+                .defaultOperatorAllowed(com.wms.module.identity.security.RbacPolicy.isDefaultOperatorAllowed(p.getCode()))
+                .managerEditable(com.wms.module.identity.security.RbacPolicy.isManagerEditable(p.getCode()))
+                .operatorEditable(com.wms.module.identity.security.RbacPolicy.isOperatorEditable(p.getCode()))
+                .lockReasonManager(com.wms.module.identity.security.RbacPolicy.getManagerLockReason(p.getCode()))
+                .lockReasonOperator(com.wms.module.identity.security.RbacPolicy.getOperatorLockReason(p.getCode()))
+                .dependsOn(com.wms.module.identity.security.RbacPolicy.getDependencies(p.getCode()))
                 .build())
                 .collect(Collectors.toList());
     }
@@ -563,15 +570,13 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void updateRbacMatrix(UpdateRbacMatrixRequest request) {
         String roleName = userMapper.normalizeRoleName(request.getRoleName());
-        if ("ROLE_ADMIN".equalsIgnoreCase(roleName)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Không thể giới hạn quyền của Quản trị viên tối cao (ROLE_ADMIN)!");
-        }
+        Set<String> targetCodes = new HashSet<>(request.getPermissionCodes() != null ? request.getPermissionCodes() : Collections.emptyList());
+        com.wms.module.identity.security.RbacPolicy.validateMatrixUpdate(roleName, targetCodes);
 
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy vai trò: " + roleName));
 
         List<Permission> allPermissions = permissionRepository.findAll();
-        Set<String> targetCodes = new HashSet<>(request.getPermissionCodes() != null ? request.getPermissionCodes() : Collections.emptyList());
 
         Set<Permission> assigned = allPermissions.stream()
                 .filter(p -> targetCodes.contains(p.getCode()))

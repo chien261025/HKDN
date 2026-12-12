@@ -234,8 +234,15 @@ class OutboundStockUnitTest {
         verify(ledgers).save(any());
     }
 
+    private void stubLocalPartner() {
+        when(suppliers.findAll()).thenReturn(List.of(
+                com.wms.module.masterdata.entity.Supplier.builder().id(1L).code("CUST-1").name("Local partner")
+                        .build()));
+    }
+
     @Test
     void createRejectsQuantityAboveAvailableAndDuplicateProducts() {
+        stubLocalPartner();
         Product activeProduct = Product.builder().id(1L).sku("P1").name("P1").isActive(true).businessStatus("ACTIVE")
                 .build();
         when(products.findAll()).thenReturn(List.of(activeProduct));
@@ -254,6 +261,7 @@ class OutboundStockUnitTest {
 
     @Test
     void createDoesNotDeductStockOrTrustClientAllocatedQuantity() {
+        stubLocalPartner();
         Product activeProduct = Product.builder().id(1L).sku("P1").name("P1").isActive(true).businessStatus("ACTIVE")
                 .build();
         when(products.findAll()).thenReturn(List.of(activeProduct));

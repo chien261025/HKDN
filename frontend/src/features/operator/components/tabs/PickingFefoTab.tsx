@@ -4,6 +4,7 @@ import { operatorService, OutboundOrderDto, PickListItemResponseDto } from '../.
 import { PickingOrderSelector } from './PickingOrderSelector';
 import { PickingStepCard } from './PickingStepCard';
 import { soundEffects } from '../../utils/soundEffects';
+import { useRbacPermissions } from '../../../auth/utils/permissionUtils';
 
 interface PickingFefoTabProps {
   onOpenScanner: () => void;
@@ -18,6 +19,10 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
   onClearScannedCode,
   isCompact,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canPick = hasPermission('SO_PICK');
+  const canDispatch = hasPermission('SO_DISPATCH');
+
   const [orders, setOrders] = useState<OutboundOrderDto[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OutboundOrderDto | null>(null);
   const [pickSteps, setPickSteps] = useState<PickListItemResponseDto[]>([]);
@@ -167,6 +172,11 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
   }, [scannedCode, pickSteps, selectedOrder, onClearScannedCode]);
 
   const handleConfirmStep = async (index: number) => {
+    if (!canPick) {
+      soundEffects.playErrorBuzz();
+      setNotice({ msg: 'Tài khoản chưa được cấp quyền lấy hàng (SO_PICK).', type: 'error' });
+      return;
+    }
     soundEffects.playSuccessBeep();
     const updated = pickSteps.map((s, idx) => (idx === index ? { ...s, picked: true } : s));
     setPickSteps(updated);
@@ -345,7 +355,7 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
                 ))
               )}
 
-              {allStepsPicked && selectedOrder.status !== 'DISPATCHED' && (
+              {canDispatch && allStepsPicked && selectedOrder.status !== 'DISPATCHED' && (
                 <div className="pt-2 animate-in fade-in">
                   <button
                     type="button"

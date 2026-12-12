@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { UserRole } from '../types';
-import { isRouteAllowedForRole } from '../../users/data/rbacModulesData';
+import { hasRouteAccess, useRbacPermissions } from '../utils/permissionUtils';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -11,6 +11,7 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles, routePath }) => {
+  useRbacPermissions();
   const location = useLocation();
   const session = authService.getCurrentSession();
   const token = localStorage.getItem('smart_wms_token');
@@ -45,7 +46,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
 
   // 4. Kiểm tra phân quyền động theo RBAC Matrix (routePath hoặc location.pathname)
   const targetPath = routePath || location.pathname;
-  if (!isRouteAllowedForRole(targetPath, session.role)) {
+  if (!hasRouteAccess(targetPath, session)) {
     if (session.role === 'ROLE_OPERATOR') {
       return <Navigate to="/operator" replace />;
     }

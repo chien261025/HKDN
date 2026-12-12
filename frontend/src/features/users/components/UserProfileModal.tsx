@@ -1,6 +1,7 @@
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import { X, User, KeyRound, Laptop, CheckCircle2, AlertCircle } from 'lucide-react';
 import { AuthSession } from '../../auth/types';
+import { apiClient } from '../../../services/api';
 import { ProfileInfoTab } from './profile/ProfileInfoTab';
 import { ChangePasswordTab } from './profile/ChangePasswordTab';
 import { ActiveSessionsTab } from './profile/ActiveSessionsTab';
@@ -20,6 +21,27 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [, startTransition] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [liveEmail, setLiveEmail] = useState<string | undefined>(session.email);
+
+  useEffect(() => {
+    setLiveEmail(session.email);
+    if (!isOpen || session.email) return;
+    let cancelled = false;
+    apiClient
+      .get('/auth/me')
+      .then((res) => {
+        const fetchedEmail = res.data?.data?.email;
+        if (!cancelled && fetchedEmail) {
+          setLiveEmail(fetchedEmail);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, session.email]);
+
+  const effectiveSession: AuthSession = { ...session, email: liveEmail };
 
   const handleTabChange = (tab: 'INFO' | 'CHANGE_PASSWORD' | 'SESSIONS') => {
     setErrorMessage(null);
@@ -67,7 +89,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-mono mt-0.5">
-                @{session.username} • {session.email || `${session.username}@smartwms.vn`}
+                @{effectiveSession.username} • {effectiveSession.email || 'Chưa cập nhật email'}
               </p>
             </div>
           </div>
@@ -134,7 +156,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         {/* Scrollable Tab Contents with GPU transition */}
         <div className="overflow-y-auto flex-1">
           <div key={activeTab} className="tab-panel-transition">
-            {activeTab === 'INFO' && <ProfileInfoTab session={session} />}
+            {activeTab === 'INFO' && <ProfileInfoTab session={effectiveSession} />}
             {activeTab === 'CHANGE_PASSWORD' && (
               <ChangePasswordTab
                 username={session.username}

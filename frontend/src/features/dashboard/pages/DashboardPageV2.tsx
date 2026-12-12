@@ -55,7 +55,7 @@ import { AuditSession } from '../../audit/types';
 import { warehouseService } from '../../masterdata/services/warehouseService';
 import { WarehouseItem } from '../../masterdata/types';
 import { authService } from '../../auth/services/authService';
-import { canViewCostPrice } from '../../auth/utils/permissionUtils';
+import { canViewCostPrice, useRbacPermissions } from '../../auth/utils/permissionUtils';
 import { userService } from '../../users/services/userService';
 import { UserAccount, AuditLogEntry } from '../../users/types';
 
@@ -207,11 +207,12 @@ export const DashboardPage: React.FC = () => {
   const [taskFilterTab, setTaskFilterTab] = useState<'ALL' | 'SO' | 'PO' | 'AUDIT'>('ALL');
   const [taskSearchKeyword, setTaskSearchKeyword] = useState<string>('');
 
-  // Phân quyền vai trò người dùng (Tuân thủ SoD - IT Admin không làm nghiệp vụ kho)
-  const session = authService.getCurrentSession();
+  // Phân quyền vai trò & permission động người dùng (Tuân thủ SoD - IT Admin không làm nghiệp vụ kho)
+  const { session, hasPermission, hasAnyPermission, canViewCostPrice: canViewPriceHook } = useRbacPermissions();
   const isManager = session?.role === 'ROLE_WAREHOUSE_MANAGER' || session?.role === 'ROLE_MANAGER';
   const isAdmin = session?.role === 'ROLE_ADMIN';
-  const canSeePrice = canViewCostPrice(session);
+  const canSeePrice = canViewPriceHook();
+  const canShowQuickCreate = hasAnyPermission(['PO_CREATE', 'SO_CREATE', 'INVENTORY_TRANSFER', 'AUDIT_CREATE']);
   const [adminViewMode, setAdminViewMode] = useState<'SYSTEM' | 'OPERATIONS'>(() => {
     return isAdmin ? 'SYSTEM' : 'OPERATIONS';
   });
@@ -299,12 +300,12 @@ export const DashboardPage: React.FC = () => {
         productsRes,
         auditsRes,
       ] = await Promise.allSettled([
-        inboundService.getInboundOrders(),
-        outboundService.getOutboundOrders(),
-        inventoryService.getInventoryBalances(),
+        hasPermission('PO_VIEW') ? inboundService.getInboundOrders() : Promise.resolve([]),
+        hasPermission('SO_VIEW') ? outboundService.getOutboundOrders() : Promise.resolve([]),
+        hasPermission('INVENTORY_VIEW') ? inventoryService.getInventoryBalances() : Promise.resolve([]),
         locationService.getLocations(),
         productService.getProducts(),
-        auditService.getAuditSessions(),
+        hasPermission('AUDIT_VIEW') ? auditService.getAuditSessions() : Promise.resolve([]),
       ]);
 
       const inbound = inboundRes.status === 'fulfilled' ? inboundRes.value : [];
@@ -1358,57 +1359,69 @@ export const DashboardPage: React.FC = () => {
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
 
-            <div className="relative">
-              <button
-                onClick={() => setShowActionDropdown((prev) => !prev)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2563EB] px-4.5 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <Plus className="h-4.5 w-4.5" />
-                <span>+ Tạo nghiệp vụ</span>
-                <ChevronDown className="h-4 w-4 text-blue-200" />
-              </button>
+            {canShowQuickCreate && (
+              <div className="relative">
+                <button
+                  onClick={() => setShowActionDropdown((prev) => !prev)}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2563EB] px-4.5 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <Plus className="h-4.5 w-4.5" />
+                  <span>+ Tạo nghiệp vụ</span>
+                  <ChevronDown className="h-4 w-4 text-blue-200" />
+                </button>
 
               {showActionDropdown && (
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setShowActionDropdown(false)} />
                   <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-[#E2E8F0] bg-white py-2 shadow-lg">
-                    <Link
-                      to="/inbound?create=true"
-                      onClick={() => setShowActionDropdown(false)}
-                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
-                    >
-                      <Truck className="h-4.5 w-4.5 text-emerald-600" />
-                      <span>Tạo đơn nhập kho</span>
-                    </Link>
-                    <Link
-                      to="/outbound?create=true"
-                      onClick={() => setShowActionDropdown(false)}
-                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
-                    >
-                      <Package className="h-4.5 w-4.5 text-rose-600" />
-                      <span>Tạo đơn xuất kho</span>
-                    </Link>
-                    <Link
-                      to="/inventory?tab=transfer&action=transfer"
-                      onClick={() => setShowActionDropdown(false)}
-                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
-                    >
-                      <ArrowRightLeft className="h-4.5 w-4.5 text-amber-600" />
-                      <span>Yêu cầu điều chuyển</span>
-                    </Link>
-                    <div className="my-1.5 border-t border-[#E2E8F0]" />
-                    <Link
-                      to="/audit?create=true"
-                      onClick={() => setShowActionDropdown(false)}
-                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
-                    >
-                      <ClipboardCheck className="h-4.5 w-4.5 text-blue-600" />
-                      <span>Mở đợt kiểm kê</span>
-                    </Link>
+                    {hasPermission('PO_CREATE') && (
+                      <Link
+                        to="/inbound?create=true"
+                        onClick={() => setShowActionDropdown(false)}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
+                      >
+                        <Truck className="h-4.5 w-4.5 text-emerald-600" />
+                        <span>Tạo đơn nhập kho</span>
+                      </Link>
+                    )}
+                    {hasPermission('SO_CREATE') && (
+                      <Link
+                        to="/outbound?create=true"
+                        onClick={() => setShowActionDropdown(false)}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
+                      >
+                        <Package className="h-4.5 w-4.5 text-rose-600" />
+                        <span>Tạo đơn xuất kho</span>
+                      </Link>
+                    )}
+                    {hasPermission('INVENTORY_TRANSFER') && (
+                      <Link
+                        to="/inventory?tab=transfer&action=transfer"
+                        onClick={() => setShowActionDropdown(false)}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
+                      >
+                        <ArrowRightLeft className="h-4.5 w-4.5 text-amber-600" />
+                        <span>Yêu cầu điều chuyển</span>
+                      </Link>
+                    )}
+                    {hasPermission('AUDIT_CREATE') && (
+                      <>
+                        <div className="my-1.5 border-t border-[#E2E8F0]" />
+                        <Link
+                          to="/audit?create=true"
+                          onClick={() => setShowActionDropdown(false)}
+                          className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563EB] transition-colors"
+                        >
+                          <ClipboardCheck className="h-4.5 w-4.5 text-blue-600" />
+                          <span>Mở đợt kiểm kê</span>
+                        </Link>
+                      </>
+                    )}
                   </div>
                 </>
               )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </header>

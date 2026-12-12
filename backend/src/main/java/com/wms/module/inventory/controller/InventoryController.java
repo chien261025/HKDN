@@ -32,6 +32,7 @@ public class InventoryController {
     private final com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
 
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Xem bảng cân đối tồn kho thực tế", description = "Trả về số lượng On-hand (vật lý), Reserved (đang giữ), Available (khả dụng) kèm thông tin chi tiết Sản phẩm, Ô kệ, Lô hàng")
     public ApiResponse<List<com.wms.module.inventory.dto.response.InventoryBalanceResponse>> getInventoryBalances(
             @RequestParam(required = false) Long warehouseId) {
@@ -40,12 +41,14 @@ public class InventoryController {
     }
 
     @GetMapping("/closing-balances")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     public ApiResponse<List<com.wms.module.order.dto.response.OutboundStockResponse>> getClosingBalances(
             @RequestParam(required = false) Long warehouseId) {
         return ApiResponse.success(inventoryQueryService.getClosingBalances(warehouseId));
     }
 
     @GetMapping("/alerts/safety-stock")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Cảnh báo Tồn kho an toàn & Điểm tái đặt hàng (Safety Stock Alert & ROP)",
                description = "Quét toàn bộ sản phẩm trong kho, phát hiện các mặt hàng có tồn khả dụng chạm ngưỡng Tồn an toàn hoặc Điểm đặt hàng lại (ROP).")
     public ApiResponse<List<com.wms.module.inventory.dto.response.SafetyStockAlertResponse>> getSafetyStockAlerts(
@@ -55,6 +58,7 @@ public class InventoryController {
     }
 
     @GetMapping("/alerts/expiring")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Cảnh báo Lô hàng Hết hạn & Cận date (Expiring Batches - FEFO)",
                description = "Phát hiện các lô hàng đã quá hạn hoặc còn dưới 45 ngày sử dụng để ưu tiên xuất hàng FEFO hoặc cách ly.")
     public ApiResponse<List<com.wms.module.inventory.dto.response.ExpiringBatchAlertResponse>> getExpiringBatchAlerts(
@@ -64,6 +68,7 @@ public class InventoryController {
     }
 
     @GetMapping("/alerts/slow-moving")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Cảnh báo Hàng tồn lâu & Chậm luân chuyển (Dead Stock / Slow-Moving)",
                description = "Phát hiện các mặt hàng nằm trong kho trên 45 ngày không phát sinh xuất bán, gây ứ đọng diện tích và vốn.")
     public ApiResponse<List<com.wms.module.inventory.dto.response.SlowMovingStockAlertResponse>> getSlowMovingStockAlerts(
@@ -73,6 +78,7 @@ public class InventoryController {
     }
 
     @GetMapping("/ledger")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'STOCK_LEDGER_VIEW'))")
     @Operation(summary = "Lấy lịch sử sổ cái thẻ kho bất biến", description = "Truy vấn sổ cái chi tiết theo Mặt hàng, Vị trí, Lô hàng hoặc Mã giao dịch")
     public ApiResponse<List<com.wms.module.inventory.dto.response.StockLedgerResponse>> getRecentStockLedger(
             @RequestParam(required = false) Long warehouseId,
@@ -87,6 +93,7 @@ public class InventoryController {
     }
 
     @GetMapping("/ledger/reference/{referenceCode}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'STOCK_LEDGER_VIEW'))")
     @Operation(summary = "Truy vấn sổ cái theo mã chứng từ tham chiếu", description = "Xem 2 vế đối ứng của lệnh điều chuyển hoặc toàn bộ chứng từ đơn xuất/nhập")
     public ApiResponse<List<com.wms.module.inventory.dto.response.StockLedgerResponse>> getLedgerByReference(
             @PathVariable String referenceCode) {
@@ -95,7 +102,7 @@ public class InventoryController {
     }
 
     @PutMapping("/batches/{id}/quarantine")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Cách ly lô hàng (Quarantine Batch)", description = "Khóa lô hàng quá hạn hoặc có dấu hiệu hư hỏng, không cho phép cấp phát xuất kho")
     public ApiResponse<String> quarantineBatch(@PathVariable Long id, @RequestParam(required = false) String reason) {
         inventoryQueryService.quarantineBatch(id, reason);
@@ -103,6 +110,7 @@ public class InventoryController {
     }
 
     @GetMapping("/audit")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'AUDIT_VIEW'))")
     @Operation(summary = "Lấy danh sách các đợt kiểm kê kho", description = "Trả về các phiên kiểm kê mù định kỳ, có hỗ trợ lọc theo chi nhánh kho")
     public ApiResponse<List<com.wms.module.inventory.dto.response.InventoryAuditResponse>> getAllAudits(
             @RequestParam(required = false) Long warehouseId) {
@@ -111,6 +119,7 @@ public class InventoryController {
     }
 
     @GetMapping("/audit/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'AUDIT_VIEW'))")
     @Operation(summary = "Xem chi tiết một đợt kiểm kê kho", description = "Trả về thông tin phiên kiểm kê kèm danh sách ô kệ và kết quả đếm")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> getAuditById(@PathVariable Long id) {
         com.wms.module.inventory.dto.response.InventoryAuditResponse audit = inventoryAuditService.getAuditById(id);
@@ -118,7 +127,7 @@ public class InventoryController {
     }
 
     @PostMapping("/audit/preview")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'AUDIT_CREATE'))")
     @Operation(summary = "Xem trước phạm vi kiểm kê kho", description = "Tính toán số lượng vị trí, SKU và dòng tồn kho theo cấu hình phạm vi")
     public ApiResponse<com.wms.module.inventory.dto.response.AuditScopePreviewResponse> previewScope(
             @Valid @RequestBody com.wms.module.inventory.dto.request.AuditScopePreviewRequest request) {
@@ -127,7 +136,7 @@ public class InventoryController {
     }
 
     @PostMapping("/audit")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'AUDIT_CREATE'))")
     @Operation(summary = "Khởi tạo đợt kiểm kê mới", description = "Tạo phiên kiểm kê theo phạm vi kho, Zone, Bin hoặc SKU")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> createAudit(
             @Valid @RequestBody com.wms.module.inventory.dto.request.CreateAuditRequest request) {
@@ -136,7 +145,7 @@ public class InventoryController {
     }
 
     @PostMapping("/audit/{id}/count")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'AUDIT_COUNT'))")
     @Operation(summary = "Ghi nhận kết quả đếm kiểm kê thực tế tại ô kệ", 
                description = "Cập nhật số lượng đếm thực tế của kiểm kê mù, tính toán chênh lệch")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> recordCount(
@@ -150,7 +159,7 @@ public class InventoryController {
     }
 
     @PostMapping("/audit/{id}/recount")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'AUDIT_COUNT'))")
     @Operation(summary = "Ghi nhận kết quả đếm lại dòng sai lệch", description = "Đếm lại vòng 2 và đối chiếu với số dư hệ thống")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> recountItem(
             @PathVariable Long id,
@@ -163,7 +172,7 @@ public class InventoryController {
     }
 
     @PutMapping("/audit/{id}/reconcile")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'AUDIT_APPROVE'))")
     @Operation(summary = "Phê duyệt đối soát cân chỉnh kiểm kê", description = "Duyệt kết quả kiểm kê, tự động sinh phiếu điều chỉnh kho và ghi sổ cái bất biến")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> reconcileAudit(@PathVariable Long id) {
         com.wms.module.inventory.dto.response.InventoryAuditResponse saved = inventoryAuditService.reconcileAudit(id);
@@ -171,7 +180,7 @@ public class InventoryController {
     }
 
     @PutMapping("/audit/{id}/cancel")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'AUDIT_CREATE'))")
     @Operation(summary = "Hủy đợt kiểm kê", description = "Hủy đợt kiểm kê đang thực hiện hoặc chưa phê duyệt (khi tồn thực tế đã biến động)")
     public ApiResponse<com.wms.module.inventory.dto.response.InventoryAuditResponse> cancelAudit(
             @PathVariable Long id,
@@ -181,7 +190,7 @@ public class InventoryController {
     }
 
     @PostMapping("/reserve")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Giữ hàng thủ công với Khóa bi quan (Pessimistic Locking)",
                description = "Giữ hàng an toàn trong Database Transaction, chống Race Condition khi nhiều nhân viên cùng xuất 1 lúc")
     public ApiResponse<Map<String, Object>> reserveStock(@Valid @RequestBody ReserveStockRequest request) {
@@ -215,7 +224,7 @@ public class InventoryController {
     }
 
     @PostMapping("/release")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'INVENTORY_VIEW'))")
     @Operation(summary = "Giải phóng giữ chỗ thủ công",
                description = "Nhả số lượng giữ chỗ thủ công (chặn giải phóng phần tồn đang gắn chặt với đơn xuất SO đang xử lý)")
     public ApiResponse<Map<String, Object>> releaseReservedStock(@Valid @RequestBody ReserveStockRequest request) {
@@ -246,7 +255,7 @@ public class InventoryController {
     }
 
     @GetMapping("/transfers")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_TRANSFER'))")
     @Operation(summary = "Lấy lịch sử điều chuyển nội bộ giữa các ô kệ", description = "Trả về danh sách các đợt chuyển hàng trong kho (hỗ trợ lọc theo chi nhánh kho)")
     public ApiResponse<List<com.wms.module.inventory.dto.response.StockTransferResponse>> getAllTransfers(
             @RequestParam(required = false) Long warehouseId) {
@@ -255,7 +264,7 @@ public class InventoryController {
     }
 
     @PostMapping("/transfers")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'INVENTORY_TRANSFER'))")
     @Operation(summary = "Thực hiện điều chuyển tồn kho giữa 2 ô kệ",
                description = "Trừ tồn ô nguồn, cộng tồn ô đích, khóa dòng dữ liệu chống race condition và tự động ghi 2 bút toán đối ứng vào sổ cái")
     public ApiResponse<com.wms.module.inventory.dto.response.StockTransferResponse> executeTransfer(

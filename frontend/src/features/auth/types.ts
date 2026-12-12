@@ -10,6 +10,7 @@ export interface AuthSession {
   mustChangePassword?: boolean;
   email?: string;
   loginAt?: string;
+  permissions?: string[];
 }
 
 export interface DemoAccount {

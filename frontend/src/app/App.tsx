@@ -38,9 +38,11 @@ const AppContent: React.FC = () => {
       const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
       if (token && location.pathname !== '/login' && !isVerifying) {
         isVerifying = true;
-        authService
-          .checkSessionStatus()
-          .then((status) => {
+        Promise.all([
+          authService.checkSessionStatus(),
+          authService.refreshMyPermissions(),
+        ])
+          .then(([status]) => {
             if (!status.active) {
               localStorage.removeItem(STORAGE_KEYS.TOKEN);
               localStorage.removeItem(STORAGE_KEYS.SESSION);
@@ -54,8 +56,19 @@ const AppContent: React.FC = () => {
       }
     };
 
+    const syncPermissionsOnly = () => {
+      const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+      if (token && location.pathname !== '/login') {
+        authService.refreshMyPermissions().catch(() => {});
+      }
+    };
+
+    // Đồng bộ ngay quyền RBAC mới nhất khi vào trang hoặc chuyển route
+    syncPermissionsOnly();
+
     // Kiểm tra ngay lập tức khi người dùng click/focus vào tab
     window.addEventListener('focus', verifySession);
+    window.addEventListener('smart_wms_force_perm_sync', syncPermissionsOnly);
 
     // Đồng bộ đa tab: tự động văng ngay nếu tab khác hủy token
     const handleStorageChange = (e: StorageEvent) => {
@@ -65,11 +78,12 @@ const AppContent: React.FC = () => {
     };
     window.addEventListener('storage', handleStorageChange);
 
-    // Nhịp tim Heartbeat kiểm tra phiên thời gian thực định kỳ (mỗi 30s)
-    const interval = setInterval(verifySession, 30000);
+    // Nhịp tim Heartbeat kiểm tra phiên & quyền thời gian thực định kỳ (mỗi 15s)
+    const interval = setInterval(verifySession, 15000);
 
     return () => {
       window.removeEventListener('focus', verifySession);
+      window.removeEventListener('smart_wms_force_perm_sync', syncPermissionsOnly);
       window.removeEventListener('storage', handleStorageChange);
       clearInterval(interval);
     };

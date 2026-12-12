@@ -27,6 +27,7 @@ import { Pagination } from '../../../components/common';
 import { OutboundFilterStatus } from './OutboundHeader';
 import { cleanOutboundText } from '../services/outboundService';
 import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 const PAGE_SIZE = 10;
 
@@ -68,6 +69,11 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
   onOpenOrderLedger,
   onDiagnoseOrder,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCreateSo = hasPermission('SO_CREATE');
+  const canPickSo = hasPermission('SO_PICK');
+  const canDispatchSo = hasPermission('SO_DISPATCH');
+
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilterType>('ALL');
@@ -545,29 +551,33 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
                         )}
                         {isPending && (
                           <>
-                            <button
-                              onClick={() => onAllocateAndLock(order.id)}
-                              className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
-                              title="Tự động tìm lô cận hạn và khóa giữ tồn kho (Reservation)"
-                            >
-                              <Lock className="w-3.5 h-3.5" />
-                              <span>Phân Bổ Lô</span>
-                            </button>
-                            <button
-                              onClick={() => onCancelOrder(order.id)}
-                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                              title="Hủy đơn xuất kho"
-                            >
-                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                              <span>Hủy</span>
-                            </button>
+                            {canCreateSo && (
+                              <>
+                                <button
+                                  onClick={() => onAllocateAndLock(order.id)}
+                                  className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
+                                  title="Tự động tìm lô cận hạn và khóa giữ tồn kho (Reservation)"
+                                >
+                                  <Lock className="w-3.5 h-3.5" />
+                                  <span>Phân Bổ Lô</span>
+                                </button>
+                                <button
+                                  onClick={() => onCancelOrder(order.id)}
+                                  className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                                  title="Hủy đơn xuất kho"
+                                >
+                                  <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                  <span>Hủy</span>
+                                </button>
+                              </>
+                            )}
                           </>
                         )}
 
                         {/* 2. Giai đoạn ALLOCATED: Đã giữ hàng -> Thực hiện Picking */}
                         {isAllocated && (
                           <>
-                            {onStartPicking && (
+                            {canPickSo && onStartPicking && (
                               <button
                                 onClick={() => onStartPicking(order)}
                                 className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
@@ -587,29 +597,33 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
                                 <span>Lộ Trình</span>
                               </button>
                             )}
-                            <button
-                              onClick={() => onCancelOrder(order.id)}
-                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                              title="Hủy đơn xuất và giải phóng hàng đã giữ"
-                            >
-                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                              <span>Hủy</span>
-                            </button>
+                            {canCreateSo && (
+                              <button
+                                onClick={() => onCancelOrder(order.id)}
+                                className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                                title="Hủy đơn xuất và giải phóng hàng đã giữ"
+                              >
+                                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                <span>Hủy</span>
+                              </button>
+                            )}
                           </>
                         )}
 
                         {/* 3. Giai đoạn PICKING: Đã gom hàng xong -> Xuất kho bàn giao xe tải */}
                         {isPicking && (
                           <>
-                            <button
-                              onClick={() => onDispatchOrder(order.id)}
-                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
-                              title="Xuất kho bàn giao xe tải và cập nhật tồn kho thực tế"
-                            >
-                              <Truck className="w-3.5 h-3.5" />
-                              <span>Xuất Kho &amp; Giao Xe</span>
-                            </button>
-                            {onStartPicking && (
+                            {canDispatchSo && (
+                              <button
+                                onClick={() => onDispatchOrder(order.id)}
+                                className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
+                                title="Xuất kho bàn giao xe tải và cập nhật tồn kho thực tế"
+                              >
+                                <Truck className="w-3.5 h-3.5" />
+                                <span>Xuất Kho &amp; Giao Xe</span>
+                              </button>
+                            )}
+                            {canPickSo && onStartPicking && (
                               <button
                                 onClick={() => onStartPicking(order)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-2xs"
@@ -629,14 +643,16 @@ export const OutboundOrderTable: React.FC<OutboundOrderTableProps> = ({
                                 <span>Lộ Trình</span>
                               </button>
                             )}
-                            <button
-                              onClick={() => onCancelOrder(order.id)}
-                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                              title="Hủy đơn xuất và giải phóng hàng đã nhặt về kệ"
-                            >
-                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                              <span>Hủy</span>
-                            </button>
+                            {canCreateSo && (
+                              <button
+                                onClick={() => onCancelOrder(order.id)}
+                                className="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                                title="Hủy đơn xuất và giải phóng hàng đã nhặt về kệ"
+                              >
+                                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                                <span>Hủy</span>
+                              </button>
+                            )}
                           </>
                         )}
 

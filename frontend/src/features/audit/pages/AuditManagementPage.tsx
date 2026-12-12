@@ -10,6 +10,7 @@ import { auditService } from '../services/auditService';
 import { warehouseService } from '../../masterdata/services/warehouseService';
 import { useNotifications } from '../../notifications/context/NotificationContext';
 import { authService } from '../../auth/services/authService';
+import { hasPermission } from '../../auth/utils/permissionUtils';
 
 export const AuditManagementPage: React.FC = () => {
   const { addToast } = useNotifications();
@@ -22,7 +23,7 @@ export const AuditManagementPage: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   useEffect(() => {
-    if (searchParams.get('create') === 'true') {
+    if (searchParams.get('create') === 'true' && hasPermission('AUDIT_CREATE')) {
       setIsCreateModalOpen(true);
     }
   }, [searchParams]);

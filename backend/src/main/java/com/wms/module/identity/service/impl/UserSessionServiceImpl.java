@@ -81,9 +81,12 @@ public class UserSessionServiceImpl implements UserSessionService {
     public List<UserSessionResponse> getUserSessions(Long userId, String currentToken) {
         String currentHash = (currentToken != null && !currentToken.isBlank()) ? hashToken(currentToken) : "";
         List<UserSession> sessions = sessionRepository.findByUserIdOrderByLastActiveAtDesc(userId);
+        List<Warehouse> warehouses = warehouseRepository.findAll();
 
         return sessions.stream().map(s -> {
             boolean isCurrent = s.getTokenHash() != null && s.getTokenHash().equals(currentHash);
+            Warehouse matchedWarehouse = findMatchingWarehouse(s.getIpAddress(), warehouses);
+            boolean isWarehouseNet = matchedWarehouse != null;
             return UserSessionResponse.builder()
                     .id(s.getId())
                     .userId(userId)
@@ -96,8 +99,26 @@ public class UserSessionServiceImpl implements UserSessionService {
                     .isCurrentSession(isCurrent)
                     .isActive(s.getIsActive())
                     .revokedReason(s.getRevokedReason())
+                    .isWarehouseNetwork(isWarehouseNet)
+                    .warehouseName(isWarehouseNet ? matchedWarehouse.getName() : null)
+                    .networkLabel(isWarehouseNet
+                            ? "Mạng Nội Bộ (" + matchedWarehouse.getCode() + ")"
+                            : "Mạng Ngoài (Remote)")
                     .build();
         }).toList();
+    }
+
+    private Warehouse findMatchingWarehouse(String ipAddress, List<Warehouse> warehouses) {
+        if (ipAddress == null || ipAddress.isBlank() || warehouses == null) {
+            return null;
+        }
+        for (Warehouse wh : warehouses) {
+            if (Boolean.FALSE.equals(wh.getIsActive())) continue;
+            if (com.wms.module.identity.util.DeviceDetectorUtil.matchesTrustedIps(ipAddress, wh.getTrustedIps())) {
+                return wh;
+            }
+        }
+        return null;
     }
 
     @Override

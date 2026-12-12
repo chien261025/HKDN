@@ -15,11 +15,13 @@ export interface AuthTokenData {
   tokenType: string;
   username: string;
   fullName: string;
+  email?: string;
   role: string;
   expiresIn: number;
   mustChangePassword?: boolean;
   primaryWarehouse?: string;
   assignedWarehouse?: string;
+  permissions?: string[];
 }
 
 export interface ApiResponse<T> {
@@ -60,10 +62,13 @@ export const authService = {
       token: data.accessToken,
       username: data.username,
       fullName: data.fullName,
+      email: data.email,
       role: data.role as UserRole,
-      warehouse: warehouse || data.primaryWarehouse || data.assignedWarehouse || 'Chi nhánh kho mặc định',
+      warehouse: warehouse || data.assignedWarehouse || data.primaryWarehouse || 'Chi nhánh kho mặc định',
+      loginAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + (data.expiresIn || 86400000)).toISOString(),
       mustChangePassword: data.mustChangePassword,
+      permissions: Array.isArray(data.permissions) ? data.permissions : [],
     };
     
     localStorage.setItem('smart_wms_session', JSON.stringify(session));
@@ -109,6 +114,34 @@ export const authService = {
       return res.data.data;
     } catch {
       return { active: true, maxConcurrentDevices: 2 };
+    }
+  },
+
+  /**
+   * Đồng bộ quyền hạn RBAC thực tế từ Backend để phản ánh ngay khi Admin chỉnh sửa ma trận phân quyền
+   */
+  async refreshMyPermissions(): Promise<string[] | null> {
+    const token = localStorage.getItem('smart_wms_token');
+    if (!token) return null;
+    try {
+      const res = await apiClient.get<ApiResponse<string[]>>('/auth/me/permissions');
+      const perms = Array.isArray(res.data?.data) ? res.data.data : [];
+      const current = this.getCurrentSession();
+      if (current) {
+        const prev = Array.isArray(current.permissions) ? current.permissions : null;
+        const changed =
+          !prev ||
+          prev.length !== perms.length ||
+          perms.some((p, idx) => prev[idx] !== p);
+        if (changed) {
+          const updated: AuthSession = { ...current, permissions: perms };
+          localStorage.setItem('smart_wms_session', JSON.stringify(updated));
+          window.dispatchEvent(new Event('smart_wms_rbac_updated'));
+        }
+      }
+      return perms;
+    } catch {
+      return null;
     }
   },
 

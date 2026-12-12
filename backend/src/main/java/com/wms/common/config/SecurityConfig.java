@@ -115,9 +115,18 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(
+        java.util.List<String> origins = new java.util.ArrayList<>(List.of(
                 "http://localhost:*",
-                "http://127.0.0.1:*"));
+                "http://127.0.0.1:*",
+                "http://192.168.*",
+                "http://192.168.*:*",
+                "http://10.*",
+                "http://10.*:*"));
+        for (int secondOctet = 16; secondOctet <= 31; secondOctet++) {
+            origins.add("http://172." + secondOctet + ".*");
+            origins.add("http://172." + secondOctet + ".*:*");
+        }
+        configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With",
                 "X-Device-Fingerprint", "X-Device-Name", "X-Device-Type"));

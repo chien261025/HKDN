@@ -22,7 +22,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/smartquery")
 @RequiredArgsConstructor
-@org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.hasAny(authentication, 'REPORT_VIEW', 'INVENTORY_VIEW'))")
 @Tag(name = "6. Trợ Lý Gemini AI & Text-to-SQL AST", description = "APIs Trợ lý Gemini AI phân tích nguyên nhân sự cố xuất/tồn kho (Function Calling) và kiểm duyệt SQL AST")
 public class SmartQueryController {
 

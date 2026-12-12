@@ -10,6 +10,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import { OutboundOrder } from '../types';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 interface OutboundMobileCardsProps {
   orders: OutboundOrder[];
@@ -32,6 +33,11 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
   onStartPicking,
   onOpenVoucher,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCreateSo = hasPermission('SO_CREATE');
+  const canPickSo = hasPermission('SO_PICK');
+  const canDispatchSo = hasPermission('SO_DISPATCH');
+
   if (orders.length === 0) {
     return <div className="text-center py-8 text-xs text-slate-400">Không có đơn xuất kho nào.</div>;
   }
@@ -129,7 +135,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-              {isPending && (
+              {isPending && canCreateSo && (
                 <button
                   onClick={() => onAllocateAndLock(order.id)}
                   className="flex-1 py-2 px-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
@@ -138,7 +144,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                   <span>Phân Bổ Lô</span>
                 </button>
               )}
-              {isAllocated && onStartPicking && (
+              {isAllocated && canPickSo && onStartPicking && (
                 <button
                   onClick={() => onStartPicking(order)}
                   className="flex-1 py-2 px-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
@@ -147,7 +153,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                   <span>Lấy Hàng</span>
                 </button>
               )}
-              {isPicking && (
+              {isPicking && canDispatchSo && (
                 <button
                   onClick={() => onDispatchOrder(order.id)}
                   className="flex-1 py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
@@ -181,7 +187,7 @@ export const OutboundMobileCards: React.FC<OutboundMobileCardsProps> = ({
                 <Eye className="w-3.5 h-3.5 text-slate-500" />
                 <span>Chi Tiết</span>
               </button>
-              {(isPending || isAllocated || isPicking) && (
+              {canCreateSo && (isPending || isAllocated || isPicking) && (
                 <button
                   onClick={() => onCancelOrder(order.id)}
                   className="py-2 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold shadow-2xs transition-colors flex items-center justify-center gap-1 cursor-pointer"

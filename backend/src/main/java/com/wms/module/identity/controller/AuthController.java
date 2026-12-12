@@ -137,12 +137,40 @@ public class AuthController {
             userSessionService.registerSession(user, token, dev.deviceName(), dev.deviceType(), clientIp, loc);
         }
 
+        String primaryWarehouse = null;
+        String assignedWarehouse = null;
+        if (user != null) {
+            var accesses = userWarehouseAccessRepository.findByUserId(user.getId());
+            if (accesses != null && !accesses.isEmpty()) {
+                var whNames = accesses.stream()
+                        .map(a -> a.getWarehouse() != null ? a.getWarehouse().getName() : null)
+                        .filter(name -> name != null && !name.isBlank())
+                        .distinct()
+                        .toList();
+                if (!whNames.isEmpty()) {
+                    assignedWarehouse = String.join(", ", whNames);
+                    primaryWarehouse = accesses.stream()
+                            .filter(a -> Boolean.TRUE.equals(a.getIsPrimary()) && a.getWarehouse() != null)
+                            .map(a -> a.getWarehouse().getName())
+                            .findFirst()
+                            .orElse(whNames.get(0));
+                }
+            } else if ("ROLE_ADMIN".equals(roleName)) {
+                primaryWarehouse = "Tất cả chi nhánh kho";
+                assignedWarehouse = "Tất cả chi nhánh kho";
+            }
+        }
+
         AuthTokenResponse response = AuthTokenResponse.builder()
                 .accessToken(token)
                 .tokenType("Bearer")
                 .username(user != null ? user.getUsername() : inputKey)
                 .fullName(fullName)
+                .email(user != null ? user.getEmail() : null)
+                .primaryWarehouse(primaryWarehouse)
+                .assignedWarehouse(assignedWarehouse)
                 .role(roleName)
+                .permissions(user != null ? com.wms.module.identity.security.RbacPolicy.resolveEffectivePermissions(user) : java.util.List.of())
                 .expiresIn(SecurityConstants.JWT_EXPIRATION_MS)
                 .mustChangePassword(user != null && Boolean.TRUE.equals(user.getMustChangePassword()))
                 .build();
@@ -169,6 +197,27 @@ public class AuthController {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
         }
         return ApiResponse.success(MessageConstants.PROFILE_LOAD_SUCCESS, user);
+    }
+
+    @GetMapping("/me/permissions")
+    @Operation(summary = "Đồng bộ danh sách mã quyền RBAC hiện hành của chính mình")
+    public ApiResponse<java.util.List<String>> getMyPermissions(HttpServletRequest httpRequest) {
+        String authHeader = httpRequest.getHeader(SecurityConstants.HEADER_AUTHORIZATION);
+        if (authHeader == null || !authHeader.startsWith(SecurityConstants.TOKEN_PREFIX)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
+        }
+        String token = authHeader.substring(SecurityConstants.TOKEN_PREFIX.length());
+        if (!jwtTokenProvider.validateToken(token) || userSessionService.isTokenRevoked(token)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
+        }
+        String username = jwtTokenProvider.getUsernameFromToken(token);
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, MessageConstants.ERR_USER_NOT_FOUND));
+        if (Boolean.FALSE.equals(user.getIsActive())
+                || (user.getExpiresAt() != null && user.getExpiresAt().isBefore(Instant.now()))) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, MessageConstants.ERR_UNAUTHORIZED);
+        }
+        return ApiResponse.success(com.wms.module.identity.security.RbacPolicy.resolveEffectivePermissions(user));
     }
 
     @PostMapping("/logout")

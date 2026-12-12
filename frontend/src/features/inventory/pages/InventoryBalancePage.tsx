@@ -14,11 +14,22 @@ import { WarehouseClosingBalances } from '../components/WarehouseClosingBalances
 
 import { warehouseService, getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 import { GeminiAssistantDrawer } from '../../smartquery/components/GeminiAssistantDrawer';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 export const InventoryBalancePage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'balance' | 'ledger' | 'transfer' | 'alerts'>('balance');
+  const { hasPermission } = useRbacPermissions();
+  const canViewInv = hasPermission('INVENTORY_VIEW');
+  const canViewLedger = hasPermission('STOCK_LEDGER_VIEW');
+  const canTransferInv = hasPermission('INVENTORY_TRANSFER');
+
+  const [activeTab, setActiveTab] = useState<'balance' | 'ledger' | 'transfer' | 'alerts'>(() => {
+    if (canViewInv) return 'balance';
+    if (canViewLedger) return 'ledger';
+    if (canTransferInv) return 'transfer';
+    return 'balance';
+  });
   const [, startTransition] = useTransition();
 
   // Bộ lọc tương tác qua 4 thẻ KPI tổng quan
@@ -51,14 +62,29 @@ export const InventoryBalancePage: React.FC = () => {
   useEffect(() => {
     const tab = searchParams.get('tab');
     if (tab && ['balance', 'ledger', 'transfer', 'alerts'].includes(tab)) {
-      setActiveTab(tab as any);
+      if ((tab === 'balance' || tab === 'alerts') && canViewInv) setActiveTab(tab as any);
+      else if (tab === 'ledger' && canViewLedger) setActiveTab('ledger');
+      else if (tab === 'transfer' && canTransferInv) setActiveTab('transfer');
     } else if (tab === 'outbound') {
       navigate('/outbound', { replace: true });
     }
-    if (searchParams.get('action') === 'transfer') {
+    if (searchParams.get('action') === 'transfer' && canTransferInv) {
       setShowTransferModal(true);
     }
-  }, [searchParams, navigate]);
+  }, [searchParams, navigate, canViewInv, canViewLedger, canTransferInv]);
+
+  useEffect(() => {
+    if ((activeTab === 'balance' || activeTab === 'alerts') && !canViewInv) {
+      if (canViewLedger) setActiveTab('ledger');
+      else if (canTransferInv) setActiveTab('transfer');
+    } else if (activeTab === 'ledger' && !canViewLedger) {
+      if (canViewInv) setActiveTab('balance');
+      else if (canTransferInv) setActiveTab('transfer');
+    } else if (activeTab === 'transfer' && !canTransferInv) {
+      if (canViewInv) setActiveTab('balance');
+      else if (canViewLedger) setActiveTab('ledger');
+    }
+  }, [activeTab, canViewInv, canViewLedger, canTransferInv]);
 
   // Bộ chọn kho dùng chung toàn trang - Khởi tạo từ active warehouse
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(() => {
@@ -115,6 +141,7 @@ export const InventoryBalancePage: React.FC = () => {
   };
 
   const loadStockData = (explicitWhId?: number | null) => {
+    if (!canViewInv) return;
     const whId = resolveWhId(explicitWhId);
     setLoadingStocks(true);
     Promise.all([inventoryService.getInventoryBalances(whId), inventoryService.getClosingBalances(whId)])
@@ -130,6 +157,7 @@ export const InventoryBalancePage: React.FC = () => {
   };
 
   const loadAlertData = (explicitWhId?: number | null) => {
+    if (!canViewInv) return;
     const whId = resolveWhId(explicitWhId);
     setLoadingAlerts(true);
     setErrorAlerts(false);
@@ -151,6 +179,7 @@ export const InventoryBalancePage: React.FC = () => {
   };
 
   const loadLedgers = (explicitWhId?: number | null) => {
+    if (!canViewLedger) return;
     const whId = resolveWhId(explicitWhId);
     inventoryService
       .getRecentLedger({ warehouseId: whId })
@@ -162,6 +191,7 @@ export const InventoryBalancePage: React.FC = () => {
   };
 
   const loadTransfers = async (explicitWhId?: number | null) => {
+    if (!canTransferInv) return;
     const whId = resolveWhId(explicitWhId);
     setLoadingTransfers(true);
     try {
@@ -543,69 +573,77 @@ export const InventoryBalancePage: React.FC = () => {
 
       {/* Horizontal Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto no-scrollbar">
-        <button
-          onClick={() => handleTabChange('balance')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'balance'
-              ? 'border-blue-600 text-blue-700 bg-blue-50/50 rounded-t-lg'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-          }`}
-        >
-          <Layers className="w-4 h-4 text-slate-500" />
-          <span>Tồn Kho Thực Tế</span>
-          <span className="px-1.5 py-0.2 rounded-full text-2xs bg-slate-100 text-slate-600 font-mono">
-            {stocks.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('ledger')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-all ${
-            activeTab === 'ledger'
-              ? 'border-indigo-600 text-indigo-700 bg-indigo-50/50 rounded-t-lg'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-          }`}
-        >
-          <Clock className="w-4 h-4 text-slate-500" />
-          <span>Thẻ Kho Xuất Nhập</span>
-          <span className="px-1.5 py-0.2 rounded-full text-2xs bg-indigo-100 text-indigo-700 font-mono">
-            {ledgers.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('alerts')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'alerts'
-              ? 'border-rose-600 text-rose-700 bg-rose-50/40 rounded-t-lg'
-              : 'border-transparent text-slate-600 hover:text-rose-700 hover:border-rose-300'
-          }`}
-        >
-          <ShieldAlert className="w-4 h-4 text-rose-500" />
-          <span>Cảnh Báo Tồn Kho</span>
-          {totalAlertsCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-2xs bg-rose-600 text-white font-mono font-bold">
-              {totalAlertsCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => handleTabChange('transfer')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'transfer'
-              ? 'border-blue-600 text-blue-700 bg-blue-50/50 rounded-t-lg'
-              : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-          }`}
-        >
-          <ArrowRightLeft className="w-4 h-4 text-slate-500" />
-          <span>Lịch Sử Điều Chuyển</span>
-          {transfers.length > 0 && (
+        {canViewInv && (
+          <button
+            onClick={() => handleTabChange('balance')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'balance'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/50 rounded-t-lg'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+            }`}
+          >
+            <Layers className="w-4 h-4 text-slate-500" />
+            <span>Tồn Kho Thực Tế</span>
             <span className="px-1.5 py-0.2 rounded-full text-2xs bg-slate-100 text-slate-600 font-mono">
-              {transfers.length}
+              {stocks.length}
             </span>
-          )}
-        </button>
+          </button>
+        )}
+
+        {canViewLedger && (
+          <button
+            onClick={() => handleTabChange('ledger')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer transition-all ${
+              activeTab === 'ledger'
+                ? 'border-indigo-600 text-indigo-700 bg-indigo-50/50 rounded-t-lg'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+            }`}
+          >
+            <Clock className="w-4 h-4 text-slate-500" />
+            <span>Thẻ Kho Xuất Nhập</span>
+            <span className="px-1.5 py-0.2 rounded-full text-2xs bg-indigo-100 text-indigo-700 font-mono">
+              {ledgers.length}
+            </span>
+          </button>
+        )}
+
+        {canViewInv && (
+          <button
+            onClick={() => handleTabChange('alerts')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'alerts'
+                ? 'border-rose-600 text-rose-700 bg-rose-50/40 rounded-t-lg'
+                : 'border-transparent text-slate-600 hover:text-rose-700 hover:border-rose-300'
+            }`}
+          >
+            <ShieldAlert className="w-4 h-4 text-rose-500" />
+            <span>Cảnh Báo Tồn Kho</span>
+            {totalAlertsCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-2xs bg-rose-600 text-white font-mono font-bold">
+                {totalAlertsCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {canTransferInv && (
+          <button
+            onClick={() => handleTabChange('transfer')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'transfer'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/50 rounded-t-lg'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+            }`}
+          >
+            <ArrowRightLeft className="w-4 h-4 text-slate-500" />
+            <span>Lịch Sử Điều Chuyển</span>
+            {transfers.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-2xs bg-slate-100 text-slate-600 font-mono">
+                {transfers.length}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Thông Báo */}
@@ -633,15 +671,15 @@ export const InventoryBalancePage: React.FC = () => {
 
       {/* Render Nội dung Tab */}
       <div key={activeTab} className="tab-panel-transition">
-        {activeTab === 'balance' && (
+        {activeTab === 'balance' && canViewInv && (
           <StockBalanceTable
             stocks={stocks}
             selectedWarehouse={selectedWarehouse}
             onWarehouseChange={handleWarehouseChange}
-            onReserveItem={handleReserveFromTable}
-            onReleaseItem={handleReleaseFromTable}
-            onViewLedger={handleViewLedgerFromTable}
-            onTransfer={handleOpenTransfer}
+            onReserveItem={canViewInv ? handleReserveFromTable : undefined}
+            onReleaseItem={canViewInv ? handleReleaseFromTable : undefined}
+            onViewLedger={canViewLedger ? handleViewLedgerFromTable : undefined}
+            onTransfer={canTransferInv ? handleOpenTransfer : undefined}
             activeKpiFilter={kpiFilter}
             onKpiFilterChange={(f) => setKpiFilter(f)}
           />

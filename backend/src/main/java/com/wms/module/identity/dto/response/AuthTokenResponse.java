@@ -27,6 +27,18 @@ public class AuthTokenResponse {
     @Schema(description = "Vai trò trong hệ thống", example = "ROLE_WAREHOUSE_MANAGER")
     private String role;
 
+    @Schema(description = "Danh sách mã quyền chi tiết thực tế theo RBAC Matrix")
+    private java.util.List<String> permissions;
+
+    @Schema(description = "Email công vụ", example = "manager01@smartwms.vn")
+    private String email;
+
+    @Schema(description = "Kho chính phụ trách", example = "Kho Tổng Tân Bình - TP.HCM")
+    private String primaryWarehouse;
+
+    @Schema(description = "Danh sách kho được phân quyền", example = "Kho Tổng Tân Bình - TP.HCM")
+    private String assignedWarehouse;
+
     @Schema(description = "Thời gian hết hạn của Token (mili-giây)", example = "86400000")
     private Long expiresIn;
 

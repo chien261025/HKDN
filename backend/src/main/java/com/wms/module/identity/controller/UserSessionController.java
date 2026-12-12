@@ -107,7 +107,7 @@ public class UserSessionController {
     }
 
     @GetMapping("/trusted-networks")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'USER_VIEW'))")
     @Operation(summary = "Lấy danh sách dải IP mạng nội bộ của các nhà kho")
     public ApiResponse<List<com.wms.module.masterdata.entity.Warehouse>> getTrustedNetworks() {
         return ApiResponse.success("Lấy danh sách mạng kho thành công", sessionService.getTrustedNetworks());

@@ -3,6 +3,7 @@ import { PackagePlus, Clock, Truck, CheckCircle2, Plus, Building2 } from 'lucide
 import { InboundOrder } from '../types';
 import { warehouseService } from '../../masterdata/services/warehouseService';
 import { WarehouseItem } from '../../masterdata/types';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 export type InboundFilterStatus = 'ALL' | 'PENDING' | 'RECEIVED' | 'PARTIALLY_STOCKED' | 'STOCKED' | 'SHORT_CLOSED' | 'QC_ISSUE';
 
@@ -24,6 +25,8 @@ export const InboundHeader: React.FC<InboundHeaderProps> = ({
   onOpenCreateModal,
 }) => {
   const [warehouses, setWarehouses] = useState<WarehouseItem[]>([]);
+  const { hasPermission } = useRbacPermissions();
+  const canCreatePo = hasPermission('PO_CREATE');
 
   useEffect(() => {
     warehouseService
@@ -101,13 +104,15 @@ export const InboundHeader: React.FC<InboundHeaderProps> = ({
             </div>
           )}
 
-          <button
-            onClick={onOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-xs shadow-blue-200 transition-all shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ Tạo Đơn Nhập Kho</span>
-          </button>
+          {canCreatePo && (
+            <button
+              onClick={onOpenCreateModal}
+              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white rounded-xl text-xs sm:text-sm font-bold shadow-xs shadow-blue-200 transition-all shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Tạo Đơn Nhập Kho</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -25,7 +25,7 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModule, setSelectedModule] = useState('ALL');
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
   const loadMatrix = async () => {
     setLoading(true);
@@ -59,30 +59,81 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
   if (!isOpen) return null;
 
   const togglePermission = (permissionCode: string, role: 'manager' | 'operator') => {
-    setMatrix((prev) =>
-      prev.map((item) => {
-        if (item.code !== permissionCode) return item;
-        if (role === 'manager') {
-          return { ...item, managerAllowed: !item.managerAllowed };
-        } else {
-          return { ...item, operatorAllowed: !item.operatorAllowed };
+    const targetItem = matrix.find((item) => item.code === permissionCode);
+    if (!targetItem) return;
+
+    const editable = role === 'manager' ? targetItem.managerEditable !== false : targetItem.operatorEditable !== false;
+    if (!editable) {
+      const reason = role === 'manager' ? targetItem.lockReasonManager : targetItem.lockReasonOperator;
+      setFeedback({
+        type: 'info',
+        message: reason || 'Quyền này được khóa cố định theo chính sách bảo mật và phân tách nhiệm vụ (SoD).',
+      });
+      return;
+    }
+
+    const field = role === 'manager' ? 'managerAllowed' : 'operatorAllowed';
+    const editableField = role === 'manager' ? 'managerEditable' : 'operatorEditable';
+    const nextValue = !targetItem[field];
+    const autoToggled: string[] = [];
+
+    setMatrix((prev) => {
+      const updated = prev.map((item) => ({ ...item }));
+      const setAllowed = (code: string, val: boolean) => {
+        const entry = updated.find((m) => m.code === code);
+        if (entry && entry[editableField] !== false) {
+          if (entry[field] !== val) {
+            entry[field] = val;
+            if (code !== permissionCode) autoToggled.push(code);
+          }
         }
-      })
-    );
+      };
+
+      setAllowed(permissionCode, nextValue);
+
+      if (nextValue) {
+        (targetItem.dependsOn || []).forEach((parentCode) => setAllowed(parentCode, true));
+      } else {
+        updated.forEach((child) => {
+          if (child[field] && Array.isArray(child.dependsOn) && child.dependsOn.includes(permissionCode)) {
+            setAllowed(child.code, false);
+          }
+        });
+      }
+      return updated;
+    });
+
+    if (autoToggled.length > 0) {
+      setFeedback({
+        type: 'info',
+        message: nextValue
+          ? `Đã tự động bật quyền nền (${autoToggled.join(', ')}) đi kèm với ${permissionCode}.`
+          : `Đã tự động tắt quyền phụ thuộc (${autoToggled.join(', ')}) khi thu hồi ${permissionCode}.`,
+      });
+    } else {
+      setFeedback(null);
+    }
   };
 
   const handleSave = async () => {
     setSaving(true);
     setFeedback(null);
     try {
-      const managerCodes = matrix.filter((m) => m.managerAllowed).map((m) => m.code);
-      const operatorCodes = matrix.filter((m) => m.operatorAllowed).map((m) => m.code);
+      const managerCodes = matrix
+        .filter((m) => m.managerAllowed && m.managerEditable !== false)
+        .map((m) => m.code);
+      const operatorCodes = matrix
+        .filter((m) => m.operatorAllowed && m.operatorEditable !== false)
+        .map((m) => m.code);
 
       await userService.updateRbacMatrix('ROLE_WAREHOUSE_MANAGER', managerCodes);
       await userService.updateRbacMatrix('ROLE_OPERATOR', operatorCodes);
 
-      setFeedback({ type: 'success', message: 'Đã lưu cấu hình ma trận phân quyền thành công!' });
-      setTimeout(() => setFeedback(null), 4000);
+      await loadMatrix();
+      window.dispatchEvent(new Event('smart_wms_force_perm_sync'));
+      window.dispatchEvent(new Event('smart_wms_rbac_updated'));
+      setFeedback({ type: 'success', message: 'Đã lưu cấu hình ma trận phân quyền thành công! Hệ thống áp dụng ngay lập tức.' });
+      setTimeout(() => setFeedback(null), 5000);
     } catch (err: any) {
       console.error('Lỗi lưu ma trận quyền:', err);
       setFeedback({ type: 'error', message: err.message || 'Không thể lưu thay đổi phân quyền!' });
@@ -92,7 +143,24 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
   };
 
   const handleResetDefaults = () => {
-    loadMatrix();
+    setMatrix((prev) =>
+      prev.map((item) => ({
+        ...item,
+        managerAllowed:
+          item.managerEditable === false
+            ? false
+            : item.defaultManagerAllowed ?? true,
+        operatorAllowed:
+          item.operatorEditable === false
+            ? false
+            : item.defaultOperatorAllowed ?? true,
+      }))
+    );
+    setFeedback({
+      type: 'info',
+      message:
+        'Đã nạp cấu hình mặc định chuẩn hệ thống (Trưởng kho: 18 quyền, Thủ kho: 10 quyền PDA). Bấm "Lưu Ma Trận Quyền" để áp dụng!',
+    });
   };
 
   const modules = ['ALL', ...Array.from(new Set(matrix.map((m) => m.module)))];
@@ -159,11 +227,15 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
             className={`mx-6 mt-4 p-3 rounded-xl flex items-center gap-2 text-xs font-semibold shrink-0 ${
               feedback.type === 'success'
                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : feedback.type === 'info'
+                ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
                 : 'bg-rose-50 text-rose-800 border border-rose-200'
             }`}
           >
             {feedback.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            ) : feedback.type === 'info' ? (
+              <Info className="w-4 h-4 shrink-0 text-indigo-600" />
             ) : (
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             )}
@@ -245,7 +317,14 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
 
                       <td className="py-3 px-3 align-top">
                         <div className="font-bold text-slate-900 text-xs">{item.name}</div>
-                        <div className="font-mono text-2xs text-indigo-600 mt-0.5">{item.code}</div>
+                        <div className="font-mono text-2xs text-indigo-600 mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span>{item.code}</span>
+                          {item.dependsOn && item.dependsOn.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-sans text-[10px] border border-slate-200">
+                              Cần: {item.dependsOn.join(', ')}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-slate-500 text-2xs mt-1">{item.description}</div>
                       </td>
 
@@ -256,34 +335,56 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
                         </div>
                       </td>
 
-                      {/* Manager Column: Toggleable */}
+                      {/* Manager Column */}
                       <td className="py-3 px-3 align-middle text-center">
-                        <button
-                          type="button"
-                          onClick={() => togglePermission(item.code, 'manager')}
-                          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
-                            item.managerAllowed
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-400 border border-slate-300 hover:bg-slate-200'
-                          }`}
-                        >
-                          {item.managerAllowed && <Check className="w-4 h-4" />}
-                        </button>
+                        {item.managerEditable === false ? (
+                          <button
+                            type="button"
+                            disabled
+                            title={item.lockReasonManager || 'Quyền cố định chỉ dành cho Quản trị viên'}
+                            className="w-7 h-7 rounded-lg inline-flex items-center justify-center bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-75"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => togglePermission(item.code, 'manager')}
+                            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
+                              item.managerAllowed
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-400 border border-slate-300 hover:bg-slate-200'
+                            }`}
+                          >
+                            {item.managerAllowed && <Check className="w-4 h-4" />}
+                          </button>
+                        )}
                       </td>
 
-                      {/* Operator Column: Toggleable */}
+                      {/* Operator Column */}
                       <td className="py-3 px-3 align-middle text-center">
-                        <button
-                          type="button"
-                          onClick={() => togglePermission(item.code, 'operator')}
-                          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
-                            item.operatorAllowed
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-400 border border-slate-300 hover:bg-slate-200'
-                          }`}
-                        >
-                          {item.operatorAllowed && <Check className="w-4 h-4" />}
-                        </button>
+                        {item.operatorEditable === false ? (
+                          <button
+                            type="button"
+                            disabled
+                            title={item.lockReasonOperator || 'Bị khóa để bảo vệ phân tách nhiệm vụ (SoD) và bảo mật dữ liệu'}
+                            className="w-7 h-7 rounded-lg inline-flex items-center justify-center bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-75"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => togglePermission(item.code, 'operator')}
+                            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
+                              item.operatorAllowed
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-400 border border-slate-300 hover:bg-slate-200'
+                            }`}
+                          >
+                            {item.operatorAllowed && <Check className="w-4 h-4" />}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -306,10 +407,11 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
             <button
               onClick={handleResetDefaults}
               disabled={saving || loading}
+              title="Đặt lại toàn bộ quyền về cấu hình mặc định chuẩn của hệ thống"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Khôi phục</span>
+              <span>Khôi phục mặc định</span>
             </button>
             <button
               onClick={handleSave}

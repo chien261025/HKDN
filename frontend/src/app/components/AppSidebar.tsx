@@ -20,7 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import { AuthSession } from '../../features/auth/types';
-import { isRouteAllowedForRole } from '../../features/users/data/rbacModulesData';
+import { authService } from '../../features/auth/services/authService';
+import { hasRouteAccess } from '../../features/auth/utils/permissionUtils';
 
 interface AppSidebarProps {
   isSidebarCollapsed: boolean;
@@ -218,11 +219,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         {/* Navigation Groups */}
         <nav className="flex-1 px-3 py-2 space-y-4 overflow-y-auto overflow-x-hidden scrollbar-none">
           {navGroups.map((group, groupIdx) => {
+            const liveSession = authService.getCurrentSession() || session;
             const visibleItems = group.items.filter((item) => {
-              if (item.requiredRole && item.requiredRole !== session.role) {
+              if (item.requiredRole && item.requiredRole !== liveSession.role) {
                 return false;
               }
-              return isRouteAllowedForRole(item.path, session.role);
+              return hasRouteAccess(item.path, liveSession);
             });
             if (visibleItems.length === 0) return null;
 

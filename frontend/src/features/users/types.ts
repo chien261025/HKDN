@@ -69,6 +69,13 @@ export interface RbacMatrixItem {
   adminAllowed: boolean;
   managerAllowed: boolean;
   operatorAllowed: boolean;
+  defaultManagerAllowed?: boolean;
+  defaultOperatorAllowed?: boolean;
+  managerEditable?: boolean;
+  operatorEditable?: boolean;
+  lockReasonManager?: string | null;
+  lockReasonOperator?: string | null;
+  dependsOn?: string[];
 }
 
 export interface AuditLogEntry {

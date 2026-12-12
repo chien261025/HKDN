@@ -57,6 +57,7 @@ public class OrderController {
     private final com.wms.module.identity.service.WarehouseAccessService warehouseAccessService;
 
     @GetMapping("/inbound")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'PO_VIEW'))")
     @Operation(summary = "Lấy danh sách đơn nhập hàng PO", description = "Trả về danh sách đơn đặt mua hàng từ nhà cung cấp, hỗ trợ lọc theo kho")
     public ApiResponse<List<InboundOrder>> getAllInboundOrders(@RequestParam(required = false) Long warehouseId) {
         boolean showPrice = warehouseAccessService.canViewPrices();
@@ -108,7 +109,7 @@ public class OrderController {
 
     @PostMapping("/inbound")
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'PO_CREATE'))")
 
     @Operation(summary = "Tạo mới đơn nhập hàng PO", description = "Tạo mới đơn nhập hàng từ nhà cung ứng với danh sách sản phẩm và số lượng")
 
@@ -121,7 +122,7 @@ public class OrderController {
     }
 
     @PutMapping("/inbound/{id}/receive")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'PO_RECEIVE'))")
     @Operation(summary = "Ghi số thực nhận, số lỗi và lô theo từng dòng PO")
     public ApiResponse<InboundOrder> receiveInboundOrder(@PathVariable Long id, @Valid @RequestBody ReceiveInboundRequest request) {
         InboundOrder order = inboundService.receiveInboundOrder(id, request);
@@ -132,7 +133,7 @@ public class OrderController {
     }
 
     @PutMapping("/inbound/{id}/close")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'PO_CREATE'))")
     @Operation(summary = "Đóng đơn nhập kho và hủy phần thừa")
     public ApiResponse<InboundOrder> closeInboundOrder(
             @PathVariable Long id,
@@ -145,7 +146,7 @@ public class OrderController {
     }
 
     @PostMapping("/inbound/putaway")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'PO_PUTAWAY'))")
     @Operation(summary = "Thực hiện cất hàng lên ô kệ (Put-away Execution)",
                description = "Chuyển hàng từ khu đệm Staging lên ô kệ, tăng số lượng On-hand và ghi sổ cái bất biến.")
     public ApiResponse<InboundOrder> executePutaway(@Valid @RequestBody com.wms.module.order.dto.request.ExecutePutawayRequest request) {
@@ -157,6 +158,7 @@ public class OrderController {
     }
 
     @GetMapping("/outbound")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'SO_VIEW'))")
     @Operation(summary = "Lấy danh sách đơn xuất hàng SO", description = "Trả về danh sách đơn bán hàng xuất kho, hỗ trợ lọc theo warehouseId")
     public ApiResponse<List<com.wms.module.order.dto.response.OutboundOrderResponse>> getAllOutboundOrders(
             @RequestParam(required = false) Long warehouseId) {
@@ -164,12 +166,14 @@ public class OrderController {
     }
 
     @GetMapping("/outbound/partners")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.hasAny(authentication, 'SO_VIEW', 'INVENTORY_VIEW'))")
     public ApiResponse<List<com.wms.module.masterdata.entity.Supplier>> getOutboundPartners(
             @RequestParam(required = false) Long warehouseId) {
         return ApiResponse.success(outboundService.getWarehousePartners(warehouseId));
     }
 
     @GetMapping("/outbound/available-products")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.hasAny(authentication, 'SO_VIEW', 'INVENTORY_VIEW'))")
     public ApiResponse<List<com.wms.module.order.dto.response.OutboundStockResponse>> getOutboundProducts(
             @RequestParam(required = false) Long warehouseId,
             @RequestParam(defaultValue = "false") boolean includeUnavailable) {
@@ -180,7 +184,7 @@ public class OrderController {
 
     @PostMapping("/outbound")
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'SO_CREATE'))")
 
     @Operation(summary = "Tạo mới đơn xuất hàng SO", description = "Tạo mới đơn xuất hàng bán cho khách hàng")
 
@@ -193,7 +197,7 @@ public class OrderController {
 
 
     @PutMapping("/outbound/{id}/allocate-fefo")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'SO_CREATE'))")
     @Operation(summary = "Thuật toán cấp phát lô tự động theo FEFO cho đơn xuất SO", 
                description = "Tự động phân bổ các lô hàng có hạn sử dụng gần nhất (First Expired, First Out) và khóa giữ tồn kho an toàn.")
     public ApiResponse<com.wms.module.order.dto.response.OutboundOrderResponse> allocateOutboundOrderFefo(@PathVariable Long id) {
@@ -201,7 +205,7 @@ public class OrderController {
     }
 
     @PutMapping(value = {"/outbound/{id}/confirm-picking", "/outbound/{id}/start-picking"})
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'SO_PICK'))")
     @Operation(summary = "Xác nhận hoàn tất lấy hàng (Picking Confirmation)",
                description = "Chuyển trạng thái đơn sang PICKING khi nhân viên bắt đầu hoặc hoàn tất nhặt hàng theo lộ trình ô kệ.")
     public ApiResponse<com.wms.module.order.dto.response.OutboundOrderResponse> confirmPickingOutboundOrder(
@@ -214,7 +218,7 @@ public class OrderController {
 
     @PutMapping("/outbound/{id}/dispatch")
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'SO_DISPATCH'))")
 
     @Operation(summary = "Xuất kho và bàn giao vận chuyển đơn SO", description = "Chuyển trạng thái đơn thành DISPATCHED")
 
@@ -228,7 +232,7 @@ public class OrderController {
 
     @PutMapping("/outbound/{id}/cancel")
 
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'SO_CREATE'))")
 
     @Operation(summary = "Hủy đơn xuất kho và giải phóng hàng đã giữ (Release Reservation)",
 
@@ -243,7 +247,7 @@ public class OrderController {
 
 
     @PostMapping("/inbound/suggest-location")
-    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER', 'OPERATOR')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.hasAny(authentication, 'PO_VIEW', 'PO_PUTAWAY'))")
     @Operation(summary = "Thuật toán gợi ý ô kệ cất hàng (Put-away Algorithm)",
 
                description = "Nhập phân khu và trọng lượng. Hệ thống tự động phân tích: nếu hàng nặng (>100kg) sẽ ưu tiên xếp vào tầng trệt S01 để an toàn.")

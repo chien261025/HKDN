@@ -29,7 +29,7 @@ import org.springframework.http.ResponseEntity;
 @RestController
 @RequestMapping("/reports")
 @RequiredArgsConstructor
-@org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasRole('WAREHOUSE_MANAGER') and @rbac.has(authentication, 'REPORT_VIEW'))")
 @Tag(name = "7. Báo Cáo & Kết Xuất Excel (RabbitMQ Async)", description = "APIs đẩy tác vụ xuất file ngầm vào RabbitMQ và stream Excel SXSSFWorkbook")
 public class ReportJobController {
 

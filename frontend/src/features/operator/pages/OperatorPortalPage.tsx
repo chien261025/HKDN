@@ -18,6 +18,7 @@ import {
   Smartphone,
   Maximize2,
   ScanLine,
+  Lock,
 } from 'lucide-react';
 import { OperatorHeader } from '../components/OperatorHeader';
 import { InboundStagingTab } from '../components/tabs/InboundStagingTab';
@@ -28,6 +29,7 @@ import { BlindCountTab } from '../components/tabs/BlindCountTab';
 import { CameraBarcodeScanner } from '../../../components/scanner/CameraBarcodeScanner';
 import { UserProfileModal } from '../../users/components/UserProfileModal';
 import { authService } from '../../auth/services/authService';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 import { OperatorTab } from '../types';
 import { soundEffects } from '../utils/soundEffects';
 import {
@@ -39,6 +41,13 @@ import {
 } from '../services/operatorService';
 
 export const OperatorPortalPage: React.FC = () => {
+  const { hasPermission, hasAnyPermission } = useRbacPermissions();
+  const canStaging = hasPermission('PO_RECEIVE');
+  const canPutaway = hasPermission('PO_PUTAWAY');
+  const canPickingOrDispatch = hasAnyPermission(['SO_PICK', 'SO_DISPATCH']);
+  const canTransfer = hasPermission('INVENTORY_TRANSFER');
+  const canAuditCount = hasPermission('AUDIT_COUNT');
+
   const [activeTab, setActiveTab] = useState<OperatorTab>('STAGING');
   const [showScanner, setShowScanner] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -216,6 +225,7 @@ export const OperatorPortalPage: React.FC = () => {
       shortcut: '1',
       badge: 'Cửa Nhập',
       color: 'blue',
+      allowed: canStaging,
     },
     {
       id: 'PUTAWAY' as OperatorTab,
@@ -225,6 +235,7 @@ export const OperatorPortalPage: React.FC = () => {
       shortcut: '2',
       badge: 'Cất Kệ',
       color: 'indigo',
+      allowed: canPutaway,
     },
     {
       id: 'PICKING' as OperatorTab,
@@ -234,6 +245,7 @@ export const OperatorPortalPage: React.FC = () => {
       shortcut: '3',
       badge: 'Xuất Kho',
       color: 'amber',
+      allowed: canPickingOrDispatch,
     },
     {
       id: 'TRANSFER' as OperatorTab,
@@ -243,6 +255,7 @@ export const OperatorPortalPage: React.FC = () => {
       shortcut: '4',
       badge: 'Nội Bộ',
       color: 'purple',
+      allowed: canTransfer,
     },
     {
       id: 'AUDIT' as OperatorTab,
@@ -252,8 +265,17 @@ export const OperatorPortalPage: React.FC = () => {
       shortcut: '5',
       badge: 'Đối Soát',
       color: 'emerald',
+      allowed: canAuditCount,
     },
   ];
+
+  const visibleTabs = tabList.filter((t) => t.allowed);
+
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+    }
+  }, [canStaging, canPutaway, canPickingOrDispatch, canTransfer, canAuditCount, activeTab, visibleTabs.length]);
 
   return (
     <div className="min-h-screen bg-slate-100/90 text-slate-900 flex flex-col justify-between relative selection:bg-blue-600 selection:text-white">
@@ -274,7 +296,7 @@ export const OperatorPortalPage: React.FC = () => {
       <nav aria-label="Các phân hệ nghiệp vụ thủ kho" className="bg-white border-b border-slate-200 sticky top-[73px] z-30 shadow-2xs select-none">
         <div className="max-w-7xl mx-auto px-2 sm:px-4">
           <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2 no-scrollbar">
-            {tabList.map((t) => {
+            {visibleTabs.map((t) => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
               return (
@@ -319,46 +341,60 @@ export const OperatorPortalPage: React.FC = () => {
             : 'max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-6'
         }`}>
           <div className={displayMode === 'PDA' ? 'bg-white rounded-3xl border border-slate-300 shadow-2xl p-4 sm:p-5 overflow-hidden' : ''}>
-            {activeTab === 'STAGING' && (
-              <InboundStagingTab
-                onOpenScanner={() => handleOpenScanner()}
-                scannedCode={scannedCode}
-                onClearScannedCode={() => setScannedCode(null)}
-                isCompact={isCompact}
-              />
-            )}
-            {activeTab === 'PUTAWAY' && (
-              <PutawayTab
-                onOpenScanner={() => handleOpenScanner()}
-                scannedCode={scannedCode}
-                onClearScannedCode={() => setScannedCode(null)}
-                isCompact={isCompact}
-              />
-            )}
-            {activeTab === 'PICKING' && (
-              <PickingFefoTab
-                onOpenScanner={() => handleOpenScanner()}
-                scannedCode={scannedCode}
-                onClearScannedCode={handleClearScannedCode}
-                isCompact={isCompact}
-              />
-            )}
-            {activeTab === 'TRANSFER' && (
-              <StockTransferTab
-                onOpenScanner={handleOpenScanner}
-                scannedCode={scannedCode}
-                onClearScannedCode={() => setScannedCode(null)}
-                activeScanTarget={activeScanTarget}
-                isCompact={isCompact}
-              />
-            )}
-            {activeTab === 'AUDIT' && (
-              <BlindCountTab
-                onOpenScanner={() => handleOpenScanner()}
-                scannedCode={scannedCode}
-                onClearScannedCode={() => setScannedCode(null)}
-                isCompact={isCompact}
-              />
+            {visibleTabs.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 my-4">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto border border-slate-200">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">Tài khoản chưa được cấp quyền thao tác PDA</h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Quản trị viên hiện đã thu hồi toàn bộ quyền tác nghiệp hiện trường (Tiếp nhận, Cất kệ, Lấy hàng, Điều chuyển, Kiểm kê). Vui lòng liên hệ Quản trị viên để cấp lại quyền trong Ma trận RBAC.
+                </p>
+              </div>
+            ) : (
+              <>
+                {activeTab === 'STAGING' && canStaging && (
+                  <InboundStagingTab
+                    onOpenScanner={() => handleOpenScanner()}
+                    scannedCode={scannedCode}
+                    onClearScannedCode={() => setScannedCode(null)}
+                    isCompact={isCompact}
+                  />
+                )}
+                {activeTab === 'PUTAWAY' && canPutaway && (
+                  <PutawayTab
+                    onOpenScanner={() => handleOpenScanner()}
+                    scannedCode={scannedCode}
+                    onClearScannedCode={() => setScannedCode(null)}
+                    isCompact={isCompact}
+                  />
+                )}
+                {activeTab === 'PICKING' && canPickingOrDispatch && (
+                  <PickingFefoTab
+                    onOpenScanner={() => handleOpenScanner()}
+                    scannedCode={scannedCode}
+                    onClearScannedCode={handleClearScannedCode}
+                    isCompact={isCompact}
+                  />
+                )}
+                {activeTab === 'TRANSFER' && canTransfer && (
+                  <StockTransferTab
+                    onOpenScanner={handleOpenScanner}
+                    scannedCode={scannedCode}
+                    onClearScannedCode={() => setScannedCode(null)}
+                    activeScanTarget={activeScanTarget}
+                    isCompact={isCompact}
+                  />
+                )}
+                {activeTab === 'AUDIT' && canAuditCount && (
+                  <BlindCountTab
+                    onOpenScanner={() => handleOpenScanner()}
+                    scannedCode={scannedCode}
+                    onClearScannedCode={() => setScannedCode(null)}
+                    isCompact={isCompact}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>

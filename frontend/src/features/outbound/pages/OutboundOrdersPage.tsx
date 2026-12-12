@@ -16,6 +16,7 @@ import { inventoryService } from '../../inventory/services/inventoryService';
 import { WarehouseClosingBalances } from '../../inventory/components/WarehouseClosingBalances';
 import { warehouseService, getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 import { GeminiAssistantDrawer, GeminiAssistantContext } from '../../smartquery/components/GeminiAssistantDrawer';
+import { hasPermission } from '../../auth/utils/permissionUtils';
 
 export const OutboundOrdersPage: React.FC = () => {
   const [stock, setStock] = useState<OutboundStock[]>([]);
@@ -43,7 +44,7 @@ export const OutboundOrdersPage: React.FC = () => {
   const urlAction = searchParams.get('action');
 
   useEffect(() => {
-    if (searchParams.get('create') === 'true') {
+    if (searchParams.get('create') === 'true' && hasPermission('SO_CREATE')) {
       setIsCreateModalOpen(true);
     }
   }, [searchParams]);

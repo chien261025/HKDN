@@ -104,26 +104,64 @@ public final class DeviceDetectorUtil {
     private static boolean isValidIpv4OrCidr(String token) {
         String[] parts = token.split("/", -1);
         if (parts.length > 2) return false;
-        if (parts.length == 2) {
-            try {
-                int prefix = Integer.parseInt(parts[1]);
-                if (prefix < 0 || prefix > 32) return false;
-            } catch (NumberFormatException e) {
-                return false;
+        if (parts.length == 2 && parsePrefix(parts[1]) < 0) {
+            return false;
+        }
+        return parseIpv4ToLong(parts[0]) >= 0;
+    }
+
+    /**
+     * Kiểm tra một địa chỉ IPv4 có khớp với bất kỳ mục IP/CIDR nào trong danh sách phân tách dấu phẩy hay không.
+     */
+    public static boolean matchesTrustedIps(String clientIp, String trustedIpsCsv) {
+        if (clientIp == null || clientIp.isBlank() || trustedIpsCsv == null || trustedIpsCsv.isBlank()) {
+            return false;
+        }
+        long clientVal = parseIpv4ToLong(clientIp.trim());
+        if (clientVal < 0) {
+            return false;
+        }
+        for (String raw : trustedIpsCsv.split(",")) {
+            String token = raw.trim();
+            if (token.isEmpty()) continue;
+            String[] parts = token.split("/", -1);
+            if (parts.length > 2) continue;
+            long netVal = parseIpv4ToLong(parts[0]);
+            if (netVal < 0) continue;
+            int prefix = parts.length == 2 ? parsePrefix(parts[1]) : 32;
+            if (prefix < 0) continue;
+            long mask = prefix == 0 ? 0L : (0xFFFFFFFFL << (32 - prefix)) & 0xFFFFFFFFL;
+            if ((clientVal & mask) == (netVal & mask)) {
+                return true;
             }
         }
-        String[] octets = parts[0].split("\\.", -1);
-        if (octets.length != 4) return false;
+        return false;
+    }
+
+    private static int parsePrefix(String rawPrefix) {
+        try {
+            int prefix = Integer.parseInt(rawPrefix);
+            return (prefix >= 0 && prefix <= 32) ? prefix : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static long parseIpv4ToLong(String ip) {
+        String[] octets = ip.split("\\.", -1);
+        if (octets.length != 4) return -1L;
+        long result = 0L;
         for (String octet : octets) {
-            if (octet.isEmpty() || octet.length() > 3) return false;
+            if (octet.isEmpty() || octet.length() > 3) return -1L;
             try {
                 int val = Integer.parseInt(octet);
-                if (val < 0 || val > 255) return false;
+                if (val < 0 || val > 255) return -1L;
+                result = (result << 8) | val;
             } catch (NumberFormatException e) {
-                return false;
+                return -1L;
             }
         }
-        return true;
+        return result;
     }
 
     public record DeviceInfo(String deviceName, String deviceType) {}

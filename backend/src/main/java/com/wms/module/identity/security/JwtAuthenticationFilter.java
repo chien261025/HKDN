@@ -83,7 +83,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         }
                         if (r.getPermissions() != null) {
                             for (Permission p : r.getPermissions()) {
-                                if (p.getCode() != null && !p.getCode().isBlank()) {
+                                if (p.getCode() != null && !p.getCode().isBlank()
+                                        && RbacPolicy.isAllowedForRole(r.getName(), p.getCode())) {
                                     authorities.add(new SimpleGrantedAuthority(p.getCode()));
                                 }
                             }
@@ -107,7 +108,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isPasswordChangeExemptUri(String uri) {
         if (uri == null) return false;
-        String clean = uri.startsWith("/api/") ? uri.substring(4) : uri;
+        String clean = uri.startsWith("/api/v1/") ? uri.substring(7)
+                : (uri.startsWith("/api/") ? uri.substring(4) : uri);
         return clean.startsWith("/auth/")
                 || clean.equals("/users/change-password")
                 || clean.startsWith("/users/me");

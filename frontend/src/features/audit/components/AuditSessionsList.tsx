@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AuditSession } from '../types';
 import { Pagination } from '../../../components/common';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 const PAGE_SIZE = 10;
 
@@ -32,6 +33,9 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
   statusFilter: controlledStatusFilter,
   onStatusFilterChange,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCountAudit = hasPermission('AUDIT_COUNT');
+  const canApproveAudit = hasPermission('AUDIT_APPROVE');
   const [currentPage, setCurrentPage] = useState(1);
   const [internalStatusFilter, setInternalStatusFilter] = useState<'ALL' | 'COUNTING' | 'PENDING_REVIEW' | 'RECONCILED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -268,7 +272,7 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
                     {/* Thao tác phân theo chuẩn SAP EWM & Oracle WMS */}
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {isCounting && onOpenCountingModal && (
+                        {isCounting && canCountAudit && onOpenCountingModal && (
                           <button
                             onClick={() => onOpenCountingModal(session)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition-all cursor-pointer"
@@ -279,7 +283,7 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
                           </button>
                         )}
 
-                        {isPendingReview ? (
+                        {isPendingReview && canApproveAudit ? (
                           <button
                             onClick={() => onSelectSession(session)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
@@ -288,14 +292,14 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Duyệt Cân Đối</span>
                           </button>
-                        ) : isCounting ? (
+                        ) : isCounting || isPendingReview ? (
                           <button
                             onClick={() => onSelectSession(session)}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer shadow-2xs"
                             title="Xem tiến độ kiểm đếm và sai lệch hiện tại"
                           >
                             <Eye className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Xem Tiến Độ</span>
+                            <span>{isPendingReview ? 'Xem Sai Lệch' : 'Xem Tiến Độ'}</span>
                           </button>
                         ) : (
                           <button

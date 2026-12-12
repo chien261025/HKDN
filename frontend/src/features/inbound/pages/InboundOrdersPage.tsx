@@ -10,6 +10,7 @@ import { InboundVoucherModal } from '../components/InboundVoucherModal';
 import { InboundOrder, ReceiptLine } from '../types';
 import { inboundService } from '../services/inboundService';
 import { warehouseService } from '../../masterdata/services/warehouseService';
+import { hasPermission } from '../../auth/utils/permissionUtils';
 
 export const InboundOrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<InboundOrder[]>([]);
@@ -25,7 +26,7 @@ export const InboundOrdersPage: React.FC = () => {
   const urlPoCode = searchParams.get('poCode');
 
   useEffect(() => {
-    if (searchParams.get('create') === 'true') {
+    if (searchParams.get('create') === 'true' && hasPermission('PO_CREATE')) {
       setIsCreateModalOpen(true);
     }
   }, [searchParams]);

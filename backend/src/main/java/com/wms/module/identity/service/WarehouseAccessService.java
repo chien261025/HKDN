@@ -96,6 +96,9 @@ public class WarehouseAccessService {
             User user = userOpt.get();
             if (user.getRoles() != null && !user.getRoles().isEmpty()) {
                 for (Role r : user.getRoles()) {
+                    if (!com.wms.module.identity.security.RbacPolicy.isAllowedForRole(r.getName(), "PRICE_VIEW")) {
+                        continue;
+                    }
                     if (r.getPermissions() != null) {
                         for (Permission p : r.getPermissions()) {
                             if ("PRICE_VIEW".equalsIgnoreCase(p.getCode())) {

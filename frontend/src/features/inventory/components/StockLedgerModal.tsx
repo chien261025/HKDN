@@ -17,7 +17,7 @@ const getUom = (item: LedgerEntryData) => {
 };
 
 export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClose }) => {
-  const [transferLegs, setTransferLegs] = useState<LedgerEntryData[]>([]);
+  const [voucherLegs, setVoucherLegs] = useState<LedgerEntryData[]>([entry]);
   const [loadingLegs, setLoadingLegs] = useState(false);
 
   // Lắng nghe phím ESC để đóng modal thuận tiện
@@ -39,23 +39,26 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
     };
   }, []);
 
+  const isSnapshot = entry.transactionType === 'INITIAL_BALANCE';
+  const isTransfer = entry.transactionType === 'TRANSFER';
+
   useEffect(() => {
-    if (entry.transactionType === 'TRANSFER' && entry.referenceCode) {
+    const refCode = entry.referenceCode?.trim();
+    if (!isSnapshot && refCode && refCode !== '—') {
       setLoadingLegs(true);
-      inventoryService.getLedgerByReference(entry.referenceCode)
+      inventoryService.getLedgerByReference(refCode)
         .then((legs) => {
-          if (legs && legs.length > 0) {
-            setTransferLegs(legs);
-          } else {
-            setTransferLegs([entry]);
-          }
+          const sameTypeLegs = (legs || []).filter((l) => l.transactionType === entry.transactionType);
+          const resolved = sameTypeLegs.length > 0 ? sameTypeLegs : [entry];
+          resolved.sort((a, b) => Number(a.id) - Number(b.id));
+          setVoucherLegs(resolved);
         })
-        .catch(() => setTransferLegs([entry]))
+        .catch(() => setVoucherLegs([entry]))
         .finally(() => setLoadingLegs(false));
     } else {
-      setTransferLegs([entry]);
+      setVoucherLegs([entry]);
     }
-  }, [entry]);
+  }, [entry, isSnapshot]);
 
   const getVoucherTitle = () => {
     switch (entry.transactionType) {
@@ -74,9 +77,13 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
     }
   };
 
-  const isTransfer = entry.transactionType === 'TRANSFER';
-  const isSnapshot = entry.transactionType === 'INITIAL_BALANCE';
-  const displayItems = isTransfer && transferLegs.length > 0 ? transferLegs : [entry];
+  const displayItems = voucherLegs.length > 0 ? voucherLegs : [entry];
+  const voucherIdLabel =
+    displayItems.length <= 1
+      ? `#${entry.id}`
+      : displayItems.length <= 3
+      ? displayItems.map((d) => `#${d.id}`).join(', ')
+      : `#${displayItems[0].id} – #${displayItems[displayItems.length - 1].id}`;
 
   return createPortal(
     <div className="printable-voucher-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-in fade-in duration-200 print:bg-white print:p-0 print:static print:block">
@@ -95,7 +102,7 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
             </div>
             <div className="text-right font-mono">
               <p className="font-extrabold text-slate-900 text-xs">PHIẾU THẺ KHO</p>
-              <p className="text-indigo-800 font-bold text-[11px]">Mã GD: #{entry.id}</p>
+              <p className="text-indigo-800 font-bold text-[11px]">Mã GD: {voucherIdLabel}</p>
             </div>
           </div>
           <div className="text-center mt-1.5">
@@ -146,7 +153,7 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-                Mã chứng từ: <strong className="text-blue-700 font-mono font-bold">#{entry.id}</strong> • Mã tham chiếu: <strong className="font-mono text-slate-900">{entry.referenceCode}</strong> • Thời gian: {entry.timestamp}
+                Mã chứng từ: <strong className="text-blue-700 font-mono font-bold">{voucherIdLabel}</strong> • Mã tham chiếu: <strong className="font-mono text-slate-900">{entry.referenceCode}</strong> • Thời gian: {entry.timestamp}
               </p>
             </div>
           </div>
@@ -165,7 +172,7 @@ export const StockLedgerModal: React.FC<StockLedgerModalProps> = ({ entry, onClo
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 print:bg-white p-3 rounded-xl border border-slate-200 print:border-slate-300 text-xs shadow-xs">
             <div>
               <span className="text-slate-500 block text-xs font-medium">Bút toán gốc:</span>
-              <span className="font-mono font-bold text-slate-900 text-sm mt-0.5 block">#{entry.id}</span>
+              <span className="font-mono font-bold text-slate-900 text-sm mt-0.5 block">{voucherIdLabel}</span>
             </div>
             <div>
               <span className="text-slate-500 block text-xs font-medium">Mã Tham Chiếu:</span>

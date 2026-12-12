@@ -30,13 +30,19 @@ class WarehouseStockConsistencyUnitTest {
     @Mock WarehouseStockService warehouseStockService;
     @InjectMocks InventoryQueryServiceImpl query;
 
-    @Test void outboundApiRequiresASelectedWarehousePartnerInsteadOfFreeText() {
+    @Test void outboundApiAllowsExternalCustomerNameAndRejectsNegativePartnerId() {
         try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
-            var request = com.wms.module.order.dto.request.CreateOutboundOrderRequest.builder()
+            var externalRequest = com.wms.module.order.dto.request.CreateOutboundOrderRequest.builder()
                     .customerName("Free text receiver").items(List.of(
                             com.wms.module.order.dto.request.CreateOutboundOrderRequest.ItemRequest.builder()
                                     .productId(1L).requestedQty(1).build())).build();
-            assertTrue(factory.getValidator().validate(request).stream()
+            assertTrue(factory.getValidator().validate(externalRequest).isEmpty());
+
+            var negativePartnerRequest = com.wms.module.order.dto.request.CreateOutboundOrderRequest.builder()
+                    .partnerId(-1L).items(List.of(
+                            com.wms.module.order.dto.request.CreateOutboundOrderRequest.ItemRequest.builder()
+                                    .productId(1L).requestedQty(1).build())).build();
+            assertTrue(factory.getValidator().validate(negativePartnerRequest).stream()
                     .anyMatch(violation -> violation.getPropertyPath().toString().equals("partnerId")));
         }
     }

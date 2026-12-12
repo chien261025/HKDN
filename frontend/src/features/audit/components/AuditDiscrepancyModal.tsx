@@ -21,6 +21,7 @@ import {
 import { AuditSession, AuditItemDiscrepancy } from '../types';
 import { auditService } from '../services/auditService';
 import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';
+import { useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 interface AuditDiscrepancyModalProps {
   session: AuditSession | null;
@@ -35,6 +36,10 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   onApproveAdjustment,
   onRefreshSession,
 }) => {
+  const { hasPermission } = useRbacPermissions();
+  const canCountAudit = hasPermission('AUDIT_COUNT');
+  const canApproveAudit = hasPermission('AUDIT_APPROVE');
+
   // Lắng nghe phím ESC để đóng modal thuận tiện
   useEffect(() => {
     if (!session) return;
@@ -517,7 +522,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
 
                         {/* Thao tác đếm lại */}
                         <td className="py-2.5 px-3 text-center print:hidden">
-                          {!isReconciled && !isUncounted && !isMatched ? (
+                          {canCountAudit && !isReconciled && !isUncounted && !isMatched ? (
                             <button
                               onClick={() => handleOpenRecount(item)}
                               className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 text-2xs font-bold border border-blue-200 flex items-center gap-1 mx-auto cursor-pointer"
@@ -528,7 +533,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                             </button>
                           ) : (
                             <span className="text-2xs text-slate-400 font-sans">
-                              {isReconciled ? 'Đã ghi sổ' : isMatched ? 'Đã khớp' : 'Chờ đếm'}
+                              {isReconciled ? 'Đã ghi sổ' : isMatched ? 'Đã khớp' : !canCountAudit ? 'Không có quyền đếm' : 'Chờ đếm'}
                             </span>
                           )}
                         </td>
@@ -592,7 +597,16 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
 
           <div className="flex items-center gap-3">
             {!isReconciled ? (
-              canApprove ? (
+              !canApproveAudit ? (
+                <button
+                  disabled
+                  className="flex items-center gap-2 px-5 py-2.5 bg-slate-100 border border-slate-300 text-slate-400 font-bold rounded-xl text-xs sm:text-sm cursor-not-allowed shadow-none"
+                  title="Tài khoản chưa được cấp quyền Duyệt Cân Đối (AUDIT_APPROVE)."
+                >
+                  <Lock className="w-4 h-4 text-slate-400" />
+                  <span>Không Có Quyền Duyệt Cân Đối</span>
+                </button>
+              ) : canApprove ? (
                 <button
                   onClick={handleApprove}
                   disabled={isApproving}
