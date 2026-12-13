@@ -18,10 +18,15 @@ export const WarehouseFloorPlan2D: React.FC<WarehouseFloorPlan2DProps> = ({
   onResetFilters,
 }) => {
 
-  // Nhóm ô kệ chuẩn theo Phân Khu (Zone) rồi theo Dãy (Aisle)
+  // Nhóm ô kệ chuẩn theo Phân Khu (Zone) rồi theo Dãy (Aisle) & sắp xếp nhất quán
   const zoneGroups = useMemo(() => {
     const groups: Record<string, Record<string, BinLocation[]>> = {};
-    locations.forEach((loc) => {
+    const sorted = [...locations].sort((a, b) =>
+      `${a.zone}-${a.aisle}-${a.rack}-${a.shelf}-${a.binNumber}`.localeCompare(
+        `${b.zone}-${b.aisle}-${b.rack}-${b.shelf}-${b.binNumber}`
+      )
+    );
+    sorted.forEach((loc) => {
       const z = loc.zone || 'ZONE_A';
       if (!groups[z]) groups[z] = {};
       const aisle = loc.aisle || 'A01';
@@ -84,7 +89,12 @@ export const WarehouseFloorPlan2D: React.FC<WarehouseFloorPlan2DProps> = ({
             )}
           </div>
         ) : (
-          Object.entries(zoneGroups).map(([zoneCode, aisles]) => {
+          Object.entries(zoneGroups)
+            .sort(([a], [b]) => {
+              const order: Record<string, number> = { ZONE_A: 1, ZONE_B: 2, ZONE_C: 3, ZONE_QUA: 4 };
+              return (order[a] || 99) - (order[b] || 99);
+            })
+            .map(([zoneCode, aisles]) => {
           const zoneTitle =
             zoneCode === 'ZONE_B'
               ? 'KHU B: KHO MÁT & THỰC PHẨM (2°C - 8°C)'

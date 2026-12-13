@@ -1,21 +1,17 @@
 package com.wms.module.masterdata.controller;
 
 import com.wms.common.response.ApiResponse;
-import com.wms.module.masterdata.dto.LocationOccupancyDto;
+import com.wms.module.masterdata.dto.*;
 import com.wms.module.masterdata.entity.Location;
 import com.wms.module.masterdata.service.LocationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -67,5 +63,63 @@ public class LocationController {
                 ? "Đã mở khóa ô kệ " + updated.getBinBarcode() + " thành công!"
                 : "Đã khóa bảo trì ô kệ " + updated.getBinBarcode() + " thành công!";
         return ApiResponse.success(msg, updated);
+    }
+
+    @GetMapping("/warehouse-stats")
+    @Operation(summary = "Thống kê cấu trúc lưu trữ và tỷ lệ sử dụng ô theo chi nhánh kho",
+               description = "Tính toán tổng phân khu, tổng ô kệ, ô thương mại hoạt động, ô đang chứa hàng (loại trừ ZONE_QUA khỏi mẫu số thương mại)")
+    public ApiResponse<List<WarehouseStructureStatsResponse>> getWarehouseStructureStats(
+            @RequestParam(required = false) Long warehouseId) {
+        return ApiResponse.success("Lấy thống kê cấu trúc kho thành công!",
+                locationService.getWarehouseStructureStats(warehouseId));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @Operation(summary = "Tạo mới một vị trí ô kệ đơn lẻ",
+               description = "Tạo 1 ô kệ mới trong phân khu, kiểm tra trùng tọa độ, trùng mã vạch và phạm vi kho")
+    public ApiResponse<Location> createLocation(@Valid @RequestBody CreateLocationRequest request) {
+        Location created = locationService.createLocation(request);
+        return ApiResponse.success("Đã tạo ô kệ " + created.getBinBarcode() + " thành công!", created);
+    }
+
+    @PostMapping("/batch/preview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @Operation(summary = "Xem trước cấu hình tạo hàng loạt ô kệ (Aisle × Rack × Shelf × Bin)",
+               description = "Tính toán tổng số ô mới, số ô trùng và sinh mẫu mã vạch trước khi lưu")
+    public ApiResponse<BatchLocationPreviewResponse> previewBatchLocations(
+            @Valid @RequestBody BatchLocationRequest request) {
+        return ApiResponse.success("Đã tính toán xem trước cấu trúc ô kệ!",
+                locationService.previewBatchLocations(request));
+    }
+
+    @PostMapping("/batch")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @Operation(summary = "Tạo hàng loạt ô kệ theo cấu trúc phân cấp",
+               description = "Sinh tự động toàn bộ bản ghi trong wms_location trong một giao dịch an toàn")
+    public ApiResponse<List<Location>> createBatchLocations(
+            @Valid @RequestBody BatchLocationRequest request) {
+        List<Location> created = locationService.createBatchLocations(request);
+        return ApiResponse.success("Đã tạo thành công " + created.size() + " vị trí ô kệ mới!", created);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @Operation(summary = "Cập nhật tải trọng tối đa, phân khu hoặc trạng thái ô kệ",
+               description = "Chặn giảm tải trọng dưới trọng lượng hàng đang chứa và bảo vệ ô đã có lịch sử truy vết")
+    public ApiResponse<Location> updateLocation(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateLocationRequest request) {
+        Location updated = locationService.updateLocation(id, request);
+        return ApiResponse.success("Đã cập nhật thông tin ô kệ " + updated.getBinBarcode() + " thành công!", updated);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_MANAGER')")
+    @Operation(summary = "Xóa ô kệ chưa phát sinh giao dịch",
+               description = "Từ chối xóa ô cách ly hệ thống hoặc ô đã có tồn kho / lịch sử sổ cái / kiểm kê")
+    public ApiResponse<String> deleteLocation(@PathVariable Long id) {
+        locationService.deleteLocation(id);
+        return ApiResponse.success("Đã xóa vị trí ô kệ thành công!", "DELETED");
     }
 }

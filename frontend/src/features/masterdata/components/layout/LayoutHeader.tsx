@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Search, LayoutGrid, Eye, Building2, MapPin, CheckCircle2, Box } from 'lucide-react';
+import { Layers, Search, LayoutGrid, Eye, Building2, MapPin, CheckCircle2, Box, PlusCircle } from 'lucide-react';
 import { WarehouseItem } from '../../types';
 
 interface LayoutHeaderProps {
@@ -21,6 +21,8 @@ interface LayoutHeaderProps {
     occupied: number;
     expiring: number;
   };
+  canManageStructure?: boolean;
+  onOpenStructureWizard?: () => void;
 }
 
 export const LayoutHeader: React.FC<LayoutHeaderProps> = ({
@@ -37,6 +39,8 @@ export const LayoutHeader: React.FC<LayoutHeaderProps> = ({
   searchTerm,
   onSearchChange,
   counts,
+  canManageStructure = false,
+  onOpenStructureWizard,
 }) => {
   return (
     <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
@@ -106,6 +110,17 @@ export const LayoutHeader: React.FC<LayoutHeaderProps> = ({
               <span>Mặt Cắt Kệ Trực Diện</span>
             </button>
           </div>
+
+          {canManageStructure && onOpenStructureWizard && (
+            <button
+              type="button"
+              onClick={onOpenStructureWizard}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm shadow-blue-200 flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Thiết Lập Cấu Trúc Kho</span>
+            </button>
+          )}
         </div>
       </div>
 

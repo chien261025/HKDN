@@ -5,11 +5,14 @@ import { LayoutHeader } from '../components/layout/LayoutHeader';
 import { WarehouseFloorPlan2D } from '../components/layout/WarehouseFloorPlan2D';
 import { RackElevationGrid } from '../components/layout/RackElevationGrid';
 import { BinDetailPanel } from '../components/layout/BinDetailPanel';
+import { WarehouseStructureWizardModal } from '../components/layout/WarehouseStructureWizardModal';
 import { StockTransferModal } from '../../inventory/components/StockTransferModal';
 import { locationService } from '../services/locationService';
 import { warehouseService, filterWarehousesForCurrentUser } from '../services/warehouseService';
 import { WarehouseItem } from '../types';
 import { StockItem } from '../../inventory/types';
+import { authService } from '../../auth/services/authService';
+import { AlertTriangle, PlusCircle } from 'lucide-react';
 
 export const LocationLayoutPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -24,6 +27,10 @@ export const LocationLayoutPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [viewMode, setViewMode] = useState<'FLOOR_PLAN' | 'RACK_ELEVATION'>('FLOOR_PLAN');
   const [loading, setLoading] = useState(true);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
+
+  const sessionRole = authService.getCurrentSession()?.role;
+  const canManageStructure = sessionRole === 'ROLE_ADMIN' || sessionRole === 'ROLE_WAREHOUSE_MANAGER';
 
   useEffect(() => {
     const zone = searchParams.get('zone');
@@ -37,7 +44,10 @@ export const LocationLayoutPage: React.FC = () => {
     if (q !== null) {
       setSearchTerm(q);
     }
-  }, [searchParams]);
+    if (searchParams.get('setup') === 'true' && canManageStructure) {
+      setIsWizardOpen(true);
+    }
+  }, [searchParams, canManageStructure]);
 
   // Modal điều chuyển ô kệ trực tiếp
   const [transferSourceItem, setTransferSourceItem] = useState<StockItem | null>(null);
@@ -128,6 +138,11 @@ export const LocationLayoutPage: React.FC = () => {
       return false;
     });
   }, [locations, currentWarehouse]);
+
+  const hasCommercialLocations = useMemo(
+    () => branchLocations.some((l) => l.zone !== 'ZONE_QUA'),
+    [branchLocations]
+  );
 
   // Các Zone có thực tế trong kho này
   const availableZones = useMemo(() => {
@@ -234,7 +249,37 @@ export const LocationLayoutPage: React.FC = () => {
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         counts={counts}
+        canManageStructure={canManageStructure}
+        onOpenStructureWizard={() => setIsWizardOpen(true)}
       />
+
+      {!loading && currentWarehouse && !hasCommercialLocations && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-xs font-extrabold text-amber-950 uppercase tracking-wide">
+                Chi nhánh {currentWarehouse.code} chưa thiết lập vị trí lưu trữ thương mại
+              </h3>
+              <p className="text-xs text-amber-800 mt-0.5">
+                Kho mới chỉ có ô cách ly hệ thống (ZONE_QUA). Hãy khởi tạo phân khu ZONE_A / ZONE_B / ZONE_C và các ô kệ trước khi thực hiện Cất hàng (Putaway).
+              </p>
+            </div>
+          </div>
+          {canManageStructure && (
+            <button
+              type="button"
+              onClick={() => setIsWizardOpen(true)}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0 cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Thiết Lập Cấu Trúc Ngay</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 2. Bố Cục 2 Cột: Sơ Đồ Mặt Bằng (8 Cols) & Bảng Inspector Chi Tiết (4 Cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -277,6 +322,23 @@ export const LocationLayoutPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Modal Thiết Lập Cấu Trúc Kho & Tạo Ô Kệ */}
+      {isWizardOpen && (
+        <WarehouseStructureWizardModal
+          isOpen={isWizardOpen}
+          onClose={() => setIsWizardOpen(false)}
+          warehouses={warehouses}
+          defaultWarehouseId={currentWarehouse ? Number(currentWarehouse.id) : undefined}
+          onSuccess={(whCode) => {
+            if (whCode) {
+              setActiveWarehouseId(whCode);
+              warehouseService.setActiveWarehouseId(whCode);
+            }
+            fetchLocations();
+          }}
+        />
+      )}
 
       {/* Modal Điều Chuyển Hàng Giữa 2 Ô Kệ */}
       {isTransferModalOpen && (

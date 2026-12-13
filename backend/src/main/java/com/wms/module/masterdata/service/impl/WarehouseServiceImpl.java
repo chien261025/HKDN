@@ -37,6 +37,9 @@ public class WarehouseServiceImpl implements WarehouseService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.wms.module.order.repository.OutboundOrderRepository outboundOrderRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.wms.module.identity.repository.UserWarehouseAccessRepository userWarehouseAccessRepository;
+
     @Override
     @Transactional(readOnly = true)
     public List<Warehouse> getAllWarehouses() {
@@ -75,12 +78,15 @@ public class WarehouseServiceImpl implements WarehouseService {
             warehouse.setTrustedIps(com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps(warehouse.getTrustedIps()));
         }
         warehouse.setCode(warehouse.getCode().trim().toUpperCase());
+        warehouse.setWarehouseType(normalizeWarehouseType(warehouse.getWarehouseType()));
+        warehouse.setRegion(normalizeRegion(warehouse.getRegion()));
         warehouse.setCreatedAt(Instant.now());
         warehouse.setUpdatedAt(Instant.now());
         if (warehouse.getIsActive() == null) {
             warehouse.setIsActive(true);
         }
         Warehouse saved = warehouseRepository.save(warehouse);
+        assignManagerAccess(warehouse.getManagerId(), saved);
 
         // Tự động khởi tạo ô kệ cách ly mặc định ZONE_QUA cho chi nhánh kho mới (đồng bộ với seed WH01-WH04)
         String quaBarcode = saved.getCode() + "-ZQ-QUA-R99-S01-B99";
@@ -122,6 +128,12 @@ public class WarehouseServiceImpl implements WarehouseService {
                 existing.setTrustedIps(com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps(newIps));
             }
         }
+        if (warehouseUpdate.getWarehouseType() != null && !warehouseUpdate.getWarehouseType().isBlank()) {
+            existing.setWarehouseType(normalizeWarehouseType(warehouseUpdate.getWarehouseType()));
+        }
+        if (warehouseUpdate.getRegion() != null && !warehouseUpdate.getRegion().isBlank()) {
+            existing.setRegion(normalizeRegion(warehouseUpdate.getRegion()));
+        }
         if (warehouseUpdate.getIsActive() != null) {
             if (Boolean.FALSE.equals(warehouseUpdate.getIsActive())) {
                 ensureWarehouseCanDeactivate(id, existing.getCode());
@@ -129,7 +141,39 @@ public class WarehouseServiceImpl implements WarehouseService {
             existing.setIsActive(warehouseUpdate.getIsActive());
         }
         existing.setUpdatedAt(Instant.now());
-        return warehouseRepository.save(existing);
+        Warehouse saved = warehouseRepository.save(existing);
+        assignManagerAccess(warehouseUpdate.getManagerId(), saved);
+        return saved;
+    }
+
+    private String normalizeWarehouseType(String type) {
+        if (type == null || type.isBlank()) return "DISTRIBUTION";
+        String upper = type.trim().toUpperCase();
+        return Set.of("CENTRAL", "DISTRIBUTION", "HUB", "COLD_STORAGE").contains(upper) ? upper : "DISTRIBUTION";
+    }
+
+    private String normalizeRegion(String region) {
+        if (region == null || region.isBlank()) return "SOUTH";
+        String upper = region.trim().toUpperCase();
+        return Set.of("NORTH", "CENTRAL_VN", "SOUTH", "MEKONG").contains(upper) ? upper : "SOUTH";
+    }
+
+    private void assignManagerAccess(Long managerId, Warehouse warehouse) {
+        if (managerId == null || warehouse == null || warehouse.getId() == null
+                || userWarehouseAccessRepository == null || !warehouseAccessService.isAdmin()) {
+            return;
+        }
+        List<com.wms.module.identity.entity.UserWarehouseAccess> existingList =
+                userWarehouseAccessRepository.findByUserId(managerId);
+        boolean alreadyAssigned = existingList.stream()
+                .anyMatch(a -> a.getWarehouse() != null && warehouse.getId().equals(a.getWarehouse().getId()));
+        if (!alreadyAssigned) {
+            userWarehouseAccessRepository.save(com.wms.module.identity.entity.UserWarehouseAccess.builder()
+                    .userId(managerId)
+                    .warehouse(warehouse)
+                    .isPrimary(existingList.isEmpty())
+                    .build());
+        }
     }
 
     @Override

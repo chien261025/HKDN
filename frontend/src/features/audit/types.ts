@@ -23,6 +23,11 @@ export interface AuditItemDiscrepancy {
   firstCountQty?: number | null;
   secondCountQty?: number | null;
   isVerified?: boolean;
+  recountRequired?: boolean;
+  countedById?: number | null;
+  countedByUsername?: string | null;
+  countedByName?: string | null;
+  recountedById?: number | null;
   recountedByName?: string | null;
   adjustmentQty?: number;
   balanceAfter?: number;

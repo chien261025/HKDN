@@ -15,6 +15,7 @@ import {
 import { authService } from '../../auth/services/authService';
 import { warehouseShiftService } from '../../masterdata/services/warehouseShiftService';
 import { Link } from 'react-router-dom';
+import { NotificationCenterDropdown } from '../../notifications/components/NotificationCenterDropdown';
 
 interface OperatorHeaderProps {
   onOpenScanner: () => void;
@@ -205,6 +206,9 @@ export const OperatorHeader: React.FC<OperatorHeaderProps> = ({
               <span className="hidden md:inline">Nhật Ký Quét</span>
             </button>
           )}
+
+          {/* Notification Bell */}
+          <NotificationCenterDropdown />
 
           {/* Operator Chip (Clickable Profile & Sessions Modal) */}
           <button

@@ -11,6 +11,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationSeverity, ToastItem } from '../types';
+import { resolveNotificationTarget } from '../utils/notificationLinkResolver';
 
 const getSeverityTheme = (severity: NotificationSeverity) => {
   switch (severity) {
@@ -53,11 +54,14 @@ const ToastCard: React.FC<{ toast: ToastItem; onDismiss: () => void }> = ({
   const theme = getSeverityTheme(toast.severity);
 
   const handleClickLink = () => {
-    if (toast.link) {
-      navigate(toast.link);
+    const target = resolveNotificationTarget(toast);
+    if (target) {
+      navigate(target);
       onDismiss();
     }
   };
+
+  const hasTargetLink = Boolean(toast.link || toast.referenceCode);
 
   return (
     <div
@@ -92,7 +96,7 @@ const ToastCard: React.FC<{ toast: ToastItem; onDismiss: () => void }> = ({
             {toast.message}
           </p>
 
-          {toast.link && (
+          {hasTargetLink && (
             <button
               onClick={handleClickLink}
               className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer"

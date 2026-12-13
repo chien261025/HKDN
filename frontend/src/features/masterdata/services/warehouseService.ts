@@ -39,8 +39,9 @@ const enrichWarehouseData = (base: any, occupancyRows: any[] = []): WarehouseIte
     shortName: base.shortName || (cleanName.includes('-') ? cleanName.split('-')[0].trim() : cleanName),
     address: cleanAddr,
     contactPhone: base.contactPhone || '',
-    type: base.type || 'DISTRIBUTION',
-    region: base.region || 'SOUTH',
+    type: (base.warehouseType || base.type || 'DISTRIBUTION') as any,
+    warehouseType: (base.warehouseType || base.type || 'DISTRIBUTION') as any,
+    region: (base.region || 'SOUTH') as any,
     managerId: base.managerId,
     managerUsername: base.managerUsername,
     managerName: base.managerName || '',
@@ -61,14 +62,46 @@ const enrichWarehouseData = (base: any, occupancyRows: any[] = []): WarehouseIte
 
 export const warehouseService = {
   async getWarehouses(): Promise<WarehouseItem[]> {
-    const [whRes, occRes] = await Promise.all([
+    const [whRes, occRes, statsRes] = await Promise.all([
       apiClient.get('/masterdata/warehouses'),
       apiClient.get('/masterdata/locations/occupancy').catch(() => ({ data: { data: [] } })),
+      apiClient.get('/masterdata/locations/warehouse-stats').catch(() => ({ data: { data: [] } })),
     ]);
 
     const rawList = Array.isArray(whRes.data?.data) ? whRes.data.data : [];
     const occRows = Array.isArray(occRes.data?.data) ? occRes.data.data : [];
-    const liveList: WarehouseItem[] = rawList.map((w: any) => enrichWarehouseData(w, occRows));
+    const statsRows = Array.isArray(statsRes.data?.data) ? statsRes.data.data : [];
+    const statsByWhId = new Map<number, any>(
+      statsRows.map((s: any) => [Number(s.warehouseId), s])
+    );
+
+    const liveList: WarehouseItem[] = rawList.map((w: any) => {
+      const enriched = enrichWarehouseData(w, occRows);
+      const st = statsByWhId.get(Number(w.id));
+      if (!st) return enriched;
+      return {
+        ...enriched,
+        warehouseType: (w.warehouseType || enriched.type || 'DISTRIBUTION') as any,
+        type: (w.warehouseType || enriched.type || 'DISTRIBUTION') as any,
+        region: (w.region || enriched.region || 'SOUTH') as any,
+        totalZones: st.totalZones ?? enriched.totalZones,
+        zonesList: Array.isArray(st.zonesList) ? st.zonesList : enriched.zonesList,
+        capacityPallets: st.commercialActiveBins ?? enriched.capacityPallets,
+        currentOccupancy: st.occupiedCommercialBins ?? enriched.currentOccupancy,
+        structureReady: Boolean(st.structureReady),
+        totalBins: st.totalBins ?? 0,
+        quarantineBins: st.quarantineBins ?? 0,
+        commercialTotalBins: st.commercialTotalBins ?? 0,
+        commercialActiveBins: st.commercialActiveBins ?? 0,
+        occupiedCommercialBins: st.occupiedCommercialBins ?? 0,
+        emptyCommercialBins: st.emptyCommercialBins ?? 0,
+        inactiveBins: st.inactiveBins ?? 0,
+        utilizationRatePct: st.utilizationRatePct ?? 0,
+        currentStoredWeightKg: st.currentStoredWeightKg ?? 0,
+        totalCommercialWeightCapacityKg: st.totalCommercialWeightCapacityKg ?? 0,
+        weightUtilizationPct: st.weightUtilizationPct ?? 0,
+      };
+    });
 
     liveWarehouseCache = liveList;
     try {
@@ -83,7 +116,10 @@ export const warehouseService = {
       name: item.name,
       address: item.address,
       contactPhone: item.contactPhone,
+      warehouseType: item.warehouseType || item.type || 'DISTRIBUTION',
+      region: item.region || 'SOUTH',
       trustedIps: item.trustedIps,
+      managerId: item.managerId ? Number(item.managerId) : undefined,
     });
     const created = enrichWarehouseData(res.data?.data || item);
     window.dispatchEvent(new CustomEvent('smart_wms_warehouses_updated'));
@@ -91,7 +127,11 @@ export const warehouseService = {
   },
 
   async updateWarehouse(id: string | number, item: Partial<WarehouseItem>): Promise<WarehouseItem> {
-    const res = await apiClient.put(`/masterdata/warehouses/${id}`, item);
+    const res = await apiClient.put(`/masterdata/warehouses/${id}`, {
+      ...item,
+      warehouseType: item.warehouseType || item.type,
+      managerId: item.managerId ? Number(item.managerId) : undefined,
+    });
     const updated = enrichWarehouseData(res.data?.data || { ...item, id });
     window.dispatchEvent(new CustomEvent('smart_wms_warehouses_updated'));
     return updated;

@@ -103,19 +103,29 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
   const typeMeta = getWarehouseTypeMeta(warehouse.type);
   const regionName = getWarehouseRegionName(warehouse.region);
 
-  const capacity = warehouse.capacityPallets || 0;
-  const occupancy = warehouse.currentOccupancy ?? 0;
-  const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
+  const capacity = warehouse.commercialActiveBins ?? warehouse.capacityPallets ?? 0;
+  const occupancy = warehouse.occupiedCommercialBins ?? warehouse.currentOccupancy ?? 0;
+  const occupancyPct = warehouse.utilizationRatePct != null
+    ? Math.min(100, Math.round(warehouse.utilizationRatePct))
+    : (capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0);
+  const totalBins = warehouse.totalBins ?? capacity;
+  const structureReady = warehouse.structureReady ?? (capacity > 0);
 
   const isOverloaded = occupancyPct >= 85;
   const isWarning = occupancyPct >= 75 && occupancyPct < 85;
 
   const zones = warehouse.zonesList && warehouse.zonesList.length > 0 ? warehouse.zonesList : [];
 
+  const handleSetupStructure = () => {
+    onSelectActive(warehouse.code);
+    onClose();
+    window.location.href = `/layout?warehouse=${warehouse.code}&setup=true`;
+  };
+
   const handleGoToLayout = () => {
     onSelectActive(warehouse.code);
     onClose();
-    window.location.href = '/layout';
+    window.location.href = `/layout?warehouse=${warehouse.code}`;
   };
 
   const handleGoToInventory = () => {
@@ -182,10 +192,10 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="text-slate-700 flex items-center gap-1.5">
                 <Boxes className="w-4 h-4 text-blue-600" />
-                <span>Năng Lực Lưu Trữ & Tỷ Lệ Lấp Đầy Hiện Tại</span>
+                <span>Tỷ Lệ Sử Dụng Ô Lưu Trữ Thương Mại</span>
               </span>
               <span className="font-mono font-bold text-slate-900">
-                {occupancy.toLocaleString()} / {capacity.toLocaleString()} Pallet ({occupancyPct}%)
+                {occupancy.toLocaleString()} / {capacity.toLocaleString()} ô ({occupancyPct}%)
               </span>
             </div>
 
@@ -203,35 +213,39 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-              <span>Còn trống: <strong className="font-mono text-slate-800">{(capacity - occupancy).toLocaleString()}</strong> pallet</span>
-              <span className={`font-semibold ${isOverloaded ? 'text-rose-600' : isWarning ? 'text-amber-600' : 'text-emerald-600'}`}>
-                {isOverloaded
-                  ? '⚠️ Cảnh báo sắp quá tải sức chứa'
+              <span>
+                Ô thương mại trống: <strong className="font-mono text-slate-800">{Math.max(0, capacity - occupancy).toLocaleString()}</strong> ô
+              </span>
+              <span className={`font-semibold ${!structureReady ? 'text-amber-700' : isOverloaded ? 'text-rose-600' : isWarning ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {!structureReady
+                  ? '⚠️ Chưa thiết lập vị trí lưu trữ thương mại (chỉ có ô cách ly)'
+                  : isOverloaded
+                  ? '⚠️ Cảnh báo sắp quá tải sức chứa ô kệ'
                   : isWarning
-                  ? '⚡ Mức chứa cao, theo dõi điều phối'
-                  : '✓ Sức chứa an toàn, sẵn sàng tiếp nhận'}
+                  ? '⚡ Mức sử dụng cao, theo dõi điều phối'
+                  : '✓ Cấu trúc sẵn sàng tiếp nhận lưu kho'}
               </span>
             </div>
           </div>
 
-          {/* 4 Chỉ số nhanh */}
+          {/* 4 Chỉ số thực tế từ DB */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
-              <span className="text-slate-400 block text-[11px]">Diện tích sàn</span>
+              <span className="text-slate-400 block text-[11px]">Tổng ô kệ (gồm QUA)</span>
               <span className="font-extrabold text-slate-900 text-sm font-mono mt-0.5 block">
-                {warehouse.areaM2 ? `${warehouse.areaM2.toLocaleString()} m²` : '—'}
+                {totalBins.toLocaleString()} ô
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
-              <span className="text-slate-400 block text-[11px]">Số cửa giao nhận</span>
+              <span className="text-slate-400 block text-[11px]">Ô thương mại đang dùng</span>
               <span className="font-extrabold text-blue-600 text-sm font-mono mt-0.5 block">
-                {warehouse.dockCount ? `${warehouse.dockCount} Cửa xe` : '—'}
+                {occupancy.toLocaleString()} / {capacity.toLocaleString()} ô
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
               <span className="text-slate-400 block text-[11px]">Số phân khu</span>
               <span className="font-extrabold text-indigo-600 text-sm font-mono mt-0.5 block">
-                {(warehouse.totalZones || zones.length) > 0 ? `${warehouse.totalZones || zones.length} Khu` : '—'}
+                {(warehouse.totalZones || zones.length)} Khu
               </span>
             </div>
             <div className="p-3 bg-white border border-slate-200 rounded-xl text-center">
@@ -374,6 +388,18 @@ export const WarehouseDetailModal: React.FC<WarehouseDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {canManage && (
+              <button
+                type="button"
+                onClick={handleSetupStructure}
+                className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm shadow-blue-200 cursor-pointer"
+                title="Khởi tạo phân khu, lối đi, dãy kệ và ô lưu trữ cho chi nhánh"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Thiết Lập Cấu Trúc</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleGoToLayout}

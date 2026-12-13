@@ -28,6 +28,7 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
   const [pickSteps, setPickSteps] = useState<PickListItemResponseDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [dispatching, setDispatching] = useState(false);
+  const [requestingAllocation, setRequestingAllocation] = useState(false);
   const [notice, setNotice] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   const handleSelectOrder = async (order: OutboundOrderDto) => {
@@ -323,16 +324,36 @@ export const PickingFefoTab: React.FC<PickingFefoTabProps> = ({
                     <div className="pt-1 flex items-center justify-center gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          soundEffects.playSuccessBeep();
-                          setNotice({
-                            msg: `Đã ghi nhận yêu cầu kiểm tra phân bổ tồn kho cho đơn xuất ${selectedOrder.orderCode}. Vui lòng báo Quản lý kho phân bổ.`,
-                            type: 'success',
-                          });
+                        disabled={requestingAllocation}
+                        onClick={async () => {
+                          if (!selectedOrder || requestingAllocation) return;
+                          setRequestingAllocation(true);
+                          setNotice(null);
+                          try {
+                            const msg = await operatorService.requestOutboundAllocation(selectedOrder.id);
+                            soundEffects.playSuccessBeep();
+                            setNotice({
+                              msg:
+                                msg ||
+                                `Đã gửi thông báo yêu cầu phân bổ đơn xuất ${selectedOrder.orderCode} tới Quản lý kho.`,
+                              type: 'success',
+                            });
+                          } catch (err: any) {
+                            soundEffects.playErrorBuzz();
+                            setNotice({
+                              msg:
+                                err?.response?.data?.message ||
+                                err?.message ||
+                                'Không gửi được thông báo tới Quản lý kho.',
+                              type: 'error',
+                            });
+                          } finally {
+                            setRequestingAllocation(false);
+                          }
                         }}
-                        className="px-4 py-2.5 min-h-[40px] bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center gap-1.5"
+                        className="px-4 py-2.5 min-h-[40px] bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 font-bold rounded-xl text-xs transition shadow-xs cursor-pointer flex items-center gap-1.5"
                       >
-                        <span>Báo Quản Lý Phân Bổ</span>
+                        <span>{requestingAllocation ? 'Đang Gửi Thông Báo...' : 'Báo Quản Lý Phân Bổ'}</span>
                       </button>
                       <button
                         type="button"

@@ -53,6 +53,18 @@ public final class RbacPolicy {
     );
 
     /**
+     * 5 quyền thực địa PDA mặc định tách sang Thủ kho (ROLE_OPERATOR) theo chuẩn SoD:
+     * Trưởng kho mặc định chỉ lập đơn, phân bổ, giám sát, điều chuyển nội bộ và duyệt kiểm kê;
+     * Admin vẫn có thể bật lại linh hoạt qua Ma trận RBAC nếu chi nhánh quy mô nhỏ cần kiêm nhiệm.
+     */
+    public static final Set<String> MANAGER_DEFAULT_DELEGATED_TO_OPERATOR = Set.of(
+            "PO_RECEIVE",
+            "PO_PUTAWAY",
+            "SO_PICK",
+            "SO_DISPATCH",
+            "AUDIT_COUNT"
+    );
+    /**
      * Quyền con phụ thuộc quyền cha: bật quyền hành động bắt buộc phải có quyền xem tương ứng.
      */
     public static final Map<String, List<String>> PERMISSION_DEPENDENCIES = Map.ofEntries(
@@ -77,7 +89,7 @@ public final class RbacPolicy {
     }
 
     public static boolean isDefaultManagerAllowed(String permissionCode) {
-        return isManagerEditable(permissionCode);
+        return isManagerEditable(permissionCode) && !MANAGER_DEFAULT_DELEGATED_TO_OPERATOR.contains(permissionCode);
     }
 
     public static boolean isDefaultOperatorAllowed(String permissionCode) {

@@ -42,6 +42,7 @@ export interface WarehouseItem {
   address?: string;
   contactPhone?: string;
   type?: WarehouseType;
+  warehouseType?: WarehouseType;
   region?: WarehouseRegion;
   managerId?: string | number;
   managerUsername?: string;
@@ -57,4 +58,80 @@ export interface WarehouseItem {
   trustedIps?: string;
   isActive: boolean;
   createdAt?: string;
+  // Chỉ số cấu trúc & sức chứa ô kệ thực tế từ /masterdata/locations/warehouse-stats
+  structureReady?: boolean;
+  totalBins?: number;
+  quarantineBins?: number;
+  commercialTotalBins?: number;
+  commercialActiveBins?: number;
+  occupiedCommercialBins?: number;
+  emptyCommercialBins?: number;
+  inactiveBins?: number;
+  utilizationRatePct?: number;
+  currentStoredWeightKg?: number;
+  totalCommercialWeightCapacityKg?: number;
+  weightUtilizationPct?: number;
+}
+
+export interface WarehouseStructureStats {
+  warehouseId: number;
+  warehouseCode: string;
+  totalZones: number;
+  zonesList: string[];
+  totalBins: number;
+  quarantineBins: number;
+  commercialTotalBins: number;
+  commercialActiveBins: number;
+  occupiedCommercialBins: number;
+  emptyCommercialBins: number;
+  inactiveBins: number;
+  utilizationRatePct: number;
+  currentStoredWeightKg: number;
+  totalCommercialWeightCapacityKg: number;
+  weightUtilizationPct: number;
+  structureReady: boolean;
+}
+
+export interface CreateLocationPayload {
+  warehouseId: number;
+  zoneCode: ZoneType;
+  aisle: string;
+  rack: string;
+  shelf: string;
+  bin: string;
+  maxWeightKg: number;
+  binBarcode?: string;
+  isActive?: boolean;
+}
+
+export interface BatchLocationPayload {
+  warehouseId: number;
+  zoneCode: ZoneType;
+  aisleCount: number;
+  startAisleIndex: number;
+  racksPerAisle: number;
+  startRackIndex: number;
+  shelvesPerRack: number;
+  binsPerShelf: number;
+  maxWeightKg: number;
+  skipDuplicates?: boolean;
+}
+
+export interface BatchLocationPreview {
+  warehouseId: number;
+  warehouseCode: string;
+  zoneCode: string;
+  totalRacks: number;
+  totalRequested: number;
+  newCount: number;
+  duplicateCount: number;
+  suggestedNextAisle: number;
+  sampleBarcodes: string[];
+  duplicateBarcodes: string[];
+}
+
+export interface UpdateLocationPayload {
+  zoneCode?: ZoneType;
+  maxWeightKg?: number;
+  isActive?: boolean;
 }

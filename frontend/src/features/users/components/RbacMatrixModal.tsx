@@ -143,23 +143,23 @@ export const RbacMatrixModal: React.FC<RbacMatrixModalProps> = ({ isOpen, onClos
   };
 
   const handleResetDefaults = () => {
-    setMatrix((prev) =>
-      prev.map((item) => ({
-        ...item,
-        managerAllowed:
-          item.managerEditable === false
-            ? false
-            : item.defaultManagerAllowed ?? true,
-        operatorAllowed:
-          item.operatorEditable === false
-            ? false
-            : item.defaultOperatorAllowed ?? true,
-      }))
-    );
+    const nextMatrix = matrix.map((item) => ({
+      ...item,
+      managerAllowed:
+        item.managerEditable === false
+          ? false
+          : item.defaultManagerAllowed ?? true,
+      operatorAllowed:
+        item.operatorEditable === false
+          ? false
+          : item.defaultOperatorAllowed ?? true,
+    }));
+    const mgrCount = nextMatrix.filter((m) => m.managerAllowed).length;
+    const opCount = nextMatrix.filter((m) => m.operatorAllowed).length;
+    setMatrix(nextMatrix);
     setFeedback({
       type: 'info',
-      message:
-        'Đã nạp cấu hình mặc định chuẩn hệ thống (Trưởng kho: 18 quyền, Thủ kho: 10 quyền PDA). Bấm "Lưu Ma Trận Quyền" để áp dụng!',
+      message: `Đã nạp cấu hình mặc định chuẩn phân tách nhiệm vụ (Trưởng kho: ${mgrCount} quyền quản lý, Thủ kho: ${opCount} quyền hiện trường PDA). Bấm "Lưu Ma Trận Quyền" để áp dụng!`,
     });
   };
 

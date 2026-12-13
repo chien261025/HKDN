@@ -18,8 +18,19 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     Optional<Location> findByIdForUpdate(@Param("id") Long id);
 
     Optional<Location> findByBinBarcode(String binBarcode);
+    boolean existsByBinBarcode(String binBarcode);
+    boolean existsByWarehouseIdAndZoneCodeAndAisleAndRackAndShelfAndBin(
+            Long warehouseId, String zoneCode, String aisle, String rack, String shelf, String bin);
     List<Location> findByZoneCode(String zoneCode);
     List<Location> findByWarehouseId(Long warehouseId);
     List<Location> findByWarehouseIdAndZoneCode(Long warehouseId, String zoneCode);
     List<Location> findByIsActiveTrue();
+
+    @Query(value = "SELECT (" +
+            "(SELECT COUNT(*) FROM wms_inventory WHERE location_id = :locId) + " +
+            "(SELECT COUNT(*) FROM wms_stock_ledger WHERE location_id = :locId) + " +
+            "(SELECT COUNT(*) FROM wms_stock_transfer WHERE from_location_id = :locId OR to_location_id = :locId) + " +
+            "(SELECT COUNT(*) FROM wms_inventory_audit_item WHERE location_id = :locId)" +
+            ")", nativeQuery = true)
+    long countOperationalReferences(@Param("locId") Long locId);
 }

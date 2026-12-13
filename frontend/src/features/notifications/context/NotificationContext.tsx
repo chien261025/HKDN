@@ -122,6 +122,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         ...msg,
         duration: 7000,
       });
+      window.dispatchEvent(new CustomEvent('smart_wms_realtime_notification', { detail: msg }));
     });
 
     return () => {

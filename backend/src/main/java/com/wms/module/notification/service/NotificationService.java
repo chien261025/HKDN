@@ -167,7 +167,9 @@ public class NotificationService {
     }
 
     private boolean canSubscriberSee(boolean isAdmin, boolean isOperatorOnly, Set<Long> allowedWh, NotificationMessage n) {
-        if (isOperatorOnly && (Boolean.TRUE.equals(n.getBlindProtected()) || "AUDIT_DISCREPANCY".equalsIgnoreCase(n.getType()))) {
+        if (isOperatorOnly && (Boolean.TRUE.equals(n.getBlindProtected())
+                || "AUDIT_DISCREPANCY".equalsIgnoreCase(n.getType())
+                || "OUTBOUND_ALLOCATION_REQUESTED".equalsIgnoreCase(n.getType()))) {
             return false;
         }
         if (!isAdmin && n.getWarehouseId() != null && allowedWh != null && !allowedWh.contains(n.getWarehouseId())) {

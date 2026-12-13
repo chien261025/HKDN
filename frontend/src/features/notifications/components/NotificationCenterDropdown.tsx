@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../context/NotificationContext';
 import { NotificationMessage } from '../types';
 import { NotificationItem } from './NotificationItem';
+import { resolveNotificationTarget } from '../utils/notificationLinkResolver';
 
 export const NotificationCenterDropdown: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -54,18 +55,7 @@ export const NotificationCenterDropdown: React.FC = () => {
     }
     setIsOpen(false);
 
-    let targetLink = notification.link || '';
-    const refCode = notification.referenceCode || '';
-
-    // Tự động phân giải link chi tiết mở trực tiếp modal tương ứng
-    if (refCode) {
-      if (notification.type?.includes('OUTBOUND') || targetLink.includes('/outbound') || refCode.startsWith('SO-')) {
-        targetLink = `/outbound?soCode=${encodeURIComponent(refCode)}`;
-      } else if (notification.type?.includes('AUDIT') || targetLink.includes('/audit') || refCode.startsWith('AUD-') || refCode.startsWith('ADJ-')) {
-        targetLink = `/audit?auditCode=${encodeURIComponent(refCode)}`;
-      }
-    }
-
+    const targetLink = resolveNotificationTarget(notification);
     if (targetLink) {
       navigate(targetLink);
     }

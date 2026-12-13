@@ -99,10 +99,19 @@ export interface AuditItemDto {
   batchId?: number;
   batchNumber?: string;
   expiryDate?: string;
-  systemQty?: number;
+  systemQty?: number | null;
   countedQty?: number | null;
   differenceQty?: number | null;
-  status: string; // PENDING, MATCHED, DISCREPANCY, ADJUSTED
+  firstCountQty?: number | null;
+  secondCountQty?: number | null;
+  isVerified?: boolean;
+  recountRequired?: boolean;
+  countedBy?: number | null;
+  countedByUsername?: string | null;
+  countedByName?: string | null;
+  recountedBy?: number | null;
+  recountedByName?: string | null;
+  status: string; // PENDING, COUNTED, MATCHED, DISCREPANCY, ADJUSTED
   counterNotes?: string;
   countedAt?: string;
 }
@@ -111,6 +120,8 @@ export interface AuditSessionDto {
   id: number;
   auditCode: string;
   warehouseId?: number;
+  isBlindCount?: boolean;
+  isIndependentVerificationRequired?: boolean;
   status: string;
   notes?: string;
   createdAt: string;
@@ -211,6 +222,16 @@ export const operatorService = {
   },
 
   /**
+   * Thủ kho gửi thông báo real-time (SSE) yêu cầu Quản lý kho phân bổ lô FEFO cho đơn xuất đang chờ
+   */
+  async requestOutboundAllocation(orderId: number): Promise<string> {
+    const res = await apiClient.post<{ success: boolean; message?: string; data: string }>(
+      `/orders/outbound/${orderId}/request-allocation`
+    );
+    return res.data.message || res.data.data;
+  },
+
+  /**
    * Lấy danh mục sản phẩm từ Master Data
    */
   async getProducts(): Promise<ProductDto[]> {
@@ -273,6 +294,23 @@ export const operatorService = {
       locationId,
       productId,
       actualQuantity,
+      notes,
+    });
+    return res.data.data;
+  },
+
+  /**
+   * Thực hiện đếm lại Vòng 2 độc lập cho dòng sai lệch (SoD: người đếm Vòng 1 không thể tự gọi)
+   */
+  async recountAuditItem(
+    auditId: number,
+    itemId: number,
+    recountQty: number,
+    notes?: string
+  ): Promise<any> {
+    const res = await apiClient.post(`/inventory/audit/${auditId}/recount`, {
+      itemId,
+      countedQty: recountQty,
       notes,
     });
     return res.data.data;

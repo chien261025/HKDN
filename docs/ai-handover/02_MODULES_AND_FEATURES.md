@@ -49,7 +49,7 @@
 - **Giao diện & Thành phần:** `DashboardPageV2.tsx` (tuyến `/`).
 - **Trường dữ liệu & Bộ lọc:** Toggle chế độ `SYSTEM` (quản trị hạ tầng, audit log) vs `OPERATIONS` (chỉ Admin thấy nút chuyển); lọc theo chi nhánh kho, kỳ (`THIS_MONTH`, `TODAY`, `7_DAYS`, `CUSTOM`, `ALL`), bảng xếp hạng Top SKU xuất (`QUANTITY` vs `VALUE`), modal chi tiết theo tháng & modal tất cả công việc ưu tiên.
 - **API & Nguồn dữ liệu:** Không có controller `/dashboard` riêng; Frontend gọi tổng hợp `/masterdata/warehouses`, `/masterdata/locations/occupancy`, `/inventory`, `/inventory/alerts/expiring`, `/orders/inbound`, `/orders/outbound`, `/inventory/audit`, `/masterdata/products`, và thêm `/users`, `/users/audit-logs` cho Admin.
-- **Ràng buộc & Ngoại lệ:** Fallback `(w.capacityPallets || 3000)` ở bảng Admin (`DashboardPageV2.tsx:1204`); hiển thị banner thử lại nếu `>= 3` API lõi lỗi.
+- **Ràng buộc & Ngoại lệ:** Bảng Admin (`DashboardPageV2.tsx`) hiển thị trực tiếp `occupiedCommercialBins / commercialActiveBins` (`ô lưu trữ thương mại`) từ `/masterdata/locations/warehouse-stats` và nhãn `Chưa thiết lập ô kệ` nếu kho chưa có ô thương mại; hiển thị banner thử lại nếu `>= 3` API lõi lỗi.
 
 ### Module 2 & 3: Quản lý Người dùng, Phiên, RBAC & Phạm vi Kho (`identity`) — `ĐÃ TRIỂN KHAI` (RBAC động: `TRIỂN KHAI MỘT PHẦN`)
 - **Mục đích & Đối tượng:** Quản trị vòng đời tài khoản, khóa/mở khóa, đặt lại mật khẩu, theo dõi thiết bị PDA/Web, cấu hình ma trận RBAC và IP tin cậy kho. Chủ yếu cho `ROLE_ADMIN` (và `ROLE_WAREHOUSE_MANAGER` xem danh sách nhân sự thuộc kho mình, tự quản lý phiên cá nhân `/users/me/sessions`).
@@ -63,15 +63,16 @@
   - *Điểm chưa hoàn thiện đã phát hiện:* `JwtAuthenticationFilter` cắt sai prefix `/api/` trên `/api/v1/...` gây chặn người dùng đang bị ép `mustChangePassword`; `@PreAuthorize` chỉ kiểm tra `hasRole` nên cấu hình RBAC chi tiết ở `wms_role_permission` không chặn ở API; Frontend không lưu mảng `permissions` từ response đăng nhập.
 
 ### Module 4 & 5: Quản lý Kho hàng & Sơ đồ Vị trí Lưu trữ (`masterdata`) — `ĐÃ TRIỂN KHAI`
-- **Mục đích & Đối tượng:** Quản lý mạng lưới chi nhánh kho (`WH01`–`WH04`+) và sơ đồ ô kệ 6 cấp cho `ADMIN` và `WAREHOUSE_MANAGER`.
-- **Màn hình:** `WarehousesManagementPage.tsx` (`/warehouses`), `LocationLayoutPage.tsx` (`/layout`: chế độ `FLOOR_PLAN` 2D & `RACK_ELEVATION` 3D/mặt cắt + `BinDetailPanel`).
-- **Thao tác & Bộ lọc:** Tạo/sửa kho (hỗ trợ tạo nhanh tài khoản quản lý ngay trong modal tạo kho), lọc theo vùng/loại/trạng thái, xem tỷ lệ lấp đầy từng ô kệ, khóa/mở ô kệ (`PATCH /locations/{id}/status`), kích hoạt chuyển vị trí ngay từ `BinDetailPanel`.
+- **Mục đích & Đối tượng:** Quản lý mạng lưới chi nhánh kho (`WH01`–`WH04`+) và thiết lập động sơ đồ ô kệ 6 cấp (`Zone -> Aisle -> Rack -> Shelf -> Bin`) cho `ADMIN` và `WAREHOUSE_MANAGER`.
+- **Màn hình:** `WarehousesManagementPage.tsx` (`/warehouses`), `LocationLayoutPage.tsx` (`/layout`: chế độ `FLOOR_PLAN` 2D & `RACK_ELEVATION` mặt cắt, `WarehouseStructureWizardModal` tạo hàng loạt/lẻ, `BinDetailPanel` sửa tải trọng & xóa ô chưa dùng).
+- **Thao tác & Bộ lọc:** Tạo/sửa kho với `warehouseType` & `region` lưu DB (`V7`), tạo nhanh tài khoản quản lý, cảnh báo `Chưa thiết lập ô kệ thương mại` khi kho mới chỉ có `ZONE_QUA`, nút `Thiết lập cấu trúc kho` mở Wizard tạo ma trận (`aisleCount × racksPerAisle × shelvesPerRack × binsPerShelf`), xem trước & chống trùng tọa độ, lọc theo vùng/loại/trạng thái, xem tỷ lệ sử dụng ô lưu trữ thương mại (`occupiedCommercialBins / commercialActiveBins`, loại trừ `ZONE_QUA`), khóa/mở ô kệ (`PATCH /locations/{id}/status`), sửa tải trọng (`PUT /locations/{id}`), xóa ô chưa phát sinh giao dịch (`DELETE /locations/{id}`).
 - **Controller & Service:** `WarehouseController` + `WarehouseServiceImpl`; `LocationController` + `LocationServiceImpl`.
 - **Entity & Bảng:** `Warehouse` (`wms_warehouse`), `Location` (`wms_location`).
 - **Quy tắc nghiệp vụ:**
-  - Tạo kho mới tự động sinh ô cách ly `{code}-ZQ-QUA-R99-S01-B99` (`maxWeightKg = 5000.00`). Chỉ `ROLE_ADMIN` được tạo kho và sửa `trustedIps`.
+  - Tạo kho mới tự động sinh ô cách ly `{code}-ZQ-QUA-R99-S01-B99` (`maxWeightKg = 5000.00`). Chỉ `ROLE_ADMIN` được tạo kho và sửa `trustedIps`; `ROLE_WAREHOUSE_MANAGER` chỉ cấu hình cấu trúc trong các kho được phân quyền; `ROLE_OPERATOR` bị chặn `403`.
+  - Tạo hàng loạt hỗ trợ `ZONE_A`/`ZONE_B`/`ZONE_C` (chặn batch `ZONE_QUA`, trần `500` ô/đợt), tự sinh barcode `{code}-{ZA|ZB|ZC}-Axx-Rxx-Sxx-Bxx`, tự gợi ý `suggestedNextAisle` và hỗ trợ `skipDuplicates`.
   - Chặn ngưng hoạt động kho nếu còn tồn/giữ chỗ hoặc còn PO/SO mở.
-  - Chặn khóa ô kệ `ZONE_QUA` hoặc ô còn `onHandQty > 0` / `reservedQty > 0`.
+  - Chặn khóa hoặc xóa ô `ZONE_QUA`; chặn hạ `maxWeightKg` thấp hơn trọng lượng hàng đang chứa; chặn xóa ô đang có tồn/giữ chỗ hoặc từng phát sinh `wms_stock_ledger`/`wms_stock_transfer`/`wms_inventory_audit_item`.
   - Trạng thái ô kệ tính động trong `LocationOccupancyDto`: `EMPTY`, `RESERVED`, `EXPIRING` (hết hạn hoặc `<= 30` ngày), `OCCUPIED`.
 
 ### Module 6, 7, 8 & 9: Sản phẩm, Danh mục, Đơn vị tính, Nhà cung cấp & Khách hàng (`masterdata`)

@@ -204,6 +204,15 @@ public class OrderController {
         return ApiResponse.success("Cấp phát lô hàng theo FEFO và khóa tồn thành công!", outboundService.allocateOutboundOrderFefo(id));
     }
 
+    @PostMapping("/outbound/{id}/request-allocation")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.hasAny(authentication, 'SO_VIEW', 'SO_PICK'))")
+    @Operation(summary = "Thủ kho gửi thông báo yêu cầu Quản lý phân bổ lô FEFO",
+               description = "Phát thông báo thời gian thực (SSE + chuông báo) tới Quản lý kho phụ trách chi nhánh và Admin.")
+    public ApiResponse<String> requestOutboundAllocation(@PathVariable Long id) {
+        String orderCode = outboundService.requestAllocation(id);
+        return ApiResponse.success("Đã gửi yêu cầu phân bổ lô FEFO cho đơn " + orderCode + " tới Quản lý kho!", orderCode);
+    }
+
     @PutMapping(value = {"/outbound/{id}/confirm-picking", "/outbound/{id}/start-picking"})
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or (hasAnyRole('WAREHOUSE_MANAGER', 'OPERATOR') and @rbac.has(authentication, 'SO_PICK'))")
     @Operation(summary = "Xác nhận hoàn tất lấy hàng (Picking Confirmation)",

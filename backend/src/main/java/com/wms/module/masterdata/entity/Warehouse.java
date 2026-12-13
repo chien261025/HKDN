@@ -41,6 +41,14 @@ public class Warehouse {
     @Column(name = "trusted_ips", length = 255)
     private String trustedIps;
 
+    @Column(name = "warehouse_type", length = 30, nullable = false)
+    @Builder.Default
+    private String warehouseType = "DISTRIBUTION";
+
+    @Column(name = "region", length = 20, nullable = false)
+    @Builder.Default
+    private String region = "SOUTH";
+
     @Column(name = "is_active")
     @Builder.Default
     private Boolean isActive = true;
@@ -52,4 +60,7 @@ public class Warehouse {
     @Column(name = "updated_at")
     @Builder.Default
     private Instant updatedAt = Instant.now();
+
+    @jakarta.persistence.Transient
+    private Long managerId;
 }

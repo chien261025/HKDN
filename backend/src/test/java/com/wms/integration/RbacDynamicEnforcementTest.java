@@ -37,10 +37,10 @@ class RbacDynamicEnforcementTest {
     private JwtTokenProvider jwtTokenProvider;
 
     private static final List<String> DEFAULT_MANAGER_PERMS = List.of(
-            "PO_VIEW", "PO_CREATE", "PO_RECEIVE", "PO_PUTAWAY",
-            "SO_VIEW", "SO_CREATE", "SO_PICK", "SO_DISPATCH",
+            "PO_VIEW", "PO_CREATE",
+            "SO_VIEW", "SO_CREATE",
             "INVENTORY_VIEW", "INVENTORY_TRANSFER", "STOCK_LEDGER_VIEW",
-            "AUDIT_VIEW", "AUDIT_CREATE", "AUDIT_COUNT", "AUDIT_APPROVE",
+            "AUDIT_VIEW", "AUDIT_CREATE", "AUDIT_APPROVE",
             "REPORT_VIEW", "USER_VIEW", "PRICE_VIEW"
     );
 
@@ -101,7 +101,7 @@ class RbacDynamicEnforcementTest {
                         ))))
                 .andExpect(status().is4xxClientError());
 
-        // 2. ADMIN luôn giữ đủ 20 quyền & Matrix trả đúng cấu hình mặc định (18 Manager, 10 Operator)
+        // 2. ADMIN luôn giữ đủ 20 quyền & Matrix trả đúng cấu hình mặc định chuẩn SoD (13 Manager, 10 Operator)
         List<String> adminPerms = getMyPermissions(adminBearer());
         assertEquals(20, adminPerms.size());
 
@@ -117,7 +117,7 @@ class RbacDynamicEnforcementTest {
             if (row.path("defaultManagerAllowed").asBoolean()) defMgrCount++;
             if (row.path("defaultOperatorAllowed").asBoolean()) defOpCount++;
         }
-        assertEquals(18, defMgrCount);
+        assertEquals(13, defMgrCount);
         assertEquals(10, defOpCount);
 
         // 3. Không cho phép cấp quyền cố định ADMIN (USER_MANAGE, SECURITY_AUDIT) cho Manager
@@ -158,11 +158,30 @@ class RbacDynamicEnforcementTest {
         // Dùng CÙNG MỘT JWT Token đang hoạt động của manager01 xuyên suốt kịch bản (không đăng nhập lại)
         String activeManagerJwt = managerBearer();
 
-        // Trước khi thu hồi: đủ quyền theo V6
+        // Trước khi thu hồi: đủ 13 quyền quản lý theo V8, và tách mặc định 5 quyền thực địa cho Operator
         List<String> before = getMyPermissions(activeManagerJwt);
-        assertTrue(before.containsAll(List.of("PO_CREATE", "REPORT_VIEW", "PRICE_VIEW")));
+        assertTrue(before.containsAll(List.of("PO_CREATE", "SO_CREATE", "AUDIT_APPROVE", "REPORT_VIEW", "PRICE_VIEW")));
+        assertFalse(before.contains("PO_RECEIVE"));
+        assertFalse(before.contains("PO_PUTAWAY"));
+        assertFalse(before.contains("SO_PICK"));
+        assertFalse(before.contains("SO_DISPATCH"));
+        assertFalse(before.contains("AUDIT_COUNT"));
         assertFalse(before.contains("USER_MANAGE"));
         assertFalse(before.contains("SECURITY_AUDIT"));
+
+        // Mặc định Trưởng kho bị chặn thao tác hiện trường Putaway trực tiếp khi chưa được Admin bật thêm
+        mvc.perform(post("/orders/inbound/putaway")
+                        .header("Authorization", activeManagerJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "orderId", 1,
+                                "orderItemId", 1,
+                                "productId", 1,
+                                "locationId", 1,
+                                "quantity", 1,
+                                "expectedStockedQty", 0
+                        ))))
+                .andExpect(status().isForbidden());
 
         mvc.perform(get("/reports/jobs").header("Authorization", activeManagerJwt))
                 .andExpect(status().isOk());
@@ -342,6 +361,47 @@ class RbacDynamicEnforcementTest {
         JsonNode opAuditItems = mapper.readTree(opAuditView.getResponse().getContentAsByteArray()).path("data").path("items");
         assertTrue(opAuditItems.size() > 0);
         assertTrue(opAuditItems.get(0).path("systemQty").isNull(), "Operator phải bị che systemQty trong chế độ Kiểm kê mù (Blind Count)");
+
+        // 4. Operator gửi yêu cầu phân bổ cho đơn PENDING ở WH01 -> Manager & Admin nhận thông báo, Operator không bị tự gửi cho mình
+        MvcResult pendingSoRes = mvc.perform(post("/orders/outbound")
+                        .header("Authorization", activeMgrJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "orderCode", "SO-REQ-NOTIF-1",
+                                "warehouseId", 1,
+                                "partnerId", 1,
+                                "items", List.of(Map.of("productId", 1, "requestedQty", 1))
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long pendingSoId = mapper.readTree(pendingSoRes.getResponse().getContentAsByteArray())
+                .path("data").path("id").asLong();
+
+        mvc.perform(post("/orders/outbound/" + pendingSoId + "/request-allocation")
+                        .header("Authorization", activeOpJwt))
+                .andExpect(status().isOk());
+
+        MvcResult mgrNotifs = mvc.perform(get("/notifications/recent").header("Authorization", activeMgrJwt))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode mgrNotifRows = mapper.readTree(mgrNotifs.getResponse().getContentAsByteArray()).path("data");
+        boolean mgrGotReq = false;
+        for (JsonNode n : mgrNotifRows) {
+            if ("OUTBOUND_ALLOCATION_REQUESTED".equals(n.path("type").asText())
+                    && "SO-REQ-NOTIF-1".equals(n.path("referenceCode").asText())) {
+                mgrGotReq = true;
+                break;
+            }
+        }
+        assertTrue(mgrGotReq, "Trưởng kho phụ trách WH01 phải nhận được thông báo yêu cầu phân bổ từ Thủ kho");
+
+        MvcResult opNotifs = mvc.perform(get("/notifications/recent").header("Authorization", activeOpJwt))
+                .andExpect(status().isOk())
+                .andReturn();
+        for (JsonNode n : mapper.readTree(opNotifs.getResponse().getContentAsByteArray()).path("data")) {
+            assertNotEquals("OUTBOUND_ALLOCATION_REQUESTED", n.path("type").asText(),
+                    "Thủ kho không nhận thông báo yêu cầu phân bổ dành cho Quản lý");
+        }
 
         // 5. Không có token phải bị từ chối
         mvc.perform(get("/auth/me/permissions")).andExpect(status().isUnauthorized());

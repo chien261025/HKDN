@@ -42,18 +42,33 @@ export const RackElevationGrid: React.FC<RackElevationGridProps> = ({
     );
   }
 
-  // Nhóm các ô kệ theo Dãy (Aisle)
-  const aisles = Array.from(new Set(locations.map((l) => l.aisle)));
+  // Nhóm các ô kệ theo Phân khu + Dãy (Zone + Aisle) để tránh gộp nhầm dãy giữa 2 khu
+  const zoneOrder: Record<string, number> = { ZONE_A: 1, ZONE_B: 2, ZONE_C: 3, ZONE_QUA: 4 };
+  const zoneAisles = Array.from(
+    new Set(locations.map((l) => `${l.zone || 'ZONE_A'}::${l.aisle || 'A01'}`))
+  ).sort((a, b) => {
+    const [zA, aiA] = a.split('::');
+    const [zB, aiB] = b.split('::');
+    const diff = (zoneOrder[zA] || 99) - (zoneOrder[zB] || 99);
+    return diff !== 0 ? diff : aiA.localeCompare(aiB);
+  });
+
   return (
     <div className="space-y-4">
-      {aisles.map((aisle) => {
-        const aisleLocations = locations.filter((l) => l.aisle === aisle);
+      {zoneAisles.map((key) => {
+        const [zoneCode, aisle] = key.split('::');
+        const aisleLocations = locations.filter(
+          (l) => (l.zone || 'ZONE_A') === zoneCode && (l.aisle || 'A01') === aisle
+        );
         // Nhóm tiếp theo Kệ (Rack)
-        const racks = Array.from(new Set(aisleLocations.map((l) => l.rack)));
+        const racks = Array.from(new Set(aisleLocations.map((l) => l.rack))).sort((a, b) =>
+          a.localeCompare(b)
+        );
+        const zoneName = aisleLocations[0]?.zoneName || zoneCode;
 
         return (
           <div
-            key={aisle}
+            key={key}
             className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4 shadow-sm"
           >
             {/* Tiêu đề Dãy */}
@@ -61,8 +76,9 @@ export const RackElevationGrid: React.FC<RackElevationGridProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
                 <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                  DÃY HÀNG: {aisle}
+                  {zoneCode} • DÃY HÀNG: {aisle}
                 </h2>
+                <span className="text-xs text-slate-500 hidden sm:inline">({zoneName})</span>
               </div>
               <span className="text-xs font-mono text-slate-500 font-medium">
                 {aisleLocations.length} Vị trí lưu trữ
@@ -73,8 +89,11 @@ export const RackElevationGrid: React.FC<RackElevationGridProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {racks.map((rack) => {
                 const rackLocations = aisleLocations.filter((l) => l.rack === rack);
-                // Sắp xếp tầng từ trên xuống: S02 trước, S01 sau (như giá kệ thực tế)
-                const sortedShelves = [...rackLocations].sort((a, b) => b.shelf.localeCompare(a.shelf));
+                // Sắp xếp tầng từ trên xuống, sau đó sắp theo Ô
+                const sortedShelves = [...rackLocations].sort((a, b) => {
+                  const s = b.shelf.localeCompare(a.shelf);
+                  return s !== 0 ? s : a.binNumber.localeCompare(b.binNumber);
+                });
 
                 return (
                   <div

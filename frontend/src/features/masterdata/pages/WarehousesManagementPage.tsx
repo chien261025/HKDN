@@ -42,6 +42,8 @@ type KpiFilter = 'ALL' | 'ACTIVE' | 'HIGH_OCCUPANCY' | 'REGION_NORTH' | 'REGION_
 interface ToastState {
   type: 'success' | 'info' | 'error';
   message: string;
+  actionLabel?: string;
+  actionHref?: string;
 }
 
 export const WarehousesManagementPage: React.FC = () => {
@@ -135,12 +137,27 @@ export const WarehousesManagementPage: React.FC = () => {
     let assignedManagerName = data.managerName;
     let assignedManagerPhone = data.managerPhone || data.contactPhone;
 
-    // Nếu người dùng bổ nhiệm Trưởng kho mới (ví dụ: Khánh Kelvin):
+    const warehousePayload = {
+      ...data,
+      managerId: data.newManagerAccount ? undefined : assignedManagerId,
+      managerUsername: assignedManagerUsername,
+      managerName: assignedManagerName,
+      managerPhone: assignedManagerPhone,
+    };
+
+    let savedWarehouse: WarehouseItem;
+    if (data.id) {
+      savedWarehouse = await warehouseService.updateWarehouse(data.id, warehousePayload);
+    } else {
+      savedWarehouse = await warehouseService.createWarehouse(warehousePayload);
+    }
+
+    // Nếu người dùng bổ nhiệm Trưởng kho mới: tạo tài khoản SAU khi kho đã tồn tại để gán đúng warehouseId vào DB
     if (data.newManagerAccount) {
       if (!data.newManagerAccount.password || data.newManagerAccount.password.trim().length < 6) {
         setToast({
           type: 'error',
-          message: 'Vui lòng cung cấp mật khẩu khởi tạo tối thiểu 6 ký tự cho tài khoản Trưởng kho mới!',
+          message: 'Đã lưu kho nhưng mật khẩu khởi tạo Trưởng kho phải tối thiểu 6 ký tự!',
         });
         return;
       }
@@ -152,50 +169,33 @@ export const WarehousesManagementPage: React.FC = () => {
           email: data.newManagerAccount.email,
           phone: data.newManagerAccount.phone,
           role: 'ROLE_WAREHOUSE_MANAGER',
-          assignedWarehouse: data.name,
+          assignedWarehouse: savedWarehouse.name,
+          assignedWarehouseIds: [Number(savedWarehouse.id)],
+          primaryWarehouseId: Number(savedWarehouse.id),
         });
-        assignedManagerId = createdUser.id;
-        assignedManagerUsername = createdUser.username;
-        assignedManagerName = createdUser.fullName;
-        assignedManagerPhone = createdUser.phone || data.newManagerAccount.phone;
         setToast({
           type: 'success',
-          message: `Đã khai báo kho ${data.name} và tự động khởi tạo tài khoản quản lý @${createdUser.username} thành công!`,
+          message: `Đã lưu kho ${savedWarehouse.name} (${savedWarehouse.code}) và cấp tài khoản @${createdUser.username} (MK tạm: ${data.newManagerAccount.password.trim()})!`,
+          actionLabel: !data.id ? `Thiết lập cấu trúc ${savedWarehouse.code} →` : undefined,
+          actionHref: !data.id ? `/layout?warehouse=${savedWarehouse.code}&setup=true` : undefined,
         });
       } catch (err: any) {
         const errMsg = err?.response?.data?.message || err?.message || 'Không thể khởi tạo tài khoản quản lý kho mới.';
         setToast({
           type: 'error',
-          message: `Không thể tạo tài khoản quản lý @${data.newManagerAccount.username}: ${errMsg}`,
+          message: `Đã lưu kho ${savedWarehouse.code}, nhưng chưa tạo được tài khoản @${data.newManagerAccount.username}: ${errMsg}`,
         });
         throw new Error(errMsg);
       }
-    }
-
-    const warehousePayload = {
-      ...data,
-      managerId: assignedManagerId,
-      managerUsername: assignedManagerUsername,
-      managerName: assignedManagerName,
-      managerPhone: assignedManagerPhone,
-    };
-
-    if (data.id) {
-      await warehouseService.updateWarehouse(data.id, warehousePayload);
-      if (!data.newManagerAccount) {
-        setToast({
-          type: 'success',
-          message: `Đã cập nhật thông tin chi nhánh kho ${data.name} thành công!`,
-        });
-      }
     } else {
-      const created = await warehouseService.createWarehouse(warehousePayload);
-      if (!data.newManagerAccount) {
-        setToast({
-          type: 'success',
-          message: `Khai báo chi nhánh kho mới ${created.name} (${created.code}) thành công!`,
-        });
-      }
+      setToast({
+        type: 'success',
+        message: data.id
+          ? `Đã cập nhật thông tin chi nhánh kho ${savedWarehouse.name} thành công!`
+          : `Khai báo chi nhánh kho mới ${savedWarehouse.name} (${savedWarehouse.code}) thành công! Kho mới chưa có vị trí lưu trữ thương mại.`,
+        actionLabel: !data.id ? `Thiết lập cấu trúc ${savedWarehouse.code} →` : undefined,
+        actionHref: !data.id ? `/layout?warehouse=${savedWarehouse.code}&setup=true` : undefined,
+      });
     }
 
     await fetchWarehouses();
@@ -261,8 +261,14 @@ export const WarehousesManagementPage: React.FC = () => {
   // KPI calculations
   const totalWarehouses = warehouses.length;
   const activeCount = warehouses.filter((w) => w.isActive !== false).length;
-  const totalCapacity = warehouses.reduce((acc, w) => acc + (w.capacityPallets || 0), 0);
-  const totalOccupancy = warehouses.reduce((acc, w) => acc + (w.currentOccupancy ?? 0), 0);
+  const totalCapacity = warehouses.reduce(
+    (acc, w) => acc + (w.commercialActiveBins ?? w.capacityPallets ?? 0),
+    0
+  );
+  const totalOccupancy = warehouses.reduce(
+    (acc, w) => acc + (w.occupiedCommercialBins ?? w.currentOccupancy ?? 0),
+    0
+  );
   const networkOccupancyPct = totalCapacity > 0 ? Math.round((totalOccupancy / totalCapacity) * 100) : 0;
 
   const northCount = warehouses.filter((w) => w.region === 'NORTH').length;
@@ -270,8 +276,8 @@ export const WarehousesManagementPage: React.FC = () => {
   const southCount = warehouses.filter((w) => w.region === 'SOUTH' || w.region === 'MEKONG' || !w.region).length;
 
   const highOccupancyCount = warehouses.filter((w) => {
-    const cap = w.capacityPallets || 0;
-    const occ = w.currentOccupancy ?? 0;
+    const cap = w.commercialActiveBins ?? w.capacityPallets ?? 0;
+    const occ = w.occupiedCommercialBins ?? w.currentOccupancy ?? 0;
     return cap > 0 && occ / cap >= 0.75;
   }).length;
 
@@ -280,9 +286,9 @@ export const WarehousesManagementPage: React.FC = () => {
     return warehouses.filter((wh) => {
       // 1. KPI Filter
       if (kpiFilter === 'ACTIVE' && wh.isActive === false) return false;
-      if (kpiFilter === 'HIGH_OCCUPANCY') {
-        const cap = wh.capacityPallets || 0;
-        const occ = wh.currentOccupancy ?? 0;
+        if (kpiFilter === 'HIGH_OCCUPANCY') {
+        const cap = wh.commercialActiveBins ?? wh.capacityPallets ?? 0;
+        const occ = wh.occupiedCommercialBins ?? wh.currentOccupancy ?? 0;
         if (cap <= 0 || occ / cap < 0.75) return false;
       }
       if (kpiFilter === 'REGION_NORTH' && wh.region !== 'NORTH') return false;
@@ -354,9 +360,20 @@ export const WarehousesManagementPage: React.FC = () => {
               : 'bg-blue-50 border-blue-200 text-blue-800'
           }`}
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{toast.message}</span>
+            {toast.actionLabel && toast.actionHref && (
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.href = toast.actionHref!;
+                }}
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
           <button
             onClick={() => setToast(null)}
@@ -541,7 +558,7 @@ export const WarehousesManagementPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-2 text-xs text-slate-500 flex items-center justify-between font-mono">
-            <span>{totalOccupancy.toLocaleString()} / {totalCapacity.toLocaleString()} Pallet</span>
+            <span>{totalOccupancy.toLocaleString()} / {totalCapacity.toLocaleString()} Ô lưu trữ</span>
             {highOccupancyCount > 0 && (
               <span className="text-amber-600 font-semibold">{highOccupancyCount} kho cao</span>
             )}
@@ -711,9 +728,13 @@ export const WarehousesManagementPage: React.FC = () => {
             const regionName = getWarehouseRegionName(wh.region);
             const isSelected = activeWarehouseId === wh.code || activeWarehouseId === String(wh.id);
 
-            const capacity = wh.capacityPallets || 0;
-            const occupancy = wh.currentOccupancy ?? 0;
-            const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
+            const capacity = wh.commercialActiveBins ?? wh.capacityPallets ?? 0;
+            const occupancy = wh.occupiedCommercialBins ?? wh.currentOccupancy ?? 0;
+            const occupancyPct = wh.utilizationRatePct != null
+              ? Math.min(100, Math.round(wh.utilizationRatePct))
+              : (capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0);
+            const totalAllBins = wh.totalBins ?? capacity;
+            const structureReady = wh.structureReady ?? capacity > 0;
 
             const isOverloaded = occupancyPct >= 85;
             const isWarning = occupancyPct >= 75 && occupancyPct < 85;
@@ -759,6 +780,11 @@ export const WarehousesManagementPage: React.FC = () => {
                         <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
                           {regionName.replace('Khu Vực ', '')}
                         </span>
+                        {!structureReady && (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                            Chưa thiết lập ô kệ thương mại
+                          </span>
+                        )}
                       </div>
 
                       <h3
@@ -800,28 +826,32 @@ export const WarehousesManagementPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Năng lực mặt bằng & Cửa tiếp vận Dock */}
+                  {/* Quy mô phân khu & ô kệ thực tế */}
                   <div className="mt-3 grid grid-cols-3 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200/70 text-center text-xs">
                     <div>
-                      <span className="text-slate-400 text-[10px] block">Mặt Bằng</span>
-                      <strong className="text-slate-900 font-mono text-xs">{wh.areaM2 ? `${wh.areaM2.toLocaleString()} m²` : '—'}</strong>
-                    </div>
-                    <div className="border-x border-slate-200">
-                      <span className="text-slate-400 text-[10px] block">Cửa Xe</span>
-                      <strong className="text-blue-600 font-mono text-xs">{wh.dockCount ? `${wh.dockCount} cửa` : '—'}</strong>
-                    </div>
-                    <div>
                       <span className="text-slate-400 text-[10px] block">Phân Khu</span>
-                      <strong className="text-indigo-600 font-mono text-xs">{wh.totalZones ? `${wh.totalZones} khu` : '—'}</strong>
+                      <strong className="text-indigo-600 font-mono text-xs">{wh.totalZones ? `${wh.totalZones} khu` : '0 khu'}</strong>
+                    </div>
+                    <div className="border-l border-slate-200">
+                      <span className="text-slate-400 text-[10px] block">Tổng Ô Kệ</span>
+                      <strong className="text-slate-900 font-mono text-xs">{totalAllBins.toLocaleString()} ô</strong>
+                    </div>
+                    <div className="border-l border-slate-200">
+                      <span className="text-slate-400 text-[10px] block">Ô Thương Mại</span>
+                      <strong className={`font-mono text-xs ${capacity > 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {capacity.toLocaleString()} ô
+                      </strong>
                     </div>
                   </div>
 
-                  {/* Thanh Tiến Trình Tỷ Lệ Lấp Đầy Kho */}
+                  {/* Thanh Tiến Trình Tỷ Lệ Sử Dụng Ô Lưu Trữ */}
                   <div className="mt-3.5 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-medium">Sức chứa lưu trữ:</span>
+                      <span className="text-slate-500 font-medium">Tỷ lệ sử dụng ô lưu trữ:</span>
                       <span className="font-mono text-xs font-bold text-slate-900">
-                        {occupancy.toLocaleString()} / {capacity.toLocaleString()} Pallet ({occupancyPct}%)
+                        {structureReady
+                          ? `${occupancy.toLocaleString()} / ${capacity.toLocaleString()} ô (${occupancyPct}%)`
+                          : 'Chưa thiết lập (0 ô)'}
                       </span>
                     </div>
                     <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden p-0.5 border border-slate-200">
@@ -855,18 +885,37 @@ export const WarehousesManagementPage: React.FC = () => {
                       <Eye className="w-3.5 h-3.5" />
                     </button>
 
-                    {/* Chuyển sang Sơ đồ ô kệ */}
+                    {/* Chuyển sang Sơ đồ ô kệ & Thiết lập cấu trúc */}
                     <button
                       type="button"
                       onClick={() => {
                         handleSelectActive(wh.code);
-                        window.location.href = '/layout';
+                        window.location.href = `/layout?warehouse=${wh.code}`;
                       }}
                       className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl border border-indigo-200 transition-colors cursor-pointer"
                       title="Mở sơ đồ mặt bằng ô kệ 2D của kho này"
                     >
                       <Layers className="w-3.5 h-3.5" />
                     </button>
+
+                    {canManageWarehouses && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectActive(wh.code);
+                          window.location.href = `/layout?warehouse=${wh.code}&setup=true`;
+                        }}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                          !structureReady
+                            ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 shadow-xs'
+                            : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
+                        }`}
+                        title="Khởi tạo phân khu, lối đi, dãy kệ và ô lưu trữ cho chi nhánh"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Thiết lập cấu trúc kho</span>
+                      </button>
+                    )}
 
                     {/* Chỉnh sửa */}
                     {canManageWarehouses ? (
@@ -922,7 +971,7 @@ export const WarehousesManagementPage: React.FC = () => {
                   <th className="py-3 px-4">Mã & Tên Chi Nhánh</th>
                   <th className="py-3 px-4">Vùng Miền</th>
                   <th className="py-3 px-4">Người Phụ Trách & SĐT</th>
-                  <th className="py-3 px-4">Mặt Bằng & Cửa Giao Nhận</th>
+                  <th className="py-3 px-4">Phân Khu &amp; Quy Mô Kệ</th>
                   <th className="py-3 px-4">Sức Chứa & Lấp Đầy</th>
                   <th className="py-3 px-4 text-center">Trạng Thái</th>
                   <th className="py-3 px-4 text-right">Thao Tác</th>
@@ -932,9 +981,12 @@ export const WarehousesManagementPage: React.FC = () => {
                 {filteredWarehouses.map((wh) => {
                   const typeMeta = getWarehouseTypeMeta(wh.type);
                   const isSelected = activeWarehouseId === wh.code || activeWarehouseId === String(wh.id);
-                  const capacity = wh.capacityPallets || 0;
-                  const occupancy = wh.currentOccupancy ?? 0;
-                  const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0;
+                  const capacity = wh.commercialActiveBins ?? wh.capacityPallets ?? 0;
+                  const occupancy = wh.occupiedCommercialBins ?? wh.currentOccupancy ?? 0;
+                  const occupancyPct = wh.utilizationRatePct != null
+                    ? Math.min(100, Math.round(wh.utilizationRatePct))
+                    : (capacity > 0 ? Math.min(100, Math.round((occupancy / capacity) * 100)) : 0);
+                  const structureReady = wh.structureReady ?? capacity > 0;
 
                   return (
                     <tr
@@ -995,30 +1047,38 @@ export const WarehousesManagementPage: React.FC = () => {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="font-mono font-semibold text-slate-900">
-                          {wh.areaM2 ? `${wh.areaM2.toLocaleString()} m²` : '—'}
+                        <div className="font-mono font-semibold text-indigo-600">
+                          {wh.totalZones ? `${wh.totalZones} phân khu` : '0 phân khu'}
                         </div>
-                        <div className="text-[11px] text-blue-600 font-medium">
-                          {wh.dockCount ? `${wh.dockCount} cửa xe • ` : ''}{wh.totalZones ? `${wh.totalZones} phân khu` : '—'}
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          {capacity.toLocaleString()} ô thương mại / {(wh.totalBins ?? capacity).toLocaleString()} tổng ô
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="font-mono font-bold text-slate-900 text-xs">
-                          {occupancy.toLocaleString()} / {capacity.toLocaleString()} Pallet ({occupancyPct}%)
-                        </div>
-                        <div className="w-28 bg-slate-100 h-2 rounded-full overflow-hidden mt-1 border border-slate-200">
-                          <div
-                            className={`h-full rounded-full ${
-                              occupancyPct >= 85
-                                ? 'bg-rose-500'
-                                : occupancyPct >= 75
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-500'
-                            }`}
-                            style={{ width: `${occupancyPct}%` }}
-                          />
-                        </div>
+                        {structureReady ? (
+                          <>
+                            <div className="font-mono font-bold text-slate-900 text-xs">
+                              {occupancy.toLocaleString()} / {capacity.toLocaleString()} ô ({occupancyPct}%)
+                            </div>
+                            <div className="w-28 bg-slate-100 h-2 rounded-full overflow-hidden mt-1 border border-slate-200">
+                              <div
+                                className={`h-full rounded-full ${
+                                  occupancyPct >= 85
+                                    ? 'bg-rose-500'
+                                    : occupancyPct >= 75
+                                    ? 'bg-amber-500'
+                                    : 'bg-emerald-500'
+                                }`}
+                                style={{ width: `${occupancyPct}%` }}
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            Chưa thiết lập ô thương mại
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-center">
@@ -1052,13 +1112,26 @@ export const WarehousesManagementPage: React.FC = () => {
                             type="button"
                             onClick={() => {
                               handleSelectActive(wh.code);
-                              window.location.href = '/layout';
+                              window.location.href = `/layout?warehouse=${wh.code}`;
                             }}
                             className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg border border-indigo-200 cursor-pointer"
                             title="Sơ đồ mặt bằng ô kệ"
                           >
                             <Layers className="w-3.5 h-3.5" />
                           </button>
+                          {canManageWarehouses && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSelectActive(wh.code);
+                                window.location.href = `/layout?warehouse=${wh.code}&setup=true`;
+                              }}
+                              className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 cursor-pointer"
+                              title="Thiết lập cấu trúc kho"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {canManageWarehouses ? (
                             <button
                               type="button"

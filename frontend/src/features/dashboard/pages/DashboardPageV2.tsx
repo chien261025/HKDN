@@ -882,7 +882,10 @@ export const DashboardPage: React.FC = () => {
   const managerUsersCount = usersList.filter((u) => u.role === 'ROLE_MANAGER' || u.role === 'ROLE_WAREHOUSE_MANAGER').length;
   const operatorUsersCount = usersList.filter((u) => u.role === 'ROLE_OPERATOR').length;
   const lockedUsersCount = usersList.filter((u) => u.status === 'LOCKED').length;
-  const totalSystemCapacity = warehousesList.reduce((acc, w) => acc + (w.capacityPallets || 0), 0);
+  const totalSystemCapacity = warehousesList.reduce(
+    (acc, w) => acc + (w.commercialActiveBins ?? w.capacityPallets ?? 0),
+    0
+  );
   const activeWarehousesCount = warehousesList.filter((w) => w.isActive !== false).length;
 
   return (
@@ -1022,7 +1025,7 @@ export const DashboardPage: React.FC = () => {
                     {activeWarehousesCount} / {warehousesList.length}
                   </div>
                   <p className="text-xs text-slate-500 font-medium mt-1">
-                    {totalSystemCapacity.toLocaleString('vi-VN')} Pallet sức chứa toàn quốc
+                    {totalSystemCapacity.toLocaleString('vi-VN')} ô lưu trữ thương mại toàn quốc
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
@@ -1171,7 +1174,7 @@ export const DashboardPage: React.FC = () => {
                       <th className="py-2.5 px-3">Mã & Tên Kho</th>
                       <th className="py-2.5 px-3">Loại Hình & Vùng</th>
                       <th className="py-2.5 px-3">Trưởng Kho</th>
-                      <th className="py-2.5 px-3">Sức Chứa</th>
+                      <th className="py-2.5 px-3">Quy Mô Ô Lưu Trữ</th>
                       <th className="py-2.5 px-3 text-center">Trạng Thái</th>
                     </tr>
                   </thead>
@@ -1202,7 +1205,15 @@ export const DashboardPage: React.FC = () => {
                           {w.managerName || 'Chưa phân công'}
                         </td>
                         <td className="py-3 px-3 font-mono font-semibold text-slate-800">
-                          {(w.capacityPallets || 3000).toLocaleString('vi-VN')} Pallet
+                          {(w.commercialActiveBins ?? w.capacityPallets ?? 0) > 0 ? (
+                            <span>
+                              {(w.occupiedCommercialBins ?? w.currentOccupancy ?? 0).toLocaleString('vi-VN')} / {(w.commercialActiveBins ?? w.capacityPallets ?? 0).toLocaleString('vi-VN')} ô
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 font-sans text-[11px] bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                              Chưa thiết lập ô kệ
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-center">
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${

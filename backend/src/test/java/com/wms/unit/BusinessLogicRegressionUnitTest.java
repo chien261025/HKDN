@@ -523,5 +523,84 @@ class BusinessLogicRegressionUnitTest {
         assertThrows(BusinessException.class, () ->
                 com.wms.module.identity.util.DeviceDetectorUtil.validateTrustedIps("not-an-ip"));
     }
+
+    @Test
+    @DisplayName("Independent recount gate blocks approval before Round-2 verification and allows approval even if discrepancy persists")
+    void independentRecountGateBlocksBeforeRound2AndAllowsPersistentDiscrepancyAfterVerified() {
+        InventoryAuditServiceImpl service = new InventoryAuditServiceImpl(
+                auditRepo, inventoryRepo, adjRepo, ledgerRepo, notifService,
+                productRepo, locationRepo, batchRepo, categoryRepo, userRepo, warehouseRepo);
+        ReflectionTestUtils.setField(service, "warehouseAccessService", warehouseAccessService);
+
+        Location loc1 = Location.builder().id(1L).warehouseId(1L).binBarcode("WH01-ZA-01").zoneCode("ZONE_A").build();
+        Product prod = Product.builder().id(2L).sku("SKU2").name("Prod2").unit("Hop").build();
+        Inventory inv = Inventory.builder().id(50L).productId(2L).locationId(1L).batchId(3L).onHandQty(5).reservedQty(0).build();
+        InventoryAuditItem item = InventoryAuditItem.builder()
+                .id(10L).locationId(1L).productId(2L).batchId(3L)
+                .systemQty(5).firstCountQty(10).countedQty(10).countedBy(3L)
+                .status("DISCREPANCY").isVerified(false).build();
+        InventoryAudit audit = InventoryAudit.builder()
+                .id(12L).auditCode("AUD-VERIFY-01").warehouseId(1L)
+                .isBlindCount(true).isIndependentVerificationRequired(true)
+                .assignedOperatorId(3L).createdBy(88L)
+                .status("COMPLETED").items(List.of(item)).build();
+
+        when(auditRepo.findForUpdate(12L)).thenReturn(Optional.of(audit));
+        when(auditRepo.findById(12L)).thenReturn(Optional.of(audit));
+        when(locationRepo.findById(1L)).thenReturn(Optional.of(loc1));
+        when(locationRepo.findAll()).thenReturn(List.of(loc1));
+        when(productRepo.findAll()).thenReturn(List.of(prod));
+        when(warehouseRepo.findAll()).thenReturn(List.of(Warehouse.builder().id(1L).name("WH01").build()));
+        when(auditRepo.save(any())).thenAnswer(invArg -> invArg.getArgument(0));
+        when(inventoryRepo.findByProductLocationAndBatchForUpdate(2L, 1L, 3L)).thenReturn(Optional.of(inv));
+
+        // 1. Khi chưa đếm lại Vòng 2 -> chặn phê duyệt cân đối
+        BusinessException gateEx = assertThrows(BusinessException.class, () -> service.reconcileAudit(12L));
+        assertTrue(gateEx.getMessage().contains("Vòng 2"), gateEx.getMessage());
+
+        // 2. Blind Count cho Operator ở trạng thái COMPLETED phải báo recountRequired=true nhưng vẫn che systemQty
+        when(warehouseAccessService.isOperatorOnly()).thenReturn(true);
+        var opDto = service.getAuditById(12L);
+        assertNull(opDto.getItems().get(0).getSystemQty());
+        assertEquals("COUNTED", opDto.getItems().get(0).getStatus());
+        assertTrue(Boolean.TRUE.equals(opDto.getItems().get(0).getRecountRequired()));
+        when(warehouseAccessService.isOperatorOnly()).thenReturn(false);
+
+        // 3. Sau khi người khác (ID khác 3) đếm lại Vòng 2 mà thực tế VẪN lệch (10 != 5) -> isVerified=true -> duyệt thành công!
+        item.setRecountedBy(2L);
+        item.setSecondCountQty(10);
+        item.setIsVerified(true);
+
+        var approved = service.reconcileAudit(12L);
+        assertEquals("APPROVED", approved.getStatus());
+        assertEquals(10, inv.getOnHandQty());
+        assertFalse(Boolean.TRUE.equals(approved.getItems().get(0).getRecountRequired()));
+    }
+
+    @Test
+    @DisplayName("getAllAudits returns audits ordered newest first (createdAt DESC, id DESC)")
+    void getAllAuditsOrdersNewestFirst() {
+        InventoryAuditServiceImpl service = new InventoryAuditServiceImpl(
+                auditRepo, inventoryRepo, adjRepo, ledgerRepo, notifService,
+                productRepo, locationRepo, batchRepo, categoryRepo, userRepo, warehouseRepo);
+        ReflectionTestUtils.setField(service, "warehouseAccessService", warehouseAccessService);
+
+        InventoryAudit older = InventoryAudit.builder()
+                .id(1L).auditCode("AUD-OLD").warehouseId(1L)
+                .createdAt(java.time.Instant.parse("2026-09-01T10:00:00Z"))
+                .status("APPROVED").items(List.of()).build();
+        InventoryAudit newer = InventoryAudit.builder()
+                .id(33L).auditCode("AUD-NEW").warehouseId(1L)
+                .createdAt(java.time.Instant.parse("2026-12-12T16:00:00Z"))
+                .status("IN_PROGRESS").items(List.of()).build();
+
+        when(auditRepo.findAll()).thenReturn(List.of(older, newer));
+        when(warehouseRepo.findAll()).thenReturn(List.of(Warehouse.builder().id(1L).name("WH01").build()));
+
+        var list = service.getAllAudits(null);
+        assertEquals(2, list.size());
+        assertEquals("AUD-NEW", list.get(0).getAuditCode());
+        assertEquals("AUD-OLD", list.get(1).getAuditCode());
+    }
 }
 

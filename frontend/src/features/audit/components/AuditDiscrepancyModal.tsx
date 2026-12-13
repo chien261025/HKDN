@@ -22,6 +22,7 @@ import { AuditSession, AuditItemDiscrepancy } from '../types';
 import { auditService } from '../services/auditService';
 import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';
 import { useRbacPermissions } from '../../auth/utils/permissionUtils';
+import { authService } from '../../auth/services/authService';
 
 interface AuditDiscrepancyModalProps {
   session: AuditSession | null;
@@ -39,6 +40,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   const { hasPermission } = useRbacPermissions();
   const canCountAudit = hasPermission('AUDIT_COUNT');
   const canApproveAudit = hasPermission('AUDIT_APPROVE');
+  const currentUsername = authService.getCurrentSession()?.username;
 
   // Lắng nghe phím ESC để đóng modal thuận tiện
   useEffect(() => {
@@ -67,6 +69,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   const [recountBusy, setRecountBusy] = useState(false);
   const [recountError, setRecountError] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const modalBodyRef = React.useRef<HTMLDivElement>(null);
 
   const sessionItems = session?.items ?? [];
 
@@ -111,7 +114,17 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
   const isAllCounted =
     sessionItems.length > 0 &&
     sessionItems.every((i) => i.countedQty !== null && i.countedQty !== undefined);
-  const canApprove = (session.status === 'PENDING_REVIEW' || isAllCounted) && isAllCounted && !isReconciled;
+  const unverifiedDiscrepancies = discrepancies.filter((i) => !i.isVerified);
+  const isWaitingRecount =
+    Boolean(session.requireRecount) &&
+    isAllCounted &&
+    !isReconciled &&
+    unverifiedDiscrepancies.length > 0;
+  const canApprove =
+    (session.status === 'PENDING_REVIEW' || isAllCounted) &&
+    isAllCounted &&
+    !isReconciled &&
+    !isWaitingRecount;
   const progressPercent = Math.round((session.countedBins / (session.totalBins || 1)) * 100);
 
   const handleApprove = async () => {
@@ -134,6 +147,9 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
     setRecountQty(item.countedQty ?? item.systemQty ?? 0);
     setRecountNotes(item.notes || 'Xác minh lại số lượng lệch vòng 2');
     setRecountError('');
+    setTimeout(() => {
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 30);
   };
 
   const handleSaveRecount = async () => {
@@ -228,7 +244,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="modal-body-scroll p-4 md:p-6 space-y-4 overflow-y-auto text-sm print:max-h-none print:overflow-visible print:p-0">
+        <div ref={modalBodyRef} className="modal-body-scroll p-4 md:p-6 space-y-4 overflow-y-auto text-sm print:max-h-none print:overflow-visible print:p-0">
           {/* Summary Banner */}
           <div className="p-3.5 sm:p-4 print:p-2 print:mb-2 rounded-xl bg-slate-50 print:bg-white border border-slate-200 print:border-slate-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm print:text-xs">
             <div className="space-y-1 print:space-y-0.5">
@@ -281,8 +297,8 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
             <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5 print:hidden">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">Đợt kiểm kê chưa hoàn tất kiểm đếm:</span> Mới ghi nhận kết quả tại{' '}
-                <strong>{session.countedBins}/{session.totalBins} vị trí</strong>. Chức năng duyệt cân đối bị khóa để đảm bảo an toàn.
+                <span className="font-bold">Chưa hoàn tất kiểm đếm:</span>{' '}
+                <strong>{session.countedBins}/{session.totalBins} vị trí</strong>.
               </div>
             </div>
           )}
@@ -389,7 +405,7 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                     <th className="py-2.5 px-3 text-center print:py-1 print:px-1.5 print:border-r print:border-slate-300">Chênh Lệch</th>
                     <th className="py-2.5 px-3 text-center print:py-1 print:px-1.5 print:border-r print:border-slate-300">Điều Chỉnh</th>
                     <th className="py-2.5 px-3 text-center print:py-1 print:px-1.5 print:border-r print:border-slate-300">Tồn Sau Cân Đối</th>
-                    <th className="py-2.5 px-3 text-center print:hidden">Thao Tác</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap print:hidden">Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 print:divide-slate-300 text-slate-700 print:text-[9.5px]">
@@ -451,8 +467,15 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                             <div>
                               <span className="font-bold text-indigo-700 print:text-slate-900">{item.countedQty} {item.unit}</span>
                               {item.secondCountQty !== null && item.secondCountQty !== undefined && (
-                                <div className="text-3xs text-emerald-600 font-sans font-bold print:hidden">
-                                  Vòng 2: {item.secondCountQty} (Đã xác minh)
+                                <div className="text-3xs text-emerald-700 font-sans font-bold print:hidden space-y-0.5 mt-0.5">
+                                  <div>
+                                    V1: {item.firstCountQty ?? item.countedQty} • V2: {item.secondCountQty}
+                                  </div>
+                                  {item.recountedByName && (
+                                    <div className="text-slate-500 font-medium">
+                                      ({item.recountedByName})
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -521,21 +544,70 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                         </td>
 
                         {/* Thao tác đếm lại */}
-                        <td className="py-2.5 px-3 text-center print:hidden">
-                          {canCountAudit && !isReconciled && !isUncounted && !isMatched ? (
-                            <button
-                              onClick={() => handleOpenRecount(item)}
-                              className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 text-2xs font-bold border border-blue-200 flex items-center gap-1 mx-auto cursor-pointer"
-                              title="Đếm lại vòng 2 để xác minh trước khi duyệt"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Đếm Lại</span>
-                            </button>
-                          ) : (
-                            <span className="text-2xs text-slate-400 font-sans">
-                              {isReconciled ? 'Đã ghi sổ' : isMatched ? 'Đã khớp' : !canCountAudit ? 'Không có quyền đếm' : 'Chờ đếm'}
+                        <td className="py-2.5 px-3 text-center whitespace-nowrap print:hidden">
+                          {isReconciled ? (
+                            <span className="text-2xs text-slate-400 font-sans whitespace-nowrap">Đã ghi sổ</span>
+                          ) : isUncounted ? (
+                            <span className="text-2xs text-slate-400 font-sans whitespace-nowrap">Chờ đếm V1</span>
+                          ) : isMatched ? (
+                            <span className="text-2xs text-emerald-600 font-semibold font-sans whitespace-nowrap">
+                              {item.secondCountQty !== null && item.secondCountQty !== undefined ? 'Khớp sau V2' : 'Đã khớp'}
                             </span>
-                          )}
+                          ) : (() => {
+                            const isSameCounter = Boolean(
+                              currentUsername && item.countedByUsername && item.countedByUsername === currentUsername
+                            );
+                            const isV2Verified = Boolean(
+                              item.isVerified && item.secondCountQty !== null && item.secondCountQty !== undefined
+                            );
+
+                            if (isV2Verified) {
+                              return (
+                                <div className="flex flex-col items-center gap-1">
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-2xs font-bold whitespace-nowrap">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    Đã đếm lại V2
+                                  </span>
+                                  {canCountAudit && !isSameCounter && (
+                                    <button
+                                      onClick={() => handleOpenRecount(item)}
+                                      className="text-3xs text-blue-600 hover:text-blue-800 underline font-semibold cursor-pointer whitespace-nowrap"
+                                    >
+                                      Đếm lại V2
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            }
+
+                            if (!canCountAudit) {
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-2xs font-bold whitespace-nowrap">
+                                  <Clock className="w-3 h-3 text-amber-600" />
+                                  Chờ đếm lại V2
+                                </span>
+                              );
+                            }
+
+                            if (isSameCounter) {
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-2xs font-bold whitespace-nowrap cursor-not-allowed">
+                                  <Lock className="w-3 h-3" />
+                                  Chờ người khác V2
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <button
+                                onClick={() => handleOpenRecount(item)}
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-2xs font-bold shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Đếm Lại V2</span>
+                              </button>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -605,6 +677,15 @@ export const AuditDiscrepancyModal: React.FC<AuditDiscrepancyModalProps> = ({
                 >
                   <Lock className="w-4 h-4 text-slate-400" />
                   <span>Không Có Quyền Duyệt Cân Đối</span>
+                </button>
+              ) : isWaitingRecount ? (
+                <button
+                  disabled
+                  className="flex items-center gap-2 px-5 py-2.5 bg-amber-50 border border-amber-300 text-amber-700 font-bold rounded-xl text-xs sm:text-sm cursor-not-allowed shadow-none"
+                  title="Đợt kiểm kê bật yêu cầu đếm lại: cần hoàn tất phúc tra Vòng 2 cho toàn bộ dòng sai lệch trước khi duyệt cân đối."
+                >
+                  <Lock className="w-4 h-4 text-amber-600" />
+                  <span>Chờ Đếm Lại V2 ({unverifiedDiscrepancies.length} dòng)</span>
                 </button>
               ) : canApprove ? (
                 <button

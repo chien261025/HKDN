@@ -81,6 +81,11 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
         if (audits.isEmpty()) {
             return Collections.emptyList();
         }
+        // Sắp xếp mới nhất lên đầu tiên (createdAt DESC, id DESC) để lệnh mới tạo/vừa kiểm kê luôn ở vị trí #1
+        audits = new ArrayList<>(audits);
+        audits.sort(Comparator
+                .comparing(InventoryAudit::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(InventoryAudit::getId, Comparator.nullsLast(Comparator.reverseOrder())));
         return toResponses(audits);
     }
 
@@ -240,7 +245,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .message(String.format("Đã chốt số dư snapshot %d vị trí ô kệ cho đợt kiểm kê %s", saved.getItems().size(), saved.getTitle()))
                     .referenceCode(saved.getAuditCode())
                     .warehouseId(saved.getWarehouseId())
-                    .link("/audit")
+                    .link("/audit?auditCode=" + saved.getAuditCode())
                     .build());
         }
 
@@ -350,24 +355,35 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                         .referenceCode(audit.getAuditCode())
                         .warehouseId(audit.getWarehouseId())
                         .blindProtected(blind)
-                        .link("/audit")
+                        .link("/audit?auditCode=" + audit.getAuditCode())
                         .build());
             }
         }
 
-        // Nếu tất cả ô đều đã đếm xong, chuyển trạng thái sang COMPLETED (Chờ trưởng kho phê duyệt)
+        // Nếu tất cả ô đều đã đếm xong, chuyển trạng thái sang COMPLETED (Chờ phúc tra hoặc phê duyệt)
         boolean allCounted = audit.getItems().stream().allMatch(i -> i.getCountedQty() != null);
         if (allCounted && "IN_PROGRESS".equals(audit.getStatus())) {
             audit.setStatus("COMPLETED");
             if (notificationService != null) {
+                boolean blind = Boolean.TRUE.equals(audit.getIsBlindCount());
+                long unverifiedDiscCount = Boolean.TRUE.equals(audit.getIsIndependentVerificationRequired())
+                        ? audit.getItems().stream()
+                                .filter(i -> "DISCREPANCY".equals(i.getStatus()) && !Boolean.TRUE.equals(i.getIsVerified()))
+                                .count()
+                        : 0;
+                String completedMsg = unverifiedDiscCount > 0
+                        ? String.format("Đã hoàn tất đếm Vòng 1 (%s). Phát hiện %d dòng sai lệch cần phúc tra đếm lại Vòng 2 độc lập trước khi duyệt cân đối.",
+                                audit.getAuditCode(), unverifiedDiscCount)
+                        : "Đã hoàn tất đếm toàn bộ ô kệ. Sẵn sàng đối soát và phê duyệt cân đối.";
                 notificationService.broadcast(NotificationMessage.builder()
                         .type("AUDIT_COMPLETED")
-                        .severity("INFO")
-                        .title("Đợt Kiểm Kê Hoàn Tất Kiểm Đếm: " + audit.getAuditCode())
-                        .message("Đã hoàn tất đếm toàn bộ ô kệ. Sẵn sàng đối soát và phê duyệt cân đối.")
+                        .severity(unverifiedDiscCount > 0 ? "WARNING" : "INFO")
+                        .title("Đợt Kiểm Kê Hoàn Tất Đếm Vòng 1: " + audit.getAuditCode())
+                        .message(completedMsg)
                         .referenceCode(audit.getAuditCode())
                         .warehouseId(audit.getWarehouseId())
-                        .link("/audit")
+                        .blindProtected(blind && unverifiedDiscCount > 0)
+                        .link("/audit?auditCode=" + audit.getAuditCode())
                         .build());
             }
         }
@@ -426,6 +442,23 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
         if (allCounted && "IN_PROGRESS".equals(audit.getStatus())) {
             audit.setStatus("COMPLETED");
             audit.setCompletedAt(Instant.now());
+        }
+
+        if (notificationService != null && audit.getItems() != null) {
+            long remainingUnverified = audit.getItems().stream()
+                    .filter(i -> "DISCREPANCY".equals(i.getStatus()) && !Boolean.TRUE.equals(i.getIsVerified()))
+                    .count();
+            if (remainingUnverified == 0) {
+                notificationService.broadcast(NotificationMessage.builder()
+                        .type("AUDIT_RECOUNT_VERIFIED")
+                        .severity("SUCCESS")
+                        .title("Hoàn Tất Phúc Tra Vòng 2: " + audit.getAuditCode())
+                        .message("Toàn bộ dòng sai lệch đã được đếm lại xác minh Vòng 2 độc lập. Sẵn sàng phê duyệt cân đối Sổ Cái.")
+                        .referenceCode(audit.getAuditCode())
+                        .warehouseId(audit.getWarehouseId())
+                        .link("/audit?auditCode=" + audit.getAuditCode())
+                        .build());
+            }
         }
 
         InventoryAudit saved = inventoryAuditRepository.save(audit);
@@ -493,6 +526,20 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                 .filter(i -> i.getCountedQty() != null && !i.getCountedQty().equals(i.getSystemQty()))
                 .collect(Collectors.toList());
 
+        // 4b. Khi đợt kiểm kê bật Yêu cầu đếm lại (isIndependentVerificationRequired = true):
+        // Mọi dòng sai lệch bắt buộc phải được người khác đếm lại xác minh Vòng 2 (isVerified = true) trước khi duyệt cân đối
+        // (Dù Vòng 2 vẫn ra chênh lệch thì isVerified = true nghĩa là đã chốt số thực tế tại kệ để điều chỉnh Sổ Cái)
+        if (Boolean.TRUE.equals(audit.getIsIndependentVerificationRequired()) && !discrepancyItems.isEmpty()) {
+            long unverifiedDiscrepancies = discrepancyItems.stream()
+                    .filter(i -> !Boolean.TRUE.equals(i.getIsVerified()))
+                    .count();
+            if (unverifiedDiscrepancies > 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        String.format("Đợt kiểm kê bật yêu cầu đếm lại! Còn %d dòng sai lệch chưa được đếm lại xác minh Vòng 2 trước khi duyệt cân đối.",
+                                unverifiedDiscrepancies));
+            }
+        }
+
         String adjCode = "ADJ-" + audit.getAuditCode();
 
         if (discrepancyItems.isEmpty()) {
@@ -514,7 +561,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                         .message("Toàn bộ số lượng kiểm đếm khớp 100% với số dư hệ thống. Đợt kiểm kê hoàn tất không phát sinh điều chỉnh.")
                         .referenceCode(audit.getAuditCode())
                         .warehouseId(audit.getWarehouseId())
-                        .link("/audit")
+                        .link("/audit?auditCode=" + audit.getAuditCode())
                         .build());
             }
 
@@ -635,7 +682,7 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     .message("Đã sinh phiếu điều chỉnh tồn kho và tự động ghi sổ cái bất biến.")
                     .referenceCode(adjCode)
                     .warehouseId(audit.getWarehouseId())
-                    .link("/audit")
+                    .link("/audit?auditCode=" + audit.getAuditCode())
                     .build());
         }
 
@@ -747,7 +794,12 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                     Location loc = locationMap.get(item.getLocationId());
                     ProductBatch batch = batchMap.get(item.getBatchId());
                     Category cat = (prod != null && prod.getCategoryId() != null) ? categoryMap.get(prod.getCategoryId()) : null;
+                    User countedUser = item.getCountedBy() != null ? userMap.get(item.getCountedBy()) : null;
                     User recountedUser = item.getRecountedBy() != null ? userMap.get(item.getRecountedBy()) : null;
+                    boolean itemRecountRequired = Boolean.TRUE.equals(audit.getIsIndependentVerificationRequired())
+                            && "COMPLETED".equals(audit.getStatus())
+                            && "DISCREPANCY".equals(item.getStatus())
+                            && !Boolean.TRUE.equals(item.getIsVerified());
 
                     Integer countedQty = item.getCountedQty();
                     Integer rawDiff = (countedQty != null && item.getSystemQty() != null)
@@ -795,6 +847,11 @@ public class InventoryAuditServiceImpl implements InventoryAuditService {
                             .firstCountQty(item.getFirstCountQty())
                             .secondCountQty(item.getSecondCountQty())
                             .isVerified(item.getIsVerified())
+                            .recountRequired(itemRecountRequired)
+                            .countedBy(item.getCountedBy())
+                            .countedByUsername(countedUser != null ? countedUser.getUsername() : null)
+                            .countedByName(countedUser != null ? countedUser.getFullName() : null)
+                            .recountedBy(item.getRecountedBy())
                             .recountedByName(recountedUser != null ? recountedUser.getFullName() : null)
                             .adjustmentQty(adjustmentQty)
                             .balanceAfter(balanceAfter)

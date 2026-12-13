@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Truck,
   Layers,
@@ -48,7 +49,23 @@ export const OperatorPortalPage: React.FC = () => {
   const canTransfer = hasPermission('INVENTORY_TRANSFER');
   const canAuditCount = hasPermission('AUDIT_COUNT');
 
-  const [activeTab, setActiveTab] = useState<OperatorTab>('STAGING');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<OperatorTab>(() => {
+    const t = searchParams.get('tab')?.toUpperCase();
+    if (t === 'STAGING' || t === 'PUTAWAY' || t === 'PICKING' || t === 'TRANSFER' || t === 'AUDIT') {
+      return t;
+    }
+    return 'STAGING';
+  });
+
+  useEffect(() => {
+    const t = searchParams.get('tab')?.toUpperCase();
+    if (t === 'STAGING' && canStaging) setActiveTab('STAGING');
+    else if (t === 'PUTAWAY' && canPutaway) setActiveTab('PUTAWAY');
+    else if (t === 'PICKING' && canPickingOrDispatch) setActiveTab('PICKING');
+    else if (t === 'TRANSFER' && canTransfer) setActiveTab('TRANSFER');
+    else if (t === 'AUDIT' && canAuditCount) setActiveTab('AUDIT');
+  }, [searchParams, canStaging, canPutaway, canPickingOrDispatch, canTransfer, canAuditCount]);
   const [showScanner, setShowScanner] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const currentSession = authService.getCurrentSession();
@@ -392,6 +409,7 @@ export const OperatorPortalPage: React.FC = () => {
                     scannedCode={scannedCode}
                     onClearScannedCode={() => setScannedCode(null)}
                     isCompact={isCompact}
+                    targetAuditCode={searchParams.get('auditCode')}
                   />
                 )}
               </>

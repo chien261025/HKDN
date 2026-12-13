@@ -24,6 +24,7 @@ interface AuditSessionsListProps {
   onOpenCountingModal?: (session: AuditSession) => void;
   statusFilter?: 'ALL' | 'COUNTING' | 'PENDING_REVIEW' | 'RECONCILED';
   onStatusFilterChange?: (status: 'ALL' | 'COUNTING' | 'PENDING_REVIEW' | 'RECONCILED') => void;
+  highlightedAuditCode?: string | null;
 }
 
 export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
@@ -32,6 +33,7 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
   onOpenCountingModal,
   statusFilter: controlledStatusFilter,
   onStatusFilterChange,
+  highlightedAuditCode,
 }) => {
   const { hasPermission } = useRbacPermissions();
   const canCountAudit = hasPermission('AUDIT_COUNT');
@@ -76,6 +78,20 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
   const visibleSessions = filteredSessions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   useEffect(() => setCurrentPage((page) => Math.min(page, totalPages)), [totalPages]);
+
+  useEffect(() => {
+    if (!highlightedAuditCode || filteredSessions.length === 0) return;
+    const idx = filteredSessions.findIndex((s) => s.auditCode === highlightedAuditCode);
+    if (idx === -1) return;
+    const targetPage = Math.floor(idx / PAGE_SIZE) + 1;
+    setCurrentPage(targetPage);
+    setTimeout(() => {
+      const row = document.querySelector(`[data-audit-code="${CSS.escape(highlightedAuditCode)}"]`);
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+  }, [highlightedAuditCode, filteredSessions]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -172,8 +188,17 @@ export const AuditSessionsList: React.FC<AuditSessionsListProps> = ({
 
                 const progressPercent = Math.round((session.countedBins / session.totalBins) * 100) || 0;
 
+                const isHighlighted = highlightedAuditCode === session.auditCode;
                 return (
-                  <tr key={session.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr
+                    key={session.id}
+                    data-audit-code={session.auditCode}
+                    className={`transition-colors ${
+                      isHighlighted
+                        ? 'bg-blue-50/70 ring-2 ring-inset ring-blue-400'
+                        : 'hover:bg-slate-50/80'
+                    }`}
+                  >
                     {/* Mã đợt & Tiêu đề */}
                     <td className="py-3.5 px-4">
                       <div className="font-mono font-bold text-slate-900 text-sm">{session.auditCode}</div>

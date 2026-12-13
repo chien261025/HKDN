@@ -34,7 +34,7 @@
 
 | # | Tên bảng | Mục đích | Cột chính & Kiểu dữ liệu | PK / UK / Check | FK & Index | Entity / Module |
 |---:|---|---|---|---|---|---|
-| 9 | `wms_warehouse` | Chi nhánh kho | `id` (bigint AI), `code` (varchar 20 NN), `name` (varchar 255 NN), `address` (varchar 255), `contact_phone` (varchar 20), `trusted_ips` (varchar 255), `is_active` (tinyint(1)), `created_at`, `updated_at` | PK: `id`; UK: `code` | FK: —; IDX: `PRIMARY`, `code` | `Warehouse` (`masterdata`) |
+| 9 | `wms_warehouse` | Chi nhánh kho | `id` (bigint AI), `code` (varchar 20 NN), `name` (varchar 255 NN), `warehouse_type` (varchar 30 NN default `DISTRIBUTION` — **V7**), `region` (varchar 20 NN default `SOUTH` — **V7**), `address` (varchar 255), `contact_phone` (varchar 20), `trusted_ips` (varchar 255), `is_active` (tinyint(1)), `created_at`, `updated_at` | PK: `id`; UK: `code` | FK: —; IDX: `PRIMARY`, `code` | `Warehouse` (`masterdata`) |
 | 10 | `wms_location` | Vị trí ô kệ 6 cấp | `id` (bigint AI), `warehouse_id` (bigint NN), `zone_code`, `aisle`, `rack`, `shelf`, `bin` (varchar 20 NN), `bin_barcode` (varchar 50 NN), `max_weight_kg` (decimal 38,2), `is_active` (tinyint(1)), `created_at`, `updated_at` | PK: `id`; UK: `bin_barcode`, `uq_location_coords (warehouse_id, zone_code, aisle, rack, shelf, bin)` | FK -> `wms_warehouse(id)` (`RESTRICT`); IDX: `bin_barcode`, `uq_location_coords` | `Location` (`masterdata`) |
 | 11 | `wms_category` | Danh mục sản phẩm đa cấp | `id` (bigint AI), `code` (varchar 50 NN), `name` (varchar 100 NN), `parent_id` (bigint), `is_active` (tinyint(1)), `created_at`, `updated_at`, `deleted_at` (datetime(6)) | PK: `id`; UK: `code` | FK -> `wms_category(id)` (`RESTRICT`); IDX: `code`, `fk_category_parent` | `Category` (`masterdata`) |
 | 12 | `wms_supplier` | Nhà cung cấp (`SUP-*`) & Khách hàng (`CUST-*`) | `id` (bigint AI), `code` (varchar 50 NN), `name` (varchar 255 NN), `contact_phone` (varchar 50), `is_active` (tinyint(1) NN), `contact_person` (varchar 100), `email` (varchar 100), `address` (varchar 255), `created_at`, `updated_at` | PK: `id`; UK: `code` | FK: —; IDX: `PRIMARY`, `code` | `Supplier` (`masterdata`) |
@@ -83,9 +83,12 @@
   2. `v_expiring_batches`: Nhóm tồn kho theo `(warehouse, product, batch)` đối với các lô có `on_hand_qty > 0` và `expiry_date <= CURRENT_DATE + 30 ngày`, kèm số ngày còn lại `days_until_expiry`.
 - **Hai Trigger bảo toàn sổ cái (`V2:89-99`):** `trg_ledger_no_update` (`BEFORE UPDATE`) và `trg_ledger_no_delete` (`BEFORE DELETE`) trên `wms_stock_ledger`, cùng phát `SQLSTATE '45000' ('Stock ledger is append-only')`.
 - **Tài khoản DB chỉ đọc cho AI (`V2:102-104`):** Tạo user `'ai_readonly'@'%'` (mật khẩu `[REDACTED]`) chỉ có quyền `SELECT` trên `v_stock_summary` và `v_expiring_batches`. *(Cảnh báo thực tế: Java `AiChatService` hiện dùng `JdbcTemplate` gắn với datasource chính chứ chưa cấu hình datasource riêng cho `ai_readonly`.)*
-- **Dữ liệu khởi tạo chuẩn (`V3` + `V4`):**
+- **Dữ liệu khởi tạo & di trú chuẩn (`V3`–`V8`):**
   - `V3`: `3` roles, `20` permissions (`25` bản ghi `wms_role_permission`), `4` tài khoản mẫu (`admin`, `manager01`, `operator01`, `admin1` — mật khẩu `[REDACTED]`), `4` chi nhánh kho (`WH01`–`WH04`), `7` phân quyền kho (`wms_user_warehouse_access`), `35` vị trí ô kệ (gồm 4 ô `ZONE_QUA` ở 4 kho), `1` audit log khởi tạo.
   - `V4`: `11` danh mục (`10` active), `19` đối tác (`13` `SUP-*`, `6` `CUST-*`), `20` liên kết `wms_supplier_category`, `15` sản phẩm, `19` lô hàng (`18` `ACTIVE`, `1` `QUARANTINE`), `17` dòng tồn kho tại `WH01`, `4` bút toán `INITIAL_IMPORT`, `4` PO, `5` SO, `1` transfer, `1` audit đang kiểm kê kèm `1` adjustment chờ duyệt.
+  - `V6`: Đồng bộ ràng buộc RBAC `ROLE_OPERATOR` và ma trận quyền trên `wms_role_permission`.
+  - `V7`: Bổ sung `warehouse_type`, `region` cho `wms_warehouse` và cập nhật dữ liệu phân loại vùng miền chuẩn cho `WH01`–`WH04`.
+  - `V8`: Tách 5 quyền thực địa hiện trường (`PO_RECEIVE`, `PO_PUTAWAY`, `SO_PICK`, `SO_DISPATCH`, `AUDIT_COUNT`) khỏi mặc định của `ROLE_WAREHOUSE_MANAGER` (còn 13 quyền quản lý/phê duyệt mặc định chuẩn SoD; Admin vẫn có thể bật lại qua Ma trận).
 
 ---
 

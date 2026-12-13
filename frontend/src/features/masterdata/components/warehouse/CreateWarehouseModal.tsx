@@ -14,7 +14,7 @@ import {
   KeyRound,
   Sparkles
 } from 'lucide-react';
-import { WarehouseItem } from '../../types';
+import { WarehouseItem, WarehouseRegion, WarehouseType } from '../../types';
 import { UserAccount } from '../../../users/types';
 import { authService } from '../../../auth/services/authService';
 
@@ -61,6 +61,8 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [warehouseType, setWarehouseType] = useState<WarehouseType>('DISTRIBUTION');
+  const [region, setRegion] = useState<WarehouseRegion>('SOUTH');
 
   // Manager appointment mode: Only 2 enterprise modes: SYSTEM_USER or PROVISION_NEW
   const [managerMode, setManagerMode] = useState<'SYSTEM_USER' | 'PROVISION_NEW'>('SYSTEM_USER');
@@ -127,6 +129,8 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
       if (editingWarehouse) {
         setCode(editingWarehouse.code);
         setName(editingWarehouse.name);
+        setWarehouseType((editingWarehouse.warehouseType || editingWarehouse.type || 'DISTRIBUTION') as WarehouseType);
+        setRegion((editingWarehouse.region || 'SOUTH') as WarehouseRegion);
 
         // Check if existing manager matches a system user
         const matchedUser = eligibleManagers.find(
@@ -171,6 +175,8 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
         const nextNum = existingWarehouses.length + 1;
         setCode(`WH${String(nextNum).padStart(2, '0')}`);
         setName('');
+        setWarehouseType('DISTRIBUTION');
+        setRegion('SOUTH');
 
         const defaultManager = eligibleManagers[0];
         setManagerMode('SYSTEM_USER');
@@ -283,6 +289,9 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
         code: code.trim().toUpperCase(),
         name: name.trim(),
         shortName: name.trim().split('-')[0].trim(),
+        type: warehouseType,
+        warehouseType,
+        region,
         managerId: finalManagerId,
         managerUsername: finalManagerUsername,
         managerName: finalManagerName,
@@ -388,6 +397,36 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
                 placeholder="VD: Kho Quy Nhơn - Miền Trung"
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
+            </div>
+          </div>
+
+          {/* Row 2: Loại Hình Kho & Vùng Miền */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Loại Hình Kho</label>
+              <select
+                value={warehouseType}
+                onChange={(e) => setWarehouseType(e.target.value as WarehouseType)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
+              >
+                <option value="DISTRIBUTION">Kho Phân Phối Vùng (Distribution)</option>
+                <option value="CENTRAL">Kho Trung Tâm / Tổng Kho (Central)</option>
+                <option value="HUB">Kho Trung Chuyển (Transit Hub)</option>
+                <option value="COLD_STORAGE">Kho Lạnh Chuyên Dụng (Cold Storage)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Vùng Miền Phân Bố</label>
+              <select
+                value={region}
+                onChange={(e) => setRegion(e.target.value as WarehouseRegion)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 cursor-pointer"
+              >
+                <option value="SOUTH">Khu Vực Miền Nam</option>
+                <option value="CENTRAL_VN">Khu Vực Miền Trung</option>
+                <option value="NORTH">Khu Vực Miền Bắc</option>
+                <option value="MEKONG">Khu Vực Đồng Bằng Sông Cửu Long</option>
+              </select>
             </div>
           </div>
 
@@ -632,7 +671,7 @@ export const CreateWarehouseModal: React.FC<CreateWarehouseModalProps> = ({
             </div>
             <p className="text-[11px] text-slate-500">
               {isAdmin
-                ? 'Chỉ cho phép thiết bị thuộc các dải IP này thực hiện thao tác nhập/xuất kho.'
+                ? 'Dùng để đối chiếu nhận diện phiên "Mạng Nội Bộ" vs "Mạng Ngoài (Remote)" trong giám sát an ninh.'
                 : 'Chỉ Quản trị viên (Admin) mới có quyền cấu hình hoặc thay đổi dải IP tin cậy.'}
             </p>
           </div>

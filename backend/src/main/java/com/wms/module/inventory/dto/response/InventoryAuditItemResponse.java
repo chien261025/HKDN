@@ -41,6 +41,11 @@ public class InventoryAuditItemResponse {
     private Integer firstCountQty;
     private Integer secondCountQty;
     private Boolean isVerified;
+    private Boolean recountRequired;
+    private Long countedBy;
+    private String countedByUsername;
+    private String countedByName;
+    private Long recountedBy;
     private String recountedByName;
 
     private Integer adjustmentQty;

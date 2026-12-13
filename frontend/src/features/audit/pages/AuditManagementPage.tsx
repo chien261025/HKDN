@@ -14,10 +14,11 @@ import { hasPermission } from '../../auth/utils/permissionUtils';
 
 export const AuditManagementPage: React.FC = () => {
   const { addToast } = useNotifications();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sessions, setSessions] = useState<AuditSession[]>([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(() => warehouseService.getActiveWarehouseId() || 'ALL');
   const [statusFilter, setStatusFilter] = useState<AuditFilterStatus>('ALL');
+  const [highlightedAuditCode, setHighlightedAuditCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>(() => new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -33,32 +34,58 @@ export const AuditManagementPage: React.FC = () => {
 
   const urlAuditCode = searchParams.get('auditCode') || searchParams.get('adjCode');
   useEffect(() => {
-    if (urlAuditCode && sessions.length > 0) {
-      const match = sessions.find(
+    if (!urlAuditCode) return;
+
+    const findMatch = (list: AuditSession[]) =>
+      list.find(
         (s) =>
           s.auditCode === urlAuditCode ||
           s.adjustmentCode === urlAuditCode ||
           urlAuditCode.includes(s.auditCode) ||
           (s.adjustmentCode && urlAuditCode.includes(s.adjustmentCode))
       );
-      if (match) {
-        setSelectedSession(match);
-      }
+
+    const match = findMatch(sessions);
+    if (match) {
+      setStatusFilter('ALL');
+      setHighlightedAuditCode(match.auditCode);
+      setSelectedSession(match);
+      return;
     }
+
+    // Nếu đang lọc theo 1 chi nhánh khác (VD WH02) hoặc danh sách chưa tải đợt mới -> tải toàn hệ thống để tìm đúng phiếu
+    let cancelled = false;
+    auditService.getAuditSessions(undefined).then((allList) => {
+      if (cancelled || allList.length === 0) return;
+      const foundInAll = findMatch(allList);
+      if (foundInAll) {
+        setSelectedWarehouse('ALL');
+        setSessions(allList);
+        setStatusFilter('ALL');
+        setHighlightedAuditCode(foundInAll.auditCode);
+        setSelectedSession(foundInAll);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [urlAuditCode, sessions]);
 
-  const fetchSessions = async (whIdStr = selectedWarehouse) => {
-    setLoading(true);
+  const fetchSessions = async (whIdStr = selectedWarehouse, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const match = String(whIdStr).match(/\d+/);
       const targetWhId = whIdStr === 'ALL' ? undefined : (match ? Number(match[0]) : undefined);
       const data = await auditService.getAuditSessions(targetWhId);
       setSessions(data);
       setLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+      setSelectedSession((prev) => (prev ? data.find((s) => s.id === prev.id) || prev : null));
+      setCountingSession((prev) => (prev ? data.find((s) => s.id === prev.id) || prev : null));
     } catch (err) {
-      console.error('Lỗi tải danh sách đợt kiểm kê:', err);
+      if (!silent) console.error('Lỗi tải danh sách đợt kiểm kê:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -94,6 +121,28 @@ export const AuditManagementPage: React.FC = () => {
   useEffect(() => {
     fetchSessions(selectedWarehouse);
   }, []);
+
+  // Tự động đồng bộ tức thì qua SSE & cập nhật nền 4s/lần khi tab đang mở (không cần F5 khi Thủ kho nhập)
+  useEffect(() => {
+    const handleRealtime = (e: Event) => {
+      const msg = (e as CustomEvent)?.detail;
+      if (msg?.type?.includes('AUDIT')) {
+        fetchSessions(selectedWarehouse, true);
+      }
+    };
+    window.addEventListener('smart_wms_realtime_notification', handleRealtime);
+
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchSessions(selectedWarehouse, true);
+      }
+    }, 4000);
+
+    return () => {
+      window.removeEventListener('smart_wms_realtime_notification', handleRealtime);
+      window.clearInterval(timer);
+    };
+  }, [selectedWarehouse]);
 
   const handleCreateSession = async (payload: CreateAuditPayload) => {
     const saved = await auditService.createAuditSession(payload);
@@ -175,6 +224,7 @@ export const AuditManagementPage: React.FC = () => {
         onOpenCountingModal={(session) => setCountingSession(session)}
         statusFilter={statusFilter}
         onStatusFilterChange={(st) => setStatusFilter(st)}
+        highlightedAuditCode={highlightedAuditCode}
       />
 
       {/* Create Modal */}
@@ -202,7 +252,15 @@ export const AuditManagementPage: React.FC = () => {
       {selectedSession && (
         <AuditDiscrepancyModal
           session={selectedSession}
-          onClose={() => setSelectedSession(null)}
+          onClose={() => {
+            setSelectedSession(null);
+            if (searchParams.get('auditCode') || searchParams.get('adjCode')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('auditCode');
+              next.delete('adjCode');
+              setSearchParams(next, { replace: true });
+            }
+          }}
           onApproveAdjustment={handleApproveAdjustment}
           onRefreshSession={handleRefreshCurrentSession}
         />

@@ -15,8 +15,11 @@ import {
   AlertTriangle,
   Lock,
   Unlock,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { authService } from '../../../auth/services/authService';
 
 interface BinDetailPanelProps {
   selectedBin: BinLocation | null;
@@ -35,10 +38,19 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
 }) => {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [isEditingWeight, setIsEditingWeight] = useState(false);
+  const [editMaxWeightKg, setEditMaxWeightKg] = useState<string>('');
+  const [savingWeight, setSavingWeight] = useState(false);
+  const [deletingBin, setDeletingBin] = useState(false);
+
+  const sessionRole = authService.getCurrentSession()?.role;
+  const canEditStructure = sessionRole === 'ROLE_ADMIN' || sessionRole === 'ROLE_WAREHOUSE_MANAGER';
 
   React.useEffect(() => {
     setStatusError(null);
-  }, [selectedBin?.id]);
+    setIsEditingWeight(false);
+    setEditMaxWeightKg(selectedBin ? String(selectedBin.maxWeight || 200) : '');
+  }, [selectedBin?.id, selectedBin?.maxWeight]);
 
   const isLocked = selectedBin ? selectedBin.isActive === false : false;
   const isQuarantineBin = selectedBin
@@ -64,6 +76,43 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
       setStatusError(err?.response?.data?.message || err?.message || 'Không thể cập nhật trạng thái ô kệ.');
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleSaveWeight = async () => {
+    if (!selectedBin || savingWeight) return;
+    const parsed = Number(editMaxWeightKg);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setStatusError('Tải trọng tối đa phải lớn hơn 0 kg.');
+      return;
+    }
+    setSavingWeight(true);
+    setStatusError(null);
+    try {
+      await locationService.updateLocation(selectedBin.id, { maxWeightKg: parsed });
+      setIsEditingWeight(false);
+      onRefreshLocations?.();
+    } catch (err: any) {
+      setStatusError(err?.response?.data?.message || err?.message || 'Không thể cập nhật tải trọng ô kệ.');
+    } finally {
+      setSavingWeight(false);
+    }
+  };
+
+  const handleDeleteBin = async () => {
+    if (!selectedBin || deletingBin) return;
+    if (!window.confirm(`Xác nhận xóa vĩnh viễn ô kệ ${selectedBin.barcode}? Chỉ áp dụng với ô chưa phát sinh lịch sử kho.`)) {
+      return;
+    }
+    setDeletingBin(true);
+    setStatusError(null);
+    try {
+      await locationService.deleteLocation(selectedBin.id);
+      onRefreshLocations?.();
+    } catch (err: any) {
+      setStatusError(err?.response?.data?.message || err?.message || 'Không thể xóa ô kệ này.');
+    } finally {
+      setDeletingBin(false);
     }
   };
   if (!selectedBin) {
@@ -256,20 +305,55 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
           ></div>
         </div>
 
-        <p className="text-[11px] text-slate-500 font-medium">
-          Tải trọng thiết kế: <span className="font-bold text-slate-700">{selectedBin.maxWeight} kg</span> •{' '}
-          {isOverloaded ? (
-            <>
-              Vượt tải thiết kế:{' '}
-              <span className="font-extrabold text-rose-700">+{excessWeight} kg</span>
-            </>
-          ) : (
-            <>
-              Sức chứa còn lại:{' '}
-              <span className="font-bold text-emerald-700">{Math.max(0, Number((selectedBin.maxWeight - selectedBin.currentWeight).toFixed(1)))} kg</span>
-            </>
+        <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div>
+            Tải trọng thiết kế: <span className="font-bold text-slate-700">{selectedBin.maxWeight} kg</span> •{' '}
+            {isOverloaded ? (
+              <>
+                Vượt tải thiết kế:{' '}
+                <span className="font-extrabold text-rose-700">+{excessWeight} kg</span>
+              </>
+            ) : (
+              <>
+                Sức chứa còn lại:{' '}
+                <span className="font-bold text-emerald-700">{Math.max(0, Number((selectedBin.maxWeight - selectedBin.currentWeight).toFixed(1)))} kg</span>
+              </>
+            )}
+          </div>
+          {canEditStructure && !isQuarantineBin && (
+            <button
+              type="button"
+              onClick={() => setIsEditingWeight((prev) => !prev)}
+              className="text-blue-700 hover:text-blue-800 font-bold flex items-center gap-1 cursor-pointer shrink-0 ml-2"
+              title="Chỉnh sửa giới hạn tải trọng tối đa của ô kệ"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>{isEditingWeight ? 'Đóng' : 'Sửa tải trọng'}</span>
+            </button>
           )}
-        </p>
+        </div>
+
+        {isEditingWeight && canEditStructure && (
+          <div className="pt-2 border-t border-slate-200 flex items-center gap-2">
+            <input
+              type="number"
+              min={1}
+              step="any"
+              value={editMaxWeightKg}
+              onChange={(e) => setEditMaxWeightKg(e.target.value)}
+              className="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-600"
+              placeholder="VD: 300"
+            />
+            <button
+              type="button"
+              onClick={handleSaveWeight}
+              disabled={savingWeight}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+            >
+              {savingWeight ? 'Lưu...' : 'Lưu kg'}
+            </button>
+          </div>
+        )}
 
         {isOverloaded && (
           <div className="p-2 rounded-lg bg-rose-100/90 border border-rose-300 text-[11px] text-rose-900 font-semibold flex items-start gap-1.5">
@@ -404,6 +488,18 @@ export const BinDetailPanel: React.FC<BinDetailPanelProps> = ({
               <Printer className="w-3.5 h-3.5 text-blue-600" />
               <span>In Tem Mã Vạch Dán Kệ</span>
             </Link>
+            {canEditStructure && !isQuarantineBin && !hasPhysicalStock && !hasReservedStock && (
+              <button
+                type="button"
+                onClick={handleDeleteBin}
+                disabled={deletingBin}
+                className="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-all border border-rose-200 cursor-pointer"
+                title="Chỉ xóa được ô kệ trống chưa từng phát sinh giao dịch kho"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletingBin ? 'Đang xóa ô kệ...' : 'Xóa Ô Kệ Chưa Sử Dụng'}</span>
+              </button>
+            )}
           </>
         )}
       </div>

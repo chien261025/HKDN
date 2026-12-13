@@ -495,6 +495,40 @@ public class OutboundService {
         return toResponse(saved);
     }
 
+    @Transactional(readOnly = true)
+    public String requestAllocation(Long id) {
+        OutboundOrder order = outboundOrderRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn xuất: " + id));
+        if (warehouseAccessService != null) {
+            warehouseAccessService.requireWarehouseAccess(order.getWarehouseId());
+        }
+        if (!"PENDING".equalsIgnoreCase(order.getStatus())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "Đơn xuất " + order.getOrderCode() + " hiện ở trạng thái " + order.getStatus()
+                            + ", không ở trạng thái chờ phân bổ!");
+        }
+        String username = com.wms.module.identity.util.SecurityUtils.getCurrentUsername().orElse("operator");
+        String requesterLabel = userRepository.findByUsername(username)
+                .map(u -> (u.getFullName() != null && !u.getFullName().isBlank())
+                        ? u.getFullName() + " (@" + username + ")"
+                        : "@" + username)
+                .orElse("@" + username);
+
+        if (notificationService != null) {
+            notificationService.broadcast(NotificationMessage.builder()
+                    .type("OUTBOUND_ALLOCATION_REQUESTED")
+                    .title("Yêu Cầu Phân Bổ Lô " + order.getOrderCode())
+                    .message("Thủ kho " + requesterLabel + " yêu cầu phân bổ lô FEFO để lấy hàng cho đơn xuất "
+                            + order.getOrderCode() + ".")
+                    .severity("WARNING")
+                    .referenceCode(order.getOrderCode())
+                    .warehouseId(order.getWarehouseId())
+                    .link("/outbound?soCode=" + order.getOrderCode())
+                    .build());
+        }
+        return order.getOrderCode();
+    }
+
     @Transactional
     public OutboundOrderResponse confirmPicking(Long id, ConfirmPickingRequest request) {
         OutboundOrder order = outboundOrderRepository.findForUpdate(id)
