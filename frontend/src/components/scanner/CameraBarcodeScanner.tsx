@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode, CameraDevice } from 'html5-qrcode';
-import { ScanLine, Check, Upload, AlertCircle, Volume2, VolumeX, SwitchCamera, Barcode, Sparkles } from 'lucide-react';
+import { ScanLine, Check, Upload, AlertCircle, Volume2, VolumeX, SwitchCamera, Barcode } from 'lucide-react';
 import { playScanSuccessBeep } from './scannerAudio';
 
 interface Props {

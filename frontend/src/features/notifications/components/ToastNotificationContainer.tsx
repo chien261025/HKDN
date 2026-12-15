@@ -3,10 +3,9 @@ import {
   AlertTriangle,
   AlertOctagon,
   CheckCircle2,
-  Info,
   X,
   ExternalLink,
-  Sparkles,
+  Sparkles
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../context/NotificationContext';

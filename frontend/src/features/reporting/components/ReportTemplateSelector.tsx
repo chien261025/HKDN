@@ -2,10 +2,7 @@ import React from 'react';
 import {
   FileSpreadsheet,
   FileDown,
-  Layers,
   Clock,
-  BarChart3,
-  CheckCircle2,
   BookOpenCheck
 } from 'lucide-react';
 import { ReportTemplate } from '../types';

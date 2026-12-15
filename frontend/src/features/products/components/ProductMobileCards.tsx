@@ -1,5 +1,5 @@
 import React from 'react';
-import { Barcode, Box, Copy, Check, Printer, Edit2, Eye, DollarSign, Ruler, Image as ImageIcon } from 'lucide-react';
+import { Barcode, Copy, Check, Printer, Edit2, Eye, Image as ImageIcon } from 'lucide-react';
 import { ProductItem } from '../types';
 import { getCategoryBadge, getZoneBadge } from '../utils/productBadges';
 import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Layers,
   Printer,
   CheckSquare,
   Square,
@@ -11,11 +10,7 @@ import {
   AlertTriangle,
   Lock,
   Unlock,
-  MapPin,
-  Filter,
-  SlidersHorizontal,
-  ChevronRight,
-  HardDrive,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { BinLabelCard, BinLabelData } from './BinLabelCard';

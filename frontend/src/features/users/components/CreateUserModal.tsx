@@ -10,10 +10,8 @@ import {
   Check,
   CheckCircle2,
   Lock,
-  User,
   ArrowRight,
-  ArrowLeft,
-  Info
+  ArrowLeft
 } from 'lucide-react';
 import { UserAccount, UserRole } from '../types';
 import { userService } from '../services/userService';

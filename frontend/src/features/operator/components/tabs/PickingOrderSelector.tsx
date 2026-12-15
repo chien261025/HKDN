@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, PackageCheck } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { OutboundOrderDto } from '../../services/operatorService';
 
 interface PickingOrderSelectorProps {

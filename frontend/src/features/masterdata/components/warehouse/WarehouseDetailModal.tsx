@@ -3,20 +3,13 @@ import {
   X,
   Building2,
   MapPin,
-  Phone,
   Boxes,
   Layers,
-  Thermometer,
-  Truck,
   CheckCircle2,
   Radio,
   Pencil,
-  ExternalLink,
   ShieldCheck,
-  User,
-  Maximize2,
-  ArrowRight,
-  AlertTriangle
+  ArrowRight
 } from 'lucide-react';
 import { WarehouseItem, WarehouseType, WarehouseRegion } from '../../types';
 

@@ -7,7 +7,6 @@ import com.wms.common.response.ApiResponse;
 import com.wms.module.identity.constant.SecurityConstants;
 import com.wms.module.identity.dto.request.LoginRequest;
 import com.wms.module.identity.dto.response.AuthTokenResponse;
-import com.wms.module.identity.entity.Role;
 import com.wms.module.identity.entity.User;
 import com.wms.module.identity.repository.RoleRepository;
 import com.wms.module.identity.repository.UserRepository;
@@ -25,10 +24,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Controller xử lý Định danh & Phiên đăng nhập (Authentication & Session Lifecycle).

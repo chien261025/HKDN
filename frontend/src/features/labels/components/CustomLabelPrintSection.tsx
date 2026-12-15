@@ -10,10 +10,7 @@ import {
   CheckCircle2,
   Clock,
   Archive,
-  Layers,
-  MapPin,
-  Box,
-  FileText,
+  MapPin
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { PalletLabelCard, PalletLabelData } from './PalletLabelCard';

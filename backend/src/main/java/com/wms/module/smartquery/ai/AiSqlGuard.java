@@ -6,7 +6,6 @@ import com.wms.module.smartquery.text2sql.SqlAstSanitizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Component

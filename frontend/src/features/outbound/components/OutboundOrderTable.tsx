@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  PackageCheck,
   Clock,
   ShieldCheck,
   CheckCircle2,
@@ -15,11 +14,10 @@ import {
   Filter,
   Download,
   FileText,
-  Zap,
   Layers,
   X,
   RotateCcw,
-  Sparkles,
+  Sparkles
 } from 'lucide-react';
 import { OutboundOrder } from '../types';
 import { OutboundMobileCards } from './OutboundMobileCards';

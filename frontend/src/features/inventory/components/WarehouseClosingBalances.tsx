@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { OutboundStock } from '../../outbound/types';
 import { warehouseService } from '../../masterdata/services/warehouseService';
 import { WarehouseItem } from '../../masterdata/types';
-import { Lock, CheckCircle2, Info, Ban, ShieldCheck, AlertTriangle, ChevronDown, ChevronUp, Layers } from 'lucide-react';
+import { Lock, CheckCircle2, Ban, AlertTriangle, ChevronDown, ChevronUp, Layers } from 'lucide-react';
 
 interface WarehouseClosingBalancesProps {
   balances: OutboundStock[];

@@ -9,12 +9,7 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Clock,
-  Package,
-  Layers,
-  Calendar,
-  Warehouse,
-  Filter,
+  Clock
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ProductBatchLabelCard, ProductBatchLabelData } from './ProductBatchLabelCard';

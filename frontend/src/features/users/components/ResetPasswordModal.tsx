@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, KeyRound, Copy, Check, RefreshCw, ShieldAlert, Loader2 } from 'lucide-react';
+import { X, KeyRound, Copy, Check, RefreshCw, Loader2 } from 'lucide-react';
 import { UserAccount } from '../types';
 
 interface ResetPasswordModalProps {

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, FileText, CheckCircle2, Building2, Truck, ShieldCheck, AlertOctagon, QrCode } from 'lucide-react';
+import { Printer, X, FileText, ShieldCheck, QrCode } from 'lucide-react';
 import { InboundOrder } from '../types';
 import { getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';

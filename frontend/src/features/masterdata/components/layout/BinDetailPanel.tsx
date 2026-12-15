@@ -5,9 +5,6 @@ import {
   Scale,
   ArrowRightLeft,
   Package,
-  Calendar,
-  MapPin,
-  ExternalLink,
   Printer,
   Plus,
   Truck,
@@ -16,7 +13,7 @@ import {
   Lock,
   Unlock,
   Pencil,
-  Trash2,
+  Trash2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { authService } from '../../../auth/services/authService';

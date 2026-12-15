@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, ExternalLink, RefreshCw, Radio, Building2 } from 'lucide-react';
+import { MapPin, ExternalLink, Building2 } from 'lucide-react';
 import { ProductsHeader } from '../components/ProductsHeader';
 import { ProductTable } from '../components/ProductTable';
 import { SupplierTable } from '../components/SupplierTable';

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Building2, Calendar, Printer, MapPin, DollarSign, ShieldCheck } from 'lucide-react';
+import { X, Building2, Printer, MapPin } from 'lucide-react';
 import { InboundOrder, remainingToStock } from '../types';
 import { canViewCostPrice, formatMaskedPrice } from '../../auth/utils/permissionUtils';
 import { Pagination } from '../../../components/common';

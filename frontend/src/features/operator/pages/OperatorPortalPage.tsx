@@ -6,20 +6,12 @@ import {
   PackageCheck,
   ArrowRightLeft,
   ClipboardCheck,
-  Zap,
   HelpCircle,
   History,
   Barcode,
-  CheckCircle2,
   X,
-  Radio,
-  Clock,
-  Sparkles,
-  ShieldCheck,
-  Smartphone,
-  Maximize2,
   ScanLine,
-  Lock,
+  Lock
 } from 'lucide-react';
 import { OperatorHeader } from '../components/OperatorHeader';
 import { InboundStagingTab } from '../components/tabs/InboundStagingTab';

@@ -10,15 +10,9 @@ import {
   Edit2,
   Box,
   Eye,
-  DollarSign,
-  Ruler,
-  Layers,
   Image as ImageIcon,
   Download,
-  CheckSquare,
-  Square,
-  AlertTriangle,
-  RotateCcw,
+  RotateCcw
 } from 'lucide-react';
 import { CategoryItem, ProductItem, SupplierItem } from '../types';
 import { ProductMobileCards } from './ProductMobileCards';

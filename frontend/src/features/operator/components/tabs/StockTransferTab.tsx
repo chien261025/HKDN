@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowRightLeft, ScanLine, CheckCircle2, AlertTriangle, RefreshCw, Box, Check, Calendar } from 'lucide-react';
+import { ArrowRightLeft, ScanLine, CheckCircle2, AlertTriangle, RefreshCw, Check } from 'lucide-react';
 import { operatorService, LocationDto, ProductDto } from '../../services/operatorService';
 import { soundEffects } from '../../utils/soundEffects';
 

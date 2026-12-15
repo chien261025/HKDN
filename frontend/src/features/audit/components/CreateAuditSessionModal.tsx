@@ -2,17 +2,14 @@ import React, { useEffect, useState, useMemo } from 'react';
 import {
   ClipboardCheck,
   X,
-  Building2,
   Layers,
-  CheckSquare,
   ShieldCheck,
   Sparkles,
   AlertCircle,
   EyeOff,
-  Search,
   Box,
   MapPin,
-  Barcode,
+  Barcode
 } from 'lucide-react';
 import { auditService } from '../services/auditService';
 import { CreateAuditPayload, AuditScopePreviewResult } from '../types';

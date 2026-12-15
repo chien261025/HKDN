@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Package, Building2, AlertTriangle, Plus, ShieldAlert, Tags, DollarSign, Download, CheckCircle2, PackageCheck, AlertCircle, Upload, Eye, EyeOff } from 'lucide-react';
+import { Package, Building2, AlertTriangle, Plus, ShieldAlert, Tags, DollarSign, Download, PackageCheck, Upload, Eye, EyeOff } from 'lucide-react';
 import { ProductItem, SupplierItem } from '../types';
 import { canViewCostPrice, isPriceMaskedGlobally, setGlobalPriceMask } from '../../auth/utils/permissionUtils';
 

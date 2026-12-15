@@ -4,14 +4,12 @@ import {
   ArrowUpRight,
   Ban,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Layers,
   Lock,
   Package,
   ShieldCheck,
-  Truck,
+  Truck
 } from 'lucide-react';
 import { AiDiagnosisResponse, DiagnosisEvidence } from '../types';
 import { SmartMarkdownText } from './SmartMarkdownText';

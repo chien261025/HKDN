@@ -2,22 +2,13 @@ import React from 'react';
 import {
   X,
   User,
-  Shield,
   Building2,
-  Phone,
-  Mail,
   Clock,
-  Laptop,
-  Smartphone,
-  Eye,
-  EyeOff,
   Lock,
   Unlock,
   KeyRound,
   Pencil,
-  ShieldCheck,
-  AlertTriangle,
-  Calendar
+  ShieldCheck
 } from 'lucide-react';
 import { UserAccount } from '../types';
 import { getRoleBadge, getStatusBadge } from '../utils/userBadges';

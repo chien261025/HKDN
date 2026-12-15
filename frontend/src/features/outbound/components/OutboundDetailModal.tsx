@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Lock, MapPin, Calendar, CheckCircle2, Printer, ShieldCheck, ArrowRight, Package, Navigation, Clock, Truck, Box, XCircle } from 'lucide-react';
+import { X, MapPin, Calendar, Printer, Package, Navigation } from 'lucide-react';
 import { OutboundOrder } from '../types';
 
 interface OutboundDetailModalProps {

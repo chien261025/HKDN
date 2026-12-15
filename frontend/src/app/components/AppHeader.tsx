@@ -1,20 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
-  ShieldCheck,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
   Menu,
-  BookOpen,
-  ExternalLink,
   MapPin,
   ChevronDown,
   Check,
   Building2,
   Plus,
-  Clock,
+  Clock
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthSession } from '../../features/auth/types';

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Printer, MapPin, Tag, ScanLine, Info, Truck } from 'lucide-react';
+import { Printer, MapPin, Tag, ScanLine, Truck } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { BinLabelPrintSection } from '../components/BinLabelPrintSection';
 import { BatchLabelPrintSection } from '../components/BatchLabelPrintSection';

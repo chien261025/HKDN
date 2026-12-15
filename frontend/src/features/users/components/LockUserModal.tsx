@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Lock, Unlock, AlertTriangle, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, Lock, Unlock, AlertTriangle, Loader2 } from 'lucide-react';
 import { UserAccount } from '../types';
 import { getRoleBadge } from '../utils/userBadges';
 

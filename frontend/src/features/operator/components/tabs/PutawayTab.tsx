@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Layers, CheckCircle2, ArrowRight, RefreshCw, Box } from 'lucide-react';
+import { Layers, CheckCircle2, ArrowRight, RefreshCw } from 'lucide-react';
 import { operatorService } from '../../services/operatorService';
 import { PutawayActiveTaskCard, ActivePutawayTask } from './PutawayActiveTaskCard';
 import { soundEffects } from '../../utils/soundEffects';

@@ -7,25 +7,19 @@ import {
   Boxes,
   CheckCircle2,
   Layers,
-  ArrowRight,
   ShieldCheck,
   Radio,
-  ExternalLink,
   Search,
-  Filter,
   X,
   LayoutGrid,
   Table as TableIcon,
   Pencil,
   Eye,
-  AlertCircle,
-  Truck,
-  Thermometer,
   RotateCcw,
   User,
-  SlidersHorizontal,
+  SlidersHorizontal
 } from 'lucide-react';
-import { WarehouseItem, WarehouseType, WarehouseRegion } from '../types';
+import { WarehouseItem } from '../types';
 import { warehouseService } from '../services/warehouseService';
 import { userService } from '../../users/services/userService';
 import { authService } from '../../auth/services/authService';

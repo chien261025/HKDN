@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShieldCheck, Laptop, Smartphone, MapPin, LogOut, CheckCircle2, AlertCircle, Loader2, Trash2, FileText, User, Calendar, Shield } from 'lucide-react';
+import { X, ShieldCheck, Laptop, Smartphone, MapPin, LogOut, CheckCircle2, AlertCircle, Loader2, Trash2, User } from 'lucide-react';
 import { UserAccount, UserSecurityLog, UserDeviceSession, AuditLogEntry } from '../types';
 import { userService } from '../services/userService';
 

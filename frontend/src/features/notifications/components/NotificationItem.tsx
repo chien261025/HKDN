@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   Info,
 } from 'lucide-react';
-import { NotificationMessage, NotificationSeverity } from '../types';
+import { NotificationMessage } from '../types';
 
 interface NotificationItemProps {
   notification: NotificationMessage;

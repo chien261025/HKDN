@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Printer, X, FileText, CheckCircle2, Building2, Truck, ShieldCheck, MapPin, Calendar, User, Package, RotateCcw } from 'lucide-react';
+import { Printer, X, FileText, Building2, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
 import { OutboundOrder } from '../types';
 import { printHtmlDocument } from '../../../services/printService';
 import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';

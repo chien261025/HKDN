@@ -10,8 +10,6 @@ import com.wms.module.order.dto.request.ReceiveInboundRequest;
 
 import com.wms.module.order.dto.request.SuggestLocationRequest;
 
-import com.wms.module.order.dto.response.PickListItemResponse;
-
 import com.wms.module.order.entity.InboundOrder;
 
 import com.wms.module.order.service.InboundService;

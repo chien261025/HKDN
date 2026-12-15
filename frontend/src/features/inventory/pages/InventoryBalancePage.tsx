@@ -10,7 +10,6 @@ import { StockLedgerModal, LedgerEntryData } from '../components/StockLedgerModa
 import { RecentLedgerCard } from '../components/balance/RecentLedgerCard';
 import { inventoryService, SafetyStockAlert, ExpiringBatchAlert, SlowMovingStockAlert } from '../services/inventoryService';
 import { OutboundStock } from '../../outbound/types';
-import { WarehouseClosingBalances } from '../components/WarehouseClosingBalances';
 
 import { warehouseService, getWarehouseDisplayName } from '../../masterdata/services/warehouseService';
 import { GeminiAssistantDrawer } from '../../smartquery/components/GeminiAssistantDrawer';

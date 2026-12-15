@@ -5,7 +5,6 @@ import com.wms.common.exception.ErrorCode;
 import com.wms.module.identity.entity.Permission;
 import com.wms.module.identity.entity.Role;
 import com.wms.module.identity.entity.User;
-import com.wms.module.identity.entity.UserWarehouseAccess;
 import com.wms.module.identity.repository.UserRepository;
 import com.wms.module.identity.repository.UserWarehouseAccessRepository;
 import com.wms.module.identity.util.SecurityUtils;

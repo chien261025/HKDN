@@ -57,3 +57,6 @@ maven-repo/
 .env
 *.env
 !.env.example
+
+# Demo Video Deliverables #
+SMART_WMS_FINAL_VIDEO/

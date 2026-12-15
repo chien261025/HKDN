@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Filter,
   Ban,
   Clock,
   FileSpreadsheet,

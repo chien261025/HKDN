@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, ScanLine, CheckCircle2, Split, RefreshCw, AlertCircle } from 'lucide-react';
+import { ScanLine, CheckCircle2, Split, RefreshCw } from 'lucide-react';
 import { LocationDto } from '../../services/operatorService';
 
 export interface ActivePutawayTask {

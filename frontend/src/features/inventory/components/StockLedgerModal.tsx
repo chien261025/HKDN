@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, FileText, CheckCircle2, ArrowRightLeft, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Printer, X, FileText, ArrowRightLeft, ShieldCheck, RefreshCw } from 'lucide-react';
 import { inventoryService } from '../services/inventoryService';
 import { LedgerEntryData } from '../types';
 import { getWarehouseDisplayName, getWarehouseDisplayAddress } from '../../masterdata/services/warehouseService';

@@ -7,13 +7,9 @@ import {
   RefreshCw,
   Clock,
   Search,
-  X,
   Building2,
-  Layers,
-  ArrowRight,
-  Filter,
   Barcode,
-  AlertCircle,
+  AlertCircle
 } from 'lucide-react';
 import { operatorService, InboundOrderDto, ProductDto } from '../../services/operatorService';
 import { soundEffects } from '../../utils/soundEffects';

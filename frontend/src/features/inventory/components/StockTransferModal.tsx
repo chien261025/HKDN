@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, ArrowRightLeft, MapPin, Package, AlertCircle, CheckCircle2, RefreshCw, Lock, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { X, ArrowRightLeft, MapPin, Package, AlertCircle, RefreshCw, Lock, ShieldAlert } from 'lucide-react';
 import { StockItem } from '../types';
 import { inventoryService } from '../services/inventoryService';
 import { locationService } from '../../masterdata/services/locationService';

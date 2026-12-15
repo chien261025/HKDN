@@ -5,18 +5,13 @@ import {
   CheckCircle2,
   Printer,
   Navigation,
-  Barcode,
-  Layers,
   MapPin,
   Calendar,
-  AlertCircle,
-  Truck,
-  ArrowRight,
   ShieldCheck,
   Check,
   User,
   UserCheck,
-  Lock,
+  Lock
 } from 'lucide-react';
 import { OutboundOrder } from '../types';
 import { printHtmlDocument } from '../../../services/printService';

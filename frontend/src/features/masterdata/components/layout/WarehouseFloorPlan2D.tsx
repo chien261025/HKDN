@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BinLocation } from '../../types';
-import { Truck, PackageCheck, Box, Scale, ArrowDown, ArrowUp, Lock, SearchX, RotateCcw } from 'lucide-react';
+import { Truck, PackageCheck, Box, ArrowDown, ArrowUp, Lock, SearchX, RotateCcw } from 'lucide-react';
 
 interface WarehouseFloorPlan2DProps {
   locations: BinLocation[];

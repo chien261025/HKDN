@@ -1,6 +1,6 @@
 import React from 'react';
 import { BinLocation } from '../../types';
-import { Box, MapPin, Scale, Lock, SearchX, RotateCcw } from 'lucide-react';
+import { Scale, Lock, SearchX, RotateCcw } from 'lucide-react';
 
 interface RackElevationGridProps {
   locations: BinLocation[];

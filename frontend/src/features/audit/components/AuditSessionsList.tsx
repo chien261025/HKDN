@@ -5,12 +5,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   Eye,
-  Layers,
   User,
-  Scale,
   ScanLine,
   Search,
-  FileText,
+  FileText
 } from 'lucide-react';
 import { AuditSession } from '../types';
 import { Pagination } from '../../../components/common';

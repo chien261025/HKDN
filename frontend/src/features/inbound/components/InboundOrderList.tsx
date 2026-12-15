@@ -23,7 +23,7 @@ import {
 import { InboundOrder } from '../types';
 import { Pagination } from '../../../components/common';
 import { getWarehouseDisplayName, warehouseService } from '../../masterdata/services/warehouseService';
-import { canViewCostPrice, formatMaskedPrice, useRbacPermissions } from '../../auth/utils/permissionUtils';
+import { canViewCostPrice, useRbacPermissions } from '../../auth/utils/permissionUtils';
 
 const PAGE_SIZE = 10;
 

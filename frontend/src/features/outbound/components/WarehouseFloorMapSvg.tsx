@@ -4,8 +4,7 @@ import {
   START_DOCK,
   FINISH_QC,
   calculateDijkstraShortestRoute,
-  calculateSShapeHeuristicRoute,
-  RouteResult,
+  calculateSShapeHeuristicRoute
 } from '../utils/warehouseRoutingEngine';
 
 export interface PickWaypoint {

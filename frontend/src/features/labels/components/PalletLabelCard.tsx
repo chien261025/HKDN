@@ -1,5 +1,5 @@
 import React from 'react';
-import { Truck, Box, Calendar, CheckCircle2, QrCode } from 'lucide-react';
+import { Truck, CheckCircle2 } from 'lucide-react';
 import { BarcodeSvg, QrCodeSvg } from '../../../components/common';
 
 export interface PalletLabelData {

@@ -3,7 +3,6 @@ package com.wms.module.masterdata.service.impl;
 import com.wms.common.exception.BusinessException;
 import com.wms.common.exception.ErrorCode;
 import com.wms.module.identity.service.WarehouseAccessService;
-import com.wms.module.inventory.entity.Inventory;
 import com.wms.module.inventory.repository.InventoryRepository;
 import com.wms.module.masterdata.entity.Location;
 import com.wms.module.masterdata.entity.Warehouse;

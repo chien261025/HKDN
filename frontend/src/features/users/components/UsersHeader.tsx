@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Users, Plus, Lock, Smartphone, Check, Sparkles } from 'lucide-react';
+import { Shield, Users, Plus, Lock, Smartphone, Check } from 'lucide-react';
 import { UserAccount } from '../types';
 
 export type UserKpiFilter = 'ALL' | 'MANAGEMENT' | 'OPERATOR' | 'LOCKED';

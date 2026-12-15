@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Plus, Trash2, Building2, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { X, Plus, Trash2, Building2, AlertTriangle } from 'lucide-react';
 import { InboundOrder } from '../types';
 import { productService } from '../../products/services/productService';
 import { ProductItem, SupplierItem } from '../../products/types';

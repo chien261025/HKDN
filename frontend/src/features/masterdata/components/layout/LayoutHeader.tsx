@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Search, LayoutGrid, Eye, Building2, MapPin, CheckCircle2, Box, PlusCircle } from 'lucide-react';
+import { Layers, Search, LayoutGrid, Eye, Building2, PlusCircle } from 'lucide-react';
 import { WarehouseItem } from '../../types';
 
 interface LayoutHeaderProps {

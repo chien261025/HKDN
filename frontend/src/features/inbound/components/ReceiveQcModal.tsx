@@ -5,15 +5,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
-  Calendar,
-  Layers,
-  PackageCheck,
   AlertOctagon,
   Sparkles,
-  Archive,
-  ArrowRight,
-  Info,
-  Check,
+  Check
 } from 'lucide-react';
 import { InboundOrder, ReceiptLine } from '../types';
 

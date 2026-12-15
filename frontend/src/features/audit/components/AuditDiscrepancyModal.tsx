@@ -9,14 +9,10 @@ import {
   ShieldCheck,
   ShieldAlert,
   Printer,
-  ArrowRight,
   Clock,
-  HelpCircle,
   FileCheck2,
   RotateCcw,
-  ExternalLink,
-  BookOpen,
-  Lock,
+  Lock
 } from 'lucide-react';
 import { AuditSession, AuditItemDiscrepancy } from '../types';
 import { auditService } from '../services/auditService';
